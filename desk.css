@@ -203,6 +203,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .agent-cell.status-pass .agent-label { color: var(--green); }
 .agent-cell.status-fail .agent-label { color: var(--red); }
 .agent-cell.status-abstain .agent-label { color: var(--yellow); }
+.agent-cell.status-pending .agent-label { color: var(--blue); }
 
 .journal-panel, #trades-panel { min-height: 280px; background: #151515; border-radius: 20px; }
 .chart-card { background: #151515; }
@@ -213,14 +214,15 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 @media (max-width: 700px) {
   .bottom { grid-template-columns: 1fr; }
-  /* keep agents on one row once the bottom stack kicks in */
-  .agents-row { flex-wrap: nowrap; justify-content: space-between; gap: 4px 6px; }
-  .agent-cell { width: auto; max-width: none; flex: 1 1 0; min-width: 0; }
+  /* 9 crew cells: wrap 3x3, keep orb/badge style */
+  .agents-row { flex-wrap: wrap; justify-content: center; gap: 8px 6px; }
+  .agent-cell { width: auto; max-width: 33.33%; flex: 1 1 30%; min-width: 90px; }
 }
 @media (max-width: 560px) {
   .agents-name { font-size: 16px; }
   .agents-card { padding: 12px 8px 14px; }
-  .agents-row { flex-wrap: nowrap; justify-content: space-between; gap: 2px 3px; }
+  .agents-row { flex-wrap: wrap; justify-content: center; gap: 8px 4px; }
+  .agent-cell { flex: 1 1 30%; max-width: 33.33%; min-width: 72px; }
   .agent-orb, .agent-ring {
     width: clamp(54px, 14.4vw, 60px);
     height: clamp(54px, 14.4vw, 60px);

@@ -3,13 +3,21 @@
   const LS_KEY = "desk_data_path";
   const LIVE_JSON = "live.json";
   const TZ = "Europe/Berlin";
-  const AGENTS = ["gmgn-skills", "tradingview-mcp", "timesfm", "ai-hedge-fund", "TradingAgents"];
+  const AGENTS = ["Scanner", "Auditor", "Holder Watch", "Social", "Analyst", "Skeptic", "Strat", "Sizer", "Executor"];
+  const FACE_ALIAS = {
+    "Scanner": "gmgn-skills",
+    "Auditor": "tradingview-mcp",
+    "Holder Watch": "ai-hedge-fund",
+    "Social": "timesfm",
+    "Analyst": "TradingAgents",
+    "Skeptic": "tradingview-mcp",
+    "Strat": "gmgn-skills",
+    "Sizer": "timesfm",
+    "Executor": "ai-hedge-fund",
+  };
   const ICONS = {
-    "gmgn-skills": "✦",
-    "tradingview-mcp": "▲",
-    "timesfm": "▦",
-    "ai-hedge-fund": "⛽",
-    "TradingAgents": "◈",
+    "Scanner": "✦", "Auditor": "▲", "Holder Watch": "◎", "Social": "▦",
+    "Analyst": "◈", "Skeptic": "?", "Strat": "▸", "Sizer": "⚖", "Executor": "⛽",
   };
 
   let state = null;
@@ -209,36 +217,18 @@
         desk._chartMintDirty = false;
       }
     }
-    if (tick.eval && (tick.eval.votes || tick.eval.kind === "buy" || tick.eval.kind === "skip" || tick.eval.kind === "running")) {
-      const ev = tick.eval;
+    if (tick.pipeline || tick.crew_pipeline) {
+      const pl = tick.pipeline || tick.crew_pipeline;
+      desk.pipeline = pl;
       desk.vote = Object.assign({}, desk.vote || {}, {
-        mint: ev.mint, name: ev.name || (desk.vote && desk.vote.name), symbol: ev.symbol || (desk.vote && desk.vote.symbol),
-        image: ev.image || (desk.vote && desk.vote.mint === ev.mint ? desk.vote.image : "") || (desk.coin && desk.coin.mint === ev.mint ? desk.coin.image : ""),
-        images: ev.images || (desk.vote && desk.vote.mint === ev.mint ? desk.vote.images : null) || (desk.coin && desk.coin.mint === ev.mint ? desk.coin.images : null),
-        ts: ev.ts, kind: ev.kind, yes: ev.yes, need: ev.need || 4,
-        status: ev.status || eyeStatus(ev.kind),
-        reason: ev.reason, candidates: ev.candidates, source: "agents"
+        mint: pl.mint, name: pl.name || (desk.vote && desk.vote.name), symbol: pl.symbol || (desk.vote && desk.vote.symbol),
+        image: pl.image || (desk.vote && desk.vote.mint === pl.mint ? desk.vote.image : "") || (desk.coin && desk.coin.mint === pl.mint ? desk.coin.image : ""),
+        images: pl.images || (desk.vote && desk.vote.mint === pl.mint ? desk.vote.images : null) || (desk.coin && desk.coin.mint === pl.mint ? desk.coin.images : null),
+        ts: pl.ts, kind: pl.verdict || pl.kind, reason: pl.reason, score: pl.score, strat: pl.strat,
+        status: pl.status || pl.verdict, source: "crew", candidates: pl.candidates
       });
-      if (Array.isArray(ev.votes)) {
-        const map = {};
-        ev.votes.forEach((v) => { if (v && v.agent) map[v.agent] = v; });
-        desk.agents = AGENTS.map((n) => {
-          const v = map[n] || {};
-          const abstain = v.status === "abstain" || v.abstain || v.mark === "=";
-          const y = abstain ? null : yn(v.yes != null ? v.yes : v.mark);
-          let st = v.status;
-          if (abstain) st = "abstain";
-          else if (!st) {
-            if (y === true) st = "pass";
-            else if (y === false) st = "fail";
-            else if (ev.kind === "running") st = "pending";
-            else st = "idle";
-          }
-          return {
-            name: n, yes: y, why: v.why || "", mark: abstain ? "=" : v.mark,
-            status: st, started_at: v.started_at, finished_at: v.finished_at, expected_s: v.expected_s
-          };
-        });
+      if (Array.isArray(pl.stages) || Array.isArray(tick.agents)) {
+        desk.agents = normalizeAgents({ agents: pl.stages || tick.agents, pipeline: pl, vote: desk.vote });
       }
     }
   }
@@ -591,17 +581,22 @@
 
 
   const AGENT_META = {
-    "gmgn-skills": { label: "SCANNER", color: "#3ad0c8" },
-    "tradingview-mcp": { label: "CHART READER", color: "#ff9f0a" },
-    "timesfm": { label: "FORECASTER", color: "#ff7ad9" },
-    "ai-hedge-fund": { label: "RISK MANAGER", color: "#ff453a" },
-    "TradingAgents": { label: "BULL VS BEAR", color: "#bf5af2" }
+    "Scanner": { label: "SCANNER", color: "#3ad0c8" },
+    "Auditor": { label: "AUDITOR", color: "#ff9f0a" },
+    "Holder Watch": { label: "HOLDER WATCH", color: "#5ac8fa" },
+    "Social": { label: "SOCIAL", color: "#ff7ad9" },
+    "Analyst": { label: "ANALYST", color: "#bf5af2" },
+    "Skeptic": { label: "SKEPTIC", color: "#ffd60a" },
+    "Strat": { label: "STRAT", color: "#30d158" },
+    "Sizer": { label: "SIZER", color: "#ff9f0a" },
+    "Executor": { label: "EXEC / GUARD", color: "#ff453a" }
   };
   const RING_R = 34;
   const RING_C = 2 * Math.PI * RING_R;
 
   function robotFace(name) {
     /* Original inline robot faces (not copied logos). Each is a distinct Grok-Bot-style head. */
+    name = FACE_ALIAS[name] || name;
     if (name === "gmgn-skills") {
       /* SCANNER — cyan, classic silver head + antenna */
       return `<svg viewBox="0 0 64 64" aria-hidden="true">
@@ -736,21 +731,24 @@
     if (d && d.coin && vote.mint && d.coin.mint === vote.mint) {
       vote = Object.assign({}, vote, { image: vote.image || d.coin.image, images: vote.images || d.coin.images, mint: vote.mint || d.coin.mint });
     }
-    const cand = vote.candidates || {};
-    const idx = cand.index != null ? cand.index : "–";
-    const tot = cand.total != null ? cand.total : "–";
     const rows = (agents && agents.length ? agents : AGENTS.map((n) => ({ name: n, yes: null, status: "idle" })));
     const yesN = rows.filter((a) => agentStatusOf(a, vote) === "pass").length;
+    const failN = rows.filter((a) => agentStatusOf(a, vote) === "fail").length;
     const doneN = rows.filter((a) => { const s = agentStatusOf(a, vote); return s === "pass" || s === "fail" || s === "abstain"; }).length;
-    const need = (vote.need != null ? vote.need : 4);
+    const score = (vote.score != null ? vote.score : (d && d.pipeline && d.pipeline.score));
+    const strat = vote.strat || (d && d.pipeline && d.pipeline.strat) || "";
     let cap = "idle";
     let capCls = "";
-    if (vote.kind === "running") { cap = "running"; capCls = "run"; }
-    else if (doneN === rows.length && rows.length) {
-      const passed = yesN >= need && vote.kind === "buy";
-      if (vote.kind === "buy") { cap = "passed · buy"; capCls = "pass"; }
-      else if (vote.kind === "skip" || doneN) { cap = "voted · no buy"; capCls = "fail"; }
-    } else if (vote.kind === "filter") { cap = "waiting · filter"; }
+    const kind = String(vote.kind || vote.verdict || vote.status || "");
+    if (kind === "running" || kind === "wait") { cap = "running"; capCls = "run"; }
+    else if (kind === "trade" || kind === "buy" || kind === "paper") { cap = "passed · " + (strat || "paper"); capCls = "pass"; }
+    else if (kind === "kill" || kind === "fail" || kind === "skip") { cap = "killed" + (vote.reason ? " · " + String(vote.reason).slice(0, 42) : ""); capCls = "fail"; }
+    else if (doneN && failN) { cap = "killed" + (vote.reason ? " · " + String(vote.reason).slice(0, 42) : ""); capCls = "fail"; }
+    else if (doneN === rows.length && rows.length && !failN) { cap = "passed" + (strat ? " · " + strat : ""); capCls = "pass"; }
+    else if (vote.reason) { cap = String(vote.reason).slice(0, 48); }
+    const scoreLabel = (score != null && score !== "") ? String(score) : String(yesN);
+    const scoreDen = (score != null && score !== "") ? " score" : " / " + rows.length;
+    const sub = strat ? ("strat · " + strat) : (vote.reason ? String(vote.reason).slice(0, 48) : "pipeline");
     const cells = rows.map((a) => {
       const meta = AGENT_META[a.name] || { label: a.name, color: "#8b93a7" };
       const st = agentStatusOf(a, vote);
@@ -774,12 +772,12 @@
     return `<div class="agents-card">
       <div class="agents-head">
         <div>
-          <div class="agents-kicker">AGENTS</div>
+          <div class="agents-kicker">CREW</div>
           <div class="agents-name">${esc(nm)}</div>
-          <div class="agents-cand">candidates · ${esc(String(idx))} / ${esc(String(tot))}</div>
+          <div class="agents-cand">${esc(sub)}</div>
         </div>
         <div class="agents-score">
-          <div class="vote-score"><span class="score-n${yesN ? " on" : ""}">${yesN}</span><span class="score-den"> / 5</span></div>
+          <div class="vote-score"><span class="score-n${scoreLabel !== "0" ? " on" : ""}">${esc(scoreLabel)}</span><span class="score-den">${esc(scoreDen)}</span></div>
           <div class="vote-cap ${capCls}">${esc(cap)}</div>
         </div>
       </div>
@@ -810,21 +808,21 @@
 
   function normalizeAgents(d) {
     const vote = (d && d.vote) || {};
-    const raw = (d && d.agents) || [];
+    const raw = ((d && d.pipeline && d.pipeline.stages) || (d && d.agents) || []);
     return AGENTS.map((n) => {
-      const a = raw.find((x) => x && x.name === n) || {};
-      const abstain = a.status === "abstain" || a.abstain || a.mark === "=";
+      const a = raw.find((x) => x && (x.name === n || x.agent === n)) || {};
+      const abstain = a.status === "abstain" || a.abstain || a.mark === "=" || a.status === "null";
       const y = abstain ? null : yn(a.yes != null ? a.yes : a.mark);
-      let st = a.status;
+      let st = normStage(a.status);
       if (abstain) st = "abstain";
-      else if (!st) {
+      else if (!a.status) {
         if (y === true) st = "pass";
         else if (y === false) st = "fail";
-        else if (vote.kind === "running") st = "pending";
+        else if (vote.kind === "running" || vote.kind === "wait") st = "pending";
         else st = "idle";
       }
       return {
-        name: n, yes: y, why: a.why || "", mark: abstain ? "=" : a.mark,
+        name: n, yes: y, why: a.why || a.reason || a.detail || "", mark: abstain ? "=" : a.mark,
         status: st, started_at: a.started_at, finished_at: a.finished_at,
         expected_s: a.expected_s
       };
@@ -842,7 +840,12 @@
   function syncAgents(d) {
     const stage = document.getElementById("agents-stage");
     if (!stage) return;
-    const vote = (d && d.vote) || {};
+    const vote = (d && d.pipeline) ? Object.assign({}, d.vote || {}, {
+      mint: d.pipeline.mint, name: d.pipeline.name, symbol: d.pipeline.symbol,
+      kind: d.pipeline.verdict || d.pipeline.kind, reason: d.pipeline.reason,
+      score: d.pipeline.score, strat: d.pipeline.strat, status: d.pipeline.status,
+      image: d.pipeline.image, images: d.pipeline.images, ts: d.pipeline.ts
+    }) : ((d && d.vote) || {});
     const agents = normalizeAgents(d);
     const html = agentsCardHtml(vote, agents, d);
     const key = evalKey(vote, agents);
