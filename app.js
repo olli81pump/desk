@@ -231,6 +231,9 @@
         desk.agents = normalizeAgents({ agents: pl.stages || tick.agents, pipeline: pl, vote: desk.vote });
       }
     }
+    if (tick.perps && typeof tick.perps === "object") {
+      desk.perps = Object.assign({}, desk.perps || {}, tick.perps);
+    }
   }
 
   function yn(v) {
@@ -689,6 +692,7 @@
 
   function agentStatusOf(a, vote) {
     if (a && (a.status === "abstain" || a.abstain || a.mark === "=")) return "abstain";
+    if (a && (a.status === "wait" || a.status === "waiting" || a.status === "pending")) return "pending";
     if (a && a.status) return a.status;
     const y = yn(a && (a.yes != null ? a.yes : a.mark));
     if (y === true) return "pass";
@@ -740,7 +744,10 @@
     let cap = "idle";
     let capCls = "";
     const kind = String(vote.kind || vote.verdict || vote.status || "");
-    if (kind === "running" || kind === "wait") { cap = "running"; capCls = "run"; }
+    if (kind === "running" || kind === "wait") {
+      cap = (vote.reason ? String(vote.reason).slice(0, 48) : "waiting for data");
+      capCls = "run";
+    }
     else if (kind === "trade" || kind === "buy" || kind === "paper") { cap = "passed · " + (strat || "paper"); capCls = "pass"; }
     else if (kind === "kill" || kind === "fail" || kind === "skip") { cap = "killed" + (vote.reason ? " · " + String(vote.reason).slice(0, 42) : ""); capCls = "fail"; }
     else if (doneN && failN) { cap = "killed" + (vote.reason ? " · " + String(vote.reason).slice(0, 42) : ""); capCls = "fail"; }
@@ -984,6 +991,90 @@
     }
   }
 
+
+  function fmtPct(n, d) {
+    if (n == null || n === "" || Number.isNaN(Number(n))) return "—";
+    const x = Number(n);
+    const sign = x > 0 ? "+" : "";
+    return sign + x.toFixed(d == null ? 1 : d) + "%";
+  }
+  function fmtPx(n) {
+    if (n == null || Number.isNaN(Number(n))) return "—";
+    const x = Number(n);
+    if (x >= 1000) return money(x);
+    if (x >= 1) return "$" + x.toFixed(2);
+    return "$" + x.toPrecision(4);
+  }
+  function perpsCardHtml(p) {
+    p = p || {};
+    const on = !!p.on;
+    const live = !!p.live;
+    const mode = live ? "live" : (on ? "paper" : "off");
+    const cash = p.perps_cash != null ? p.perps_cash : p.cash;
+    const day = p.day_pnl;
+    const eq = p.equity != null ? p.equity : cash;
+    const reason = p.reason || (on ? "waiting for setup" : "perps off");
+    const markets = p.markets || {};
+    const order = ["BTC", "ETH", "SOL"];
+    const keys = order.filter((k) => markets[k] || (p.regime && p.regime[k])).concat(
+      Object.keys(markets).filter((k) => order.indexOf(k) < 0)
+    );
+    if (!keys.length) {
+      const regs = p.regime || {};
+      Object.keys(regs).forEach((k) => { if (keys.indexOf(k) < 0) keys.push(k); });
+    }
+    if (!keys.length) keys.push("BTC", "ETH", "SOL");
+    const cells = keys.map((k) => {
+      const m = markets[k] || { regime: (p.regime && p.regime[k]) || "no data" };
+      const reg = String(m.regime || "no data");
+      const cls = /TREND/i.test(reg) ? "trend" : (/RANGE/i.test(reg) ? "range" : (/QUIET|CHOP/i.test(reg) ? "quiet" : "nodata"));
+      return `<div class="perps-mkt ${cls}">
+        <div class="perps-mkt-name">${esc(k)}</div>
+        <div class="perps-mkt-reg">${esc(reg)}</div>
+        <div class="perps-mkt-meta">7d ${esc(fmtPct(m.move_7d))} · range ${esc(fmtPct(m.range_7d))}</div>
+        <div class="perps-mkt-meta">fund ${esc(fmtPct(m.funding, 4))} · mark ${esc(fmtPx(m.mark))}</div>
+      </div>`;
+    }).join("");
+    const pos = Array.isArray(p.positions) ? p.positions : [];
+    let posHtml;
+    if (!pos.length) {
+      posHtml = `<div class="perps-empty">Keine offenen Perps-Positionen</div>`;
+    } else {
+      posHtml = pos.map((o) => {
+        const pnl = o.pnl;
+        const cls = pnl == null ? "" : (Number(pnl) >= 0 ? "up" : "dn");
+        return `<div class="perps-pos">
+          <div class="perps-pos-top"><b>${esc(o.market || "")}</b> ${esc(String(o.side || "").toUpperCase())} · ${esc(o.strat || "")}</div>
+          <div class="perps-pos-meta">entry ${esc(fmtPx(o.entry))} · stop ${esc(fmtPx(o.stop))} · take ${esc(fmtPx(o.take))}</div>
+          <div class="perps-pos-meta">mark ${esc(fmtPx(o.mark))} · PnL <span class="${cls}">${pnl == null ? "—" : moneySign(pnl)}</span></div>
+        </div>`;
+      }).join("");
+    }
+    const capCls = live ? "fail" : (on ? "pass" : "");
+    const dayCls = day == null ? "" : (Number(day) >= 0 ? "up" : "dn");
+    return `<div class="agents-card perps-card">
+      <div class="agents-head">
+        <div>
+          <div class="agents-kicker">PERPS</div>
+          <div class="agents-name">${on ? "Paper perps" : "Perps aus"}</div>
+          <div class="agents-cand">${esc(reason)}</div>
+        </div>
+        <div class="agents-score">
+          <div class="vote-score"><span class="score-n${on && !live ? " on" : ""}">${esc(mode.toUpperCase())}</span></div>
+          <div class="vote-cap ${capCls}">live=${live ? "true" : "false"}</div>
+        </div>
+      </div>
+      <div class="perps-stats">
+        <span>Cash <b>${money(cash)}</b></span>
+        <span>Equity <b>${money(eq)}</b></span>
+        <span>Heute <b class="${dayCls}">${day == null ? "—" : moneySign(day)}</b></span>
+      </div>
+      <div class="perps-mkts">${cells}</div>
+      <div class="perps-pos-wrap">${posHtml}</div>
+      <div class="perps-why">${esc(reason)}</div>
+    </div>`;
+  }
+
   function render() {
     const root = document.getElementById("app") || document.body;
     if (error && !desk) {
@@ -1078,6 +1169,7 @@
         <div id="chart-wrap"></div>
       </div>
       <section class="agents-band" id="agents-stage"></section>
+      <section class="agents-band perps-band" id="perps-stage"></section>
       <div class="bottom">
         <section class="panel journal-panel">
           <h2>Journal <em>Decision vault</em></h2>
@@ -1171,6 +1263,8 @@
       b.className = b.getAttribute("data-tab") === tradesTab ? "on" : "";
     });
     paintChart(d);
+    const perpsEl = document.getElementById("perps-stage");
+    if (perpsEl) perpsEl.innerHTML = perpsCardHtml(d.perps || {});
     const rej = document.getElementById("rejects");
     if (rej) { rej.innerHTML = rejects; rej.style.display = rejects ? "" : "none"; }
     const jl = document.getElementById("jlist");
