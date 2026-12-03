@@ -813,6 +813,15 @@
     ringTimer = setInterval(tickRings, 120);
   }
 
+  function normStage(s) {
+    s = String(s || "").toLowerCase();
+    if (!s) return "";
+    if (["wait", "waiting", "pending", "running"].includes(s)) return "pending";
+    if (["ok", "pass", "passed", "done", "buy"].includes(s)) return "pass";
+    if (["fail", "failed", "kill", "killed", "skip", "reject", "rejected", "blocked"].includes(s)) return "fail";
+    return s;
+  }
+
   function normalizeAgents(d) {
     const vote = (d && d.vote) || {};
     const raw = ((d && d.pipeline && d.pipeline.stages) || (d && d.agents) || []);
