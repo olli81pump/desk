@@ -3,7 +3,18 @@
 (function () {
   "use strict";
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const agCls = (n) => "t2n-" + String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-+$/g, "");
+  function statusKind(status) {
+    const s = String(status || "").toLowerCase();
+    if (/^(pass|passed|ok|buy|paper|trade|copied)$/.test(s)) return "ok";
+    if (/^(fail|failed|kill|skip|skipped|reject|rejected|blocked|veto)$/.test(s)) return "bad";
+    return "na";
+  }
+  function toneKind(tone, text) {
+    const t = String(tone || "").toLowerCase();
+    if (t === "good" || /\bbuy\b|\bpass\b/.test(String(text || "").toLowerCase())) return "ok";
+    if (t === "bad" || /\b(kill|fail|skip|reject|blocked|veto)\b/.test(String(text || "").toLowerCase())) return "bad";
+    return "na";
+  }
   const num = (v) => (v == null || v === "" || !isFinite(Number(v)) ? null : Number(v));
   function cmp(n) {
     n = num(n);
@@ -23,7 +34,7 @@
   function age(min) { min = num(min); if (min == null) return "–"; return min < 90 ? Math.round(min) + "m" : min < 2880 ? (min / 60).toFixed(1) + "h" : (min / 1440).toFixed(1) + "d"; }
   function ago(iso) { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (!isFinite(s)) return ""; return s < 90 ? Math.round(s) + "s" : s < 5400 ? Math.round(s / 60) + "m" : (s / 3600).toFixed(1) + "h"; }
 
-  let tab = "waiting", sig = {}, prev = {}, bound = false;
+  let tab = "waiting", auditTab = "agents", sig = {}, prev = {}, bound = false;
   const STAGES = ["Scanner", "Auditor", "Holder Watch", "Social", "Analyst", "Skeptic", "Strat", "Sizer", "Executor"];
 
   function cell(k, n, html, extra) { return `<td class="${extra || ""}" data-k="${esc(k)}" data-n="${n == null ? "" : n}">${html}</td>`; }
@@ -37,27 +48,57 @@
     return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="t2spark"><path d="${line}L${W} ${H}L0 ${H}Z" fill="${fill}"/><path d="${line}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
   }
 
+  const AGENT_ORDER = ["Chief", "Scanner", "Auditor", "Holder Watch", "Social", "Analyst", "Skeptic", "Strat", "Sizer", "Executor", "Guard", "Copy", "Scribe"];
+
+  function stageOf(d, name) {
+    const stages = (d.pipeline && d.pipeline.stages) || d.agents || [];
+    const hit = stages.find((s) => s && String(s.name || "").toLowerCase() === name.toLowerCase());
+    if (hit) return hit;
+    if (name === "Chief") {
+      const mm = d.market_mode || {};
+      return { name: "Chief", status: mm.mode || "", why: mm.reason || "" };
+    }
+    return {};
+  }
+
   function rulesBlock(d) {
-    const pl = d.pipeline || {}, rules = pl.rules || {}, stages = pl.stages || [];
+    const pl = d.pipeline || {}, rules = pl.rules || {};
     const sym = pl.symbol || pl.name || (pl.mint ? pl.mint.slice(0, 4) + "…" : "–");
-    let h = `<div class="t2h"><b>AGENT AUDIT</b><span>${esc(sym)} · ${esc(pl.verdict || "idle")} ${pl.ts ? "· " + ago(pl.ts) + " ago" : ""}</span></div><div class="t2scroll">`;
-    const names = ["Copy"].concat(STAGES);
-    let any = false;
-    names.forEach((n) => {
-      const st = stages.find((s) => s.name === n) || {};
-      const rs = rules[n] || [];
-      if (!rs.length && !st.status) return;
-      if (!rs.length && (st.status === "idle" || !st.status)) return;
-      any = true;
-      const sc = st.status === "pass" ? "ok" : st.status === "kill" ? "bad" : "na";
-      h += `<div class="t2ag"><div class="t2agh ${sc}"><b class="${agCls(n)}">${esc(n.toUpperCase())}</b><span>${esc(st.status || "")}</span><em>${esc(st.why || "")}</em></div>`;
-      rs.forEach((r) => {
-        const c = r.ok === true ? "ok" : r.ok === false ? "bad" : "na";
-        h += `<div class="t2r ${c}"><i>${r.ok === true ? "✓" : r.ok === false ? "✗" : "·"}</i><span>${esc(r.rule)}</span><b>${esc(r.value)}</b><em>${esc(r.limit)}</em></div>`;
+    const tabs = [["agents", "Agents"], ["rules", "Rules"], ["log", "Log"]].map(
+      ([id, lab]) => `<button type="button" data-audittab="${id}" class="${auditTab === id ? "on" : ""}">${lab}</button>`
+    ).join("");
+    let h = `<div class="t2h"><b class="t2htabs">${tabs}</b><span>${esc(sym)} · ${esc(pl.verdict || "idle")} ${pl.ts ? "· " + ago(pl.ts) + " ago" : ""}</span></div><div class="t2scroll">`;
+    if (auditTab === "agents") {
+      AGENT_ORDER.forEach((n, i) => {
+        const st = stageOf(d, n);
+        const kind = n === "Chief" ? "na" : statusKind(st.status);
+        const val = [st.status, st.why].filter(Boolean).join(" · ") || "pending";
+        h += `<div class="t2ar ${kind}"><span class="num">${String(i + 1).padStart(2, "0")}</span><span class="nm">${esc(n.toUpperCase())}</span><span class="val">${esc(val)}</span></div>`;
       });
-      h += "</div>";
-    });
-    if (!any) h += '<div class="t2na">No coin in the pipeline right now. Rules appear here with the current /set values when the crew checks a coin.</div>';
+    } else if (auditTab === "rules") {
+      let any = false;
+      ["Copy"].concat(STAGES).forEach((n) => {
+        const st = stageOf(d, n);
+        const rs = rules[n] || [];
+        if (!rs.length && (!st.status || st.status === "idle")) return;
+        any = true;
+        const sc = statusKind(st.status);
+        h += `<div class="t2ag ${sc}"><div class="t2agh ${sc}"><b>${esc(n.toUpperCase())}</b><span>${esc(st.status || "")}</span><em>${esc(st.why || "")}</em></div>`;
+        rs.forEach((r) => {
+          const c = r.ok === true ? "ok" : r.ok === false ? "bad" : "na";
+          h += `<div class="t2r ${c}"><i>${r.ok === true ? "✓" : r.ok === false ? "✗" : "·"}</i><span>${esc(r.rule)}</span><b>${esc(r.value)}</b><em>${esc(r.limit)}</em></div>`;
+        });
+        h += "</div>";
+      });
+      if (!any) h += '<div class="t2na">No coin in the pipeline right now. Rules appear here with the current /set values when the crew checks a coin.</div>';
+    } else {
+      const f = (d.x && d.x.feed) || [];
+      if (!f.length) h += '<div class="t2na">nothing yet</div>';
+      f.slice(0, 40).forEach((e) => {
+        const k = toneKind(e.tone, e.text);
+        h += `<div class="t2f ${esc(e.tone || "")} ${k}"><time>${hms(e.ts)}</time><b>${esc(e.agent)}</b><span>${esc(e.text)}</span></div>`;
+      });
+    }
     return h + "</div>";
   }
 
@@ -66,7 +107,7 @@
     let h = '<div class="t2h"><b>ACTIVITY</b><span>live decisions</span></div><div class="t2scroll">';
     if (!f.length) h += '<div class="t2na">nothing yet</div>';
     f.slice(0, 40).forEach((e) => {
-      h += `<div class="t2f ${esc(e.tone || "")}"><time>${hms(e.ts)}</time><b class="${agCls(e.agent)}">${esc(e.agent)}</b><span>${esc(e.text)}</span></div>`;
+      h += `<div class="t2f ${esc(e.tone || "")} ${toneKind(e.tone, e.text)}"><time>${hms(e.ts)}</time><b>${esc(e.agent)}</b><span>${esc(e.text)}</span></div>`;
     });
     return h + "</div>";
   }
@@ -164,8 +205,8 @@
     const c = (d.x && d.x.copy_view) || {};
     let h = '<div class="t2tk"><div class="t2chips">';
     const mm = d.market_mode || {};
-    h += `<span class="t2chip"><i class="dot ${mm.mode === "GREEN" ? "ok" : mm.mode === "RED" || mm.mode === "PANIC" ? "bad" : "na"}"></i><b class="t2n-chief">CHIEF</b> ${esc(mm.mode || "–")}</span>`;
-    st.forEach((s) => { h += `<span class="t2chip"><i class="dot ${s.status === "pass" ? "ok" : s.status === "kill" ? "bad" : "na"}"></i><b class="${agCls(s.name)}">${esc(s.name)}</b></span>`; });
+    h += `<span class="t2chip"><i class="dot ${mm.mode === "GREEN" ? "ok" : mm.mode === "RED" || mm.mode === "PANIC" ? "bad" : "na"}"></i><b>CHIEF</b> ${esc(mm.mode || "–")}</span>`;
+    st.forEach((s) => { const k = statusKind(s.status); h += `<span class="t2chip ${k}"><i class="dot ${k}"></i><b>${esc(s.name)}</b></span>`; });
     (c.wallets || []).slice(0, 6).forEach((w) => { h += `<span class="t2chip"><i class="dot ok"></i>${esc(w.id)} <b class="${cls(w.pnl7 != null ? w.pnl7 : w.pnl30)}">${sgn(w.pnl7 != null ? w.pnl7 : w.pnl30, 0)}</b></span>`; });
     h += "</div></div>";
     return h;
@@ -215,6 +256,13 @@
     if (!bound) {
       bound = true;
       root.addEventListener("click", (ev) => {
+        const a = ev.target.closest("[data-audittab]");
+        if (a) {
+          auditTab = a.getAttribute("data-audittab");
+          sig["t2-audit"] = null;
+          paint(window.__desk2 || d);
+          return;
+        }
         const b = ev.target.closest("[data-t2tab]");
         if (!b) return;
         tab = b.getAttribute("data-t2tab");

@@ -1150,6 +1150,7 @@
             <span class="mode-badge paper" id="pill-mode">PAPER</span>
             <span class="pill" id="pill-live"><span class="dot" id="live-dot"></span><span id="live-lbl">Working</span> <span class="clock" id="clock"></span></span>
           </div>
+          <div class="kpis" id="kpis"></div>
         </div>
         <div class="top-bal">
           <div class="balance" id="bal"></div>
@@ -1177,6 +1178,7 @@
               <button type="button" data-tf="1m">1m</button>
               <button type="button" data-tf="5m">5m</button>
               <button type="button" data-tf="15m">15m</button>
+              <span class="tf-label">candles</span>
             </div>
             <div class="metrics" id="metrics"></div>
           </div>
@@ -1229,6 +1231,23 @@
     if (bal) bal.textContent = money(balance);
     const sub = document.getElementById("substats");
     if (sub) sub.innerHTML = subHtml;
+    const kpis = document.getElementById("kpis");
+    if (kpis) {
+      const trades = Number(d.trades_n || 0);
+      const wins = Number(d.wins || 0);
+      const wr = trades > 0 ? (Math.round((1000 * wins) / trades) / 10) : null;
+      const nightStart = d.night_start_cash != null ? Number(d.night_start_cash) : null;
+      const nightPnl = (nightStart != null && isFinite(nightStart)) ? (Number(equity) - nightStart) : pnl;
+      const nightLbl = nightStart != null && isFinite(nightStart) ? "NIGHT P&L" : "P&L";
+      const openN = (d.open || []).length;
+      const pnlCls = nightPnl > 0 ? "up" : nightPnl < 0 ? "dn" : "";
+      kpis.innerHTML =
+        `<div class="kpi"><span class="lbl">${nightLbl}</span><span class="val ${pnlCls}">${moneySign(nightPnl)}</span></div>` +
+        `<div class="kpi"><span class="lbl">WIN RATE</span><span class="val">${wr == null ? "—" : wr + "%"}</span></div>` +
+        `<div class="kpi"><span class="lbl">TRADES</span><span class="val">${trades}</span></div>` +
+        `<div class="kpi"><span class="lbl">OPEN</span><span class="val">${openN}</span></div>` +
+        `<div class="kpi"><span class="lbl">W / L</span><span class="val"><span class="up">${d.wins || 0}W</span> <span class="dn">${d.losses || 0}L</span></span></div>`;
+    }
     const av = document.getElementById("hero-av");
     if (av && av.dataset.mint !== (coin.mint || "") + "|" + imgList(coin).join(" ")) {
       av.innerHTML = img;
@@ -1254,7 +1273,7 @@
     const cn = document.getElementById("chart-name");
     if (cn) cn.textContent = coin.name || coin.symbol || "Kein Coin";
     const cm = document.getElementById("chart-meta");
-    if (cm) cm.textContent = hasOpen(d) ? (" " + (coin.symbol || "") + " · " + (d.tf || selectedTf || "1m")) : (" " + (coin.symbol || ""));
+    if (cm) cm.textContent = "Solana · " + (d.tf || selectedTf || "1m");
     const tfSel = document.getElementById("tf-sel");
     if (tfSel) tfSel.style.display = hasOpen(d) ? "" : "none";
     const cs = document.getElementById("chart-status");
