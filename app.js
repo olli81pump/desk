@@ -231,9 +231,8 @@
         desk.agents = normalizeAgents({ agents: pl.stages || tick.agents, pipeline: pl, vote: desk.vote });
       }
     }
-    if (tick.tape || tick.copyv || tick.trend) {
+    if (tick.copyv || tick.trend) {
       desk.x = Object.assign({}, desk.x || {});
-      if (tick.tape) desk.x.tape = tick.tape;
       if (tick.copyv) desk.x.copy_view = tick.copyv;
       if (tick.trend) desk.x.trend = tick.trend;
     }
@@ -1145,20 +1144,21 @@
       root.innerHTML = `
       <div id="desk-root">
       <div class="topbar">
-        <div class="brand">olli81</div>
-        <div class="top-right">
-          <span class="mode-badge paper" id="pill-mode">PAPER</span>
-          <span class="pill" id="pill-live"><span class="dot" id="live-dot"></span><span id="live-lbl">Working</span> <span class="clock" id="clock"></span></span>
+        <div class="brand-col">
+          <div class="brand">olli81</div>
+          <div class="top-meta">
+            <span class="mode-badge paper" id="pill-mode">PAPER</span>
+            <span class="pill" id="pill-live"><span class="dot" id="live-dot"></span><span id="live-lbl">Working</span> <span class="clock" id="clock"></span></span>
+          </div>
+        </div>
+        <div class="top-bal">
+          <div class="balance" id="bal"></div>
+          <div class="substats" id="substats"></div>
         </div>
       </div>
       <div id="stale-banner" class="stale-banner"></div>
       <section id="t2-stage"></section>
       <div class="hero">
-        <div>
-          <div class="balance-lbl">Balance</div>
-          <div class="balance" id="bal"></div>
-          <div class="substats" id="substats"></div>
-        </div>
         <div class="coin-av" id="hero-av"></div>
         <div class="equity-card">
           <div class="row"><span>Equity</span><span class="eq" id="eq-val"></span></div>

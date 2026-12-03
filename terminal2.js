@@ -3,6 +3,7 @@
 (function () {
   "use strict";
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const agCls = (n) => "t2n-" + String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-+$/g, "");
   const num = (v) => (v == null || v === "" || !isFinite(Number(v)) ? null : Number(v));
   function cmp(n) {
     n = num(n);
@@ -49,7 +50,7 @@
       if (!rs.length && (st.status === "idle" || !st.status)) return;
       any = true;
       const sc = st.status === "pass" ? "ok" : st.status === "kill" ? "bad" : "na";
-      h += `<div class="t2ag"><div class="t2agh ${sc}"><b>${esc(n.toUpperCase())}</b><span>${esc(st.status || "")}</span><em>${esc(st.why || "")}</em></div>`;
+      h += `<div class="t2ag"><div class="t2agh ${sc}"><b class="${agCls(n)}">${esc(n.toUpperCase())}</b><span>${esc(st.status || "")}</span><em>${esc(st.why || "")}</em></div>`;
       rs.forEach((r) => {
         const c = r.ok === true ? "ok" : r.ok === false ? "bad" : "na";
         h += `<div class="t2r ${c}"><i>${r.ok === true ? "✓" : r.ok === false ? "✗" : "·"}</i><span>${esc(r.rule)}</span><b>${esc(r.value)}</b><em>${esc(r.limit)}</em></div>`;
@@ -60,25 +61,12 @@
     return h + "</div>";
   }
 
-  function tapeBlock(d) {
-    const t = (d.x && d.x.tape) || {};
-    const rows = t.rows || [];
-    let h = `<div class="t2h"><b>TIME &amp; SALES</b><span>${esc(t.sym || "–")} · ${esc(t.src || "")}</span></div>`;
-    if (!rows.length) return h + `<div class="t2na">${esc(t.err || "No trades yet (focus coin = open position, else the coin in the pipeline).")}</div>`;
-    h += '<div class="t2scroll"><table class="t2t"><thead><tr><th>Size</th><th>Time</th><th>Price</th><th>MC</th></tr></thead><tbody>';
-    rows.slice(0, 40).forEach((r, i) => {
-      const c = r.side === "buy" ? "t2up" : "t2dn";
-      h += `<tr class="${c}"><td>${usd(r.usd)}</td><td>${hms(r.ts)}</td><td>${pxf(r.price)}</td><td>${cmp(r.mc)}</td></tr>`;
-    });
-    return h + "</tbody></table></div>";
-  }
-
   function feedBlock(d) {
     const f = (d.x && d.x.feed) || [];
     let h = '<div class="t2h"><b>ACTIVITY</b><span>live decisions</span></div><div class="t2scroll">';
     if (!f.length) h += '<div class="t2na">nothing yet</div>';
     f.slice(0, 40).forEach((e) => {
-      h += `<div class="t2f ${esc(e.tone || "")}"><time>${hms(e.ts)}</time><b>${esc(e.agent)}</b><span>${esc(e.text)}</span></div>`;
+      h += `<div class="t2f ${esc(e.tone || "")}"><time>${hms(e.ts)}</time><b class="${agCls(e.agent)}">${esc(e.agent)}</b><span>${esc(e.text)}</span></div>`;
     });
     return h + "</div>";
   }
@@ -168,19 +156,18 @@
     const mdd = dd.filter((v) => v != null).reduce((a, b) => Math.min(a, b), 0);
     const tr = d.trades || [];
     const real = tr.reduce((a, t) => a + (num(t.pnl) || 0), 0);
-    return `<div class="t2h"><b>EQUITY</b><span>${usd(d.equity)} · realized ${sgn(real)} · ${d.trades_n || tr.length} trades</span></div>${spark(ec, "#2ecc71", "rgba(46,204,113,.15)")}<div class="t2h"><b>DRAWDOWN</b><span>max ${pct(mdd)}</span></div>${spark(dd, "#ff5d5d", "rgba(255,93,93,.15)")}`;
+    return `<div class="t2h"><b>EQUITY</b><span>${usd(d.equity)} · realized ${sgn(real)} · ${d.trades_n || tr.length} trades</span></div>${spark(ec, "#19d27a", "rgba(25,210,122,.16)")}<div class="t2h"><b>DRAWDOWN</b><span>max ${pct(mdd)}</span></div>${spark(dd, "#ff4d4d", "rgba(255,77,77,.16)")}`;
   }
 
   function tickerBlock(d) {
     const st = (d.pipeline && d.pipeline.stages) || d.agents || [];
     const c = (d.x && d.x.copy_view) || {};
-    const start = num(d.pot_start) || 100, eq = num(d.equity);
     let h = '<div class="t2tk"><div class="t2chips">';
     const mm = d.market_mode || {};
-    h += `<span class="t2chip"><i class="dot ${mm.mode === "GREEN" ? "ok" : mm.mode === "RED" || mm.mode === "PANIC" ? "bad" : "na"}"></i>CHIEF ${esc(mm.mode || "–")}</span>`;
-    st.forEach((s) => { h += `<span class="t2chip"><i class="dot ${s.status === "pass" ? "ok" : s.status === "kill" ? "bad" : "na"}"></i>${esc(s.name)}</span>`; });
+    h += `<span class="t2chip"><i class="dot ${mm.mode === "GREEN" ? "ok" : mm.mode === "RED" || mm.mode === "PANIC" ? "bad" : "na"}"></i><b class="t2n-chief">CHIEF</b> ${esc(mm.mode || "–")}</span>`;
+    st.forEach((s) => { h += `<span class="t2chip"><i class="dot ${s.status === "pass" ? "ok" : s.status === "kill" ? "bad" : "na"}"></i><b class="${agCls(s.name)}">${esc(s.name)}</b></span>`; });
     (c.wallets || []).slice(0, 6).forEach((w) => { h += `<span class="t2chip"><i class="dot ok"></i>${esc(w.id)} <b class="${cls(w.pnl7 != null ? w.pnl7 : w.pnl30)}">${sgn(w.pnl7 != null ? w.pnl7 : w.pnl30, 0)}</b></span>`; });
-    h += `</div><div class="t2bal">${cell("bal", eq, usd(eq), "t2big")}<span>${(eq != null ? eq / start : 1).toFixed(2)}x from ${usd(start, 0)} | trades: ${d.trades_n || 0}</span></div></div>`;
+    h += "</div></div>";
     return h;
   }
 
@@ -214,11 +201,10 @@
     const root = document.getElementById("t2-stage");
     if (!root || !d) return;
     if (!root.firstChild) {
-      root.innerHTML = '<div id="t2-tk"></div><div class="t2grid"><section id="t2-audit" class="t2p"></section><section id="t2-tape" class="t2p"></section></div><div class="t2grid"><section id="t2-feed" class="t2p"></section><section id="t2-traders" class="t2p"></section></div><div class="t2grid"><section id="t2-room" class="t2p"></section><section id="t2-trend" class="t2p"></section></div><div class="t2grid"><section id="t2-curve" class="t2p"></section><section id="t2-pos" class="t2p"></section></div>';
+      root.innerHTML = '<div id="t2-tk"></div><section id="t2-audit" class="t2p t2wide"></section><div class="t2grid"><section id="t2-feed" class="t2p"></section><section id="t2-traders" class="t2p"></section></div><div class="t2grid"><section id="t2-room" class="t2p"></section><section id="t2-trend" class="t2p"></section></div><div class="t2grid"><section id="t2-curve" class="t2p"></section><section id="t2-pos" class="t2p"></section></div>';
     }
     put("t2-tk", tickerBlock(d));
     put("t2-audit", rulesBlock(d));
-    put("t2-tape", tapeBlock(d));
     put("t2-feed", feedBlock(d));
     put("t2-traders", tradersBlock(d));
     put("t2-room", roomBlock(d));
