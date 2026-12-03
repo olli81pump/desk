@@ -231,6 +231,13 @@
         desk.agents = normalizeAgents({ agents: pl.stages || tick.agents, pipeline: pl, vote: desk.vote });
       }
     }
+    if (tick.tape || tick.copyv || tick.trend) {
+      desk.x = Object.assign({}, desk.x || {});
+      if (tick.tape) desk.x.tape = tick.tape;
+      if (tick.copyv) desk.x.copy_view = tick.copyv;
+      if (tick.trend) desk.x.trend = tick.trend;
+    }
+    if (tick.pipeline && tick.pipeline.rules) { desk.pipeline = Object.assign({}, desk.pipeline || {}, tick.pipeline); }
     if (tick.perps && typeof tick.perps === "object") {
       desk.perps = Object.assign({}, desk.perps || {}, tick.perps);
     }
@@ -1145,6 +1152,7 @@
         </div>
       </div>
       <div id="stale-banner" class="stale-banner"></div>
+      <section id="t2-stage"></section>
       <div class="hero">
         <div>
           <div class="balance-lbl">Balance</div>
@@ -1283,6 +1291,7 @@
     const tl = document.getElementById("tlist");
     if (tl) tl.innerHTML = tradesTab === "open" ? openRows(d) : tradeRows(d);
     syncAgents(d);
+    try { if (window.Desk2) window.Desk2.paint(d); } catch (e) { console.warn("desk2", e && e.message); }
   }
 
   function bindUi() {
