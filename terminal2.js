@@ -18,7 +18,7 @@
   function pct(n, d) { n = num(n); return n == null ? "–" : (n > 0 ? "+" : "") + n.toFixed(d == null ? 1 : d) + "%"; }
   function cls(n) { n = num(n); return n == null || n === 0 ? "" : n > 0 ? "t2up" : "t2dn"; }
   function pxf(p) { p = num(p); if (p == null) return "–"; return p >= 1 ? p.toFixed(2) : p >= 0.01 ? p.toFixed(4) : p.toPrecision(3); }
-  function hms(iso) { const t = new Date(iso); return isNaN(t) ? "–" : t.toTimeString().slice(0, 8); }
+  function hms(iso) { const t = new Date(iso); return isNaN(t) ? "–" : t.toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin", hour12: false }); }
   function age(min) { min = num(min); if (min == null) return "–"; return min < 90 ? Math.round(min) + "m" : min < 2880 ? (min / 60).toFixed(1) + "h" : (min / 1440).toFixed(1) + "d"; }
   function ago(iso) { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (!isFinite(s)) return ""; return s < 90 ? Math.round(s) + "s" : s < 5400 ? Math.round(s / 60) + "m" : (s / 3600).toFixed(1) + "h"; }
 
