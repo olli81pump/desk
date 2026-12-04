@@ -1044,7 +1044,10 @@
     return Math.floor(sec) || 0;
   }
   function hlCoin(market) {
-    return String(market || "").toUpperCase().replace(/[-_]?PERP$/, "").trim();
+    let s = String(market || "").trim().replace(/[-_]?[Pp][Ee][Rr][Pp]$/, "").trim();
+    // Hyperliquid memes like kPEPE / kBONK are case-sensitive; KPEPE returns HTTP 500.
+    if (/^k[A-Za-z0-9]+$/.test(s)) return "k" + s.slice(1).toUpperCase();
+    return s.toUpperCase();
   }
   function perpsPnl(o) {
     if (o && o.pnl != null && isFinite(Number(o.pnl))) return Number(o.pnl);
