@@ -40,6 +40,11 @@
     const v = localStorage.getItem("desk_tf") || "1m";
     return (v === "1m" || v === "5m" || v === "15m") ? v : "1m";
   })();
+  let selectedPerpsTf = (function () {
+    const v = localStorage.getItem("desk_perps_tf") || "15m";
+    return (v === "5m" || v === "15m") ? v : "15m";
+  })();
+  const perpsCandleCache = {};
   let tradesTab = localStorage.getItem("desk_trades_tab") || "closed";
   let uiBound = false;
 
@@ -1020,6 +1025,233 @@
     if (x >= 1) return "$" + x.toFixed(2);
     return "$" + x.toPrecision(4);
   }
+
+  function parseTs(v) {
+    if (v == null || v === "") return 0;
+    if (typeof v === "number" && isFinite(v)) return v > 1e12 ? v / 1000 : v;
+    const n = Number(v);
+    if (isFinite(n) && n > 1e9) return n > 1e12 ? n / 1000 : n;
+    const ms = Date.parse(String(v));
+    return isFinite(ms) ? ms / 1000 : 0;
+  }
+  function hlCoin(market) {
+    return String(market || "").toUpperCase().replace(/[-_]?PERP$/, "").trim();
+  }
+  function perpsPnl(o) {
+    if (o && o.pnl != null && isFinite(Number(o.pnl))) return Number(o.pnl);
+    const entry = Number(o && o.entry), mark = Number(o && (o.mark != null ? o.mark : o.exit)), size = Number(o && o.size_usd);
+    if (![entry, mark, size].every(isFinite) || !entry) return null;
+    const side = String((o && o.side) || "").toLowerCase();
+    const frac = side === "short" ? (entry - mark) / entry : (mark - entry) / entry;
+    return frac * size;
+  }
+  async function fetchHlCandles(coin, interval, sinceSec) {
+    const end = Date.now();
+    const bucket = (interval === "5m" ? 5 : 15) * 60 * 1000;
+    let start = end - bucket * 120;
+    if (sinceSec && sinceSec * 1000 < start) start = Math.max(end - 3 * 86400000, sinceSec * 1000 - bucket * 8);
+    const r = await fetch("https://api.hyperliquid.xyz/info", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "candleSnapshot", req: { coin: coin, interval: interval, startTime: start, endTime: end } }),
+    });
+    if (!r.ok) throw new Error("hl " + r.status);
+    const raw = await r.json();
+    const out = [];
+    (Array.isArray(raw) ? raw : []).forEach((c) => {
+      if (!c) return;
+      const t = Number(c.t || c.T || 0);
+      const o = Number(c.o), h = Number(c.h), l = Number(c.l), cl = Number(c.c);
+      if (![t, o, h, l, cl].every(isFinite) || !t) return;
+      out.push({ t: t > 1e12 ? t / 1000 : t, o: o, h: h, l: l, c: cl, v: Number(c.v || 0) });
+    });
+    out.sort((a, b) => a.t - b.t);
+    return out;
+  }
+  function drawPerpsChart(canvas, candles, pos, closed) {
+    if (!canvas || !candles || candles.length < 2) return false;
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (w < 20 || h < 20) return false;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const padL = 8, padR = 72, padT = 14, padB = 22;
+    const lows = candles.map((c) => c.l), highs = candles.map((c) => c.h);
+    let min = Math.min(...lows), max = Math.max(...highs);
+    const entry = Number(pos && pos.entry), sl = Number(pos && pos.stop), tp = Number(pos && pos.take);
+    const near = [entry, sl, tp].filter((x) => isFinite(x));
+    (closed || []).forEach((c) => { const px = Number(c.exit != null ? c.exit : c.mark); if (isFinite(px)) near.push(px); });
+    if (near.length) { min = Math.min(min, ...near); max = Math.max(max, ...near); }
+    const span = Math.max(1e-12, max - min) * 1.08;
+    const mid = (max + min) / 2;
+    min = mid - span / 2; max = mid + span / 2;
+    const n = candles.length;
+    const cw = (w - padL - padR) / n;
+    const y = (v) => padT + (1 - (v - min) / (max - min)) * (h - padT - padB);
+    const xAt = (sec) => {
+      if (!sec) return null;
+      if (sec <= candles[0].t) return padL + 0.5 * cw;
+      if (sec >= candles[n - 1].t) return padL + (n - 0.5) * cw;
+      for (let i = 0; i < n - 1; i++) {
+        if (sec >= candles[i].t && sec <= candles[i + 1].t) {
+          const a = candles[i].t, b = candles[i + 1].t;
+          const f = b === a ? 0 : (sec - a) / (b - a);
+          return padL + (i + 0.5 + f) * cw;
+        }
+      }
+      return padL + (n - 0.5) * cw;
+    };
+    ctx.strokeStyle = "rgba(255,255,255,.14)";
+    ctx.lineWidth = 1;
+    ctx.fillStyle = "#8b91a0";
+    ctx.font = "600 10px Inter, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fontVariantNumeric = "tabular-nums";
+    const fmtPx = (v) => (Math.abs(v) >= 100 ? v.toFixed(1) : (Math.abs(v) >= 1 ? v.toFixed(2) : v.toPrecision(3)));
+    for (let i = 0; i <= 4; i++) {
+      const v = min + (max - min) * (i / 4);
+      const yy = y(v);
+      ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(w - padR, yy); ctx.stroke();
+      ctx.fillText(fmtPx(v), w - 6, yy + 3);
+    }
+    candles.forEach((c, i) => {
+      const x = padL + (i + 0.5) * cw;
+      const up = c.c >= c.o;
+      ctx.strokeStyle = up ? "#19d27a" : "#ff4d4d";
+      ctx.fillStyle = up ? "#19d27a" : "#ff4d4d";
+      ctx.beginPath();
+      ctx.moveTo(x, y(c.h));
+      ctx.lineTo(x, y(c.l));
+      ctx.stroke();
+      const body = Math.max(1.2, Math.abs(y(c.c) - y(c.o)));
+      const top = Math.min(y(c.o), y(c.c));
+      const bw = Math.max(1.5, Math.min(8, cw * 0.62));
+      ctx.fillRect(x - bw / 2, top, bw, body);
+    });
+    const lines = [
+      isFinite(entry) ? { label: "Entry", price: entry, color: "#f3f4f7" } : null,
+      isFinite(sl) ? { label: "SL", price: sl, color: "#ff4d4d" } : null,
+      isFinite(tp) ? { label: "Exit", price: tp, color: "#19d27a" } : null,
+    ].filter(Boolean);
+    lines.forEach((ln) => {
+      const yy = y(ln.price);
+      if (yy < padT - 2 || yy > h - padB + 2) return;
+      ctx.strokeStyle = ln.color;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(w - padR, yy); ctx.stroke();
+      ctx.setLineDash([]);
+      const tag = ln.label + " " + fmtPx(ln.price);
+      ctx.font = "700 10px Inter, sans-serif";
+      const tw = ctx.measureText(tag).width + 8;
+      const tx = Math.max(padL, w - padR - tw);
+      ctx.fillStyle = ln.color;
+      ctx.fillRect(tx, yy - 7, tw, 13);
+      ctx.fillStyle = "#0a0b10";
+      ctx.textAlign = "left";
+      ctx.fillText(tag, tx + 4, yy + 3);
+    });
+    const entryX = xAt(parseTs(pos && pos.opened_at));
+    if (entryX != null && isFinite(entry)) {
+      const yy = y(entry);
+      ctx.fillStyle = "#f3f4f7";
+      ctx.beginPath();
+      ctx.moveTo(entryX, yy - 6);
+      ctx.lineTo(entryX + 5, yy + 4);
+      ctx.lineTo(entryX - 5, yy + 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+    (closed || []).forEach((c) => {
+      const px = Number(c.exit != null ? c.exit : c.mark);
+      const ts = parseTs(c.closed_at);
+      const xx = xAt(ts);
+      if (xx == null || !isFinite(px)) return;
+      const win = Number(c.pnl) >= 0;
+      ctx.fillStyle = win ? "#19d27a" : "#ff4d4d";
+      const yy = y(px);
+      ctx.beginPath();
+      ctx.moveTo(xx, yy - 5);
+      ctx.lineTo(xx + 5, yy);
+      ctx.lineTo(xx, yy + 5);
+      ctx.lineTo(xx - 5, yy);
+      ctx.closePath();
+      ctx.fill();
+    });
+    ctx.fillStyle = "#6a7080";
+    ctx.textAlign = "center";
+    ctx.font = "500 10px Inter, sans-serif";
+    const fmt = (ts) => {
+      const dte = new Date(ts * 1000);
+      return dte.toLocaleTimeString("de-DE", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
+    };
+    const first = candles[0], last = candles[n - 1];
+    if (first && first.t) ctx.fillText(fmt(first.t), padL + 20, h - 6);
+    if (last && last.t) ctx.fillText(fmt(last.t), w - padR - 8, h - 6);
+    canvas.dataset.ready = "1";
+    return true;
+  }
+  async function paintPerpsCharts(p) {
+    p = p || {};
+    const pos = Array.isArray(p.positions) ? p.positions : [];
+    const closedAll = Array.isArray(p.closed_24h) ? p.closed_24h : [];
+    for (let i = 0; i < pos.length; i++) {
+      const o = pos[i];
+      const canvas = document.getElementById("perps-chart-" + i);
+      const msg = document.getElementById("perps-chart-msg-" + i);
+      if (!canvas) continue;
+      const coin = hlCoin(o.market);
+      if (!coin) {
+        if (msg) { msg.style.display = ""; msg.textContent = "Chart nicht verfügbar"; }
+        continue;
+      }
+      const tf = selectedPerpsTf;
+      const cacheKey = coin + "|" + tf;
+      const t0 = parseTs(o.opened_at);
+      try {
+        let rows = perpsCandleCache[cacheKey] && (Date.now() - perpsCandleCache[cacheKey].at < 30000)
+          ? perpsCandleCache[cacheKey].rows : null;
+        if (!rows) {
+          rows = await fetchHlCandles(coin, tf, t0);
+          perpsCandleCache[cacheKey] = { rows: rows, at: Date.now() };
+        }
+        const closed = closedAll.filter((c) => hlCoin(c.market) === coin);
+        if (rows.length >= 2 && drawPerpsChart(canvas, rows, o, closed)) {
+          if (msg) msg.style.display = "none";
+        } else if (msg) {
+          msg.style.display = "";
+          msg.textContent = "Chart wird geladen…";
+        }
+      } catch (e) {
+        if (msg) { msg.style.display = ""; msg.textContent = "Chart nicht verfügbar"; }
+      }
+    }
+  }
+  function syncPerpsCard(p) {
+    const el = document.getElementById("perps-stage");
+    if (!el) return;
+    p = p || {};
+    const pos = Array.isArray(p.positions) ? p.positions : [];
+    const key = pos.map((o) => [o.market, o.side, o.opened_at, o.entry, selectedPerpsTf].join(":")).join("|") + "|" + (p.on ? "1" : "0");
+    if (el.dataset.pkey === key && el.querySelector(".perps-card")) {
+      pos.forEach((o, i) => {
+        const pnlEl = document.getElementById("perps-upnl-" + i);
+        if (!pnlEl) return;
+        const pnl = perpsPnl(o);
+        const cls = pnl == null ? "" : (pnl >= 0 ? "up" : "dn");
+        pnlEl.className = "perps-upnl " + cls;
+        pnlEl.innerHTML = `<span class="perps-upnl-lbl">uPnL</span>${pnl == null ? "—" : moneySign(pnl)}`;
+      });
+      return;
+    }
+    el.dataset.pkey = key;
+    el.innerHTML = perpsCardHtml(p);
+    paintPerpsCharts(p);
+  }
+
   function perpsCardHtml(p) {
     p = p || {};
     const on = !!p.on;
@@ -1053,15 +1285,33 @@
     const pos = Array.isArray(p.positions) ? p.positions : [];
     let posHtml;
     if (!pos.length) {
-      posHtml = `<div class="perps-empty">Keine offenen Perps-Positionen</div>`;
+      posHtml = `<div class="perps-empty">keine offenen Perps</div>`;
     } else {
-      posHtml = pos.map((o) => {
-        const pnl = o.pnl;
-        const cls = pnl == null ? "" : (Number(pnl) >= 0 ? "up" : "dn");
-        return `<div class="perps-pos">
-          <div class="perps-pos-top"><b>${esc(o.market || "")}</b> ${esc(String(o.side || "").toUpperCase())} · ${esc(o.strat || "")}</div>
-          <div class="perps-pos-meta">entry ${esc(fmtPx(o.entry))} · stop ${esc(fmtPx(o.stop))} · take ${esc(fmtPx(o.take))}</div>
-          <div class="perps-pos-meta">mark ${esc(fmtPx(o.mark))} · PnL <span class="${cls}">${pnl == null ? "—" : moneySign(pnl)}</span></div>
+      posHtml = pos.map((o, i) => {
+        const pnl = perpsPnl(o);
+        const cls = pnl == null ? "" : (pnl >= 0 ? "up" : "dn");
+        const side = String(o.side || "").toUpperCase();
+        const sideCls = side === "LONG" ? "long" : (side === "SHORT" ? "short" : "");
+        const lev = o.lev != null && isFinite(Number(o.lev)) ? (Number(o.lev) % 1 ? Number(o.lev).toFixed(1) : String(Math.round(Number(o.lev)))) + "x" : "—";
+        const sz = o.size_usd != null ? fmtPx(o.size_usd) : "—";
+        return `<div class="perps-chart-block" data-i="${i}">
+          <div class="perps-chart-head">
+            <div class="perps-chart-title">
+              <span class="perps-coin">${esc(hlCoin(o.market) || o.market || "")}</span>
+              <span class="perps-side ${sideCls}">${esc(side || "—")}</span>
+              <span class="perps-sz">${esc(sz)}</span>
+              <span class="perps-lev">${esc(lev)}</span>
+            </div>
+            <div>
+              <span class="perps-upnl ${cls}" id="perps-upnl-${i}"><span class="perps-upnl-lbl">uPnL</span>${pnl == null ? "—" : moneySign(pnl)}</span>
+              <div class="perps-tf" id="perps-tf-${i}">
+                <button type="button" data-perps-tf="5m" class="${selectedPerpsTf === "5m" ? "on" : ""}">5m</button>
+                <button type="button" data-perps-tf="15m" class="${selectedPerpsTf === "15m" ? "on" : ""}">15m</button>
+              </div>
+            </div>
+          </div>
+          <canvas class="perps-chart-cv" id="perps-chart-${i}"></canvas>
+          <div class="perps-chart-msg" id="perps-chart-msg-${i}">Chart wird geladen…</div>
         </div>`;
       }).join("");
     }
@@ -1300,7 +1550,7 @@
     });
     paintChart(d);
     const perpsEl = document.getElementById("perps-stage");
-    if (perpsEl) perpsEl.innerHTML = perpsCardHtml(d.perps || {});
+    if (perpsEl) syncPerpsCard(d.perps || {});
     const rej = document.getElementById("rejects");
     if (rej) { rej.innerHTML = rejects; rej.style.display = rejects ? "" : "none"; }
     const jl = document.getElementById("jlist");
@@ -1332,6 +1582,23 @@
         const dp = dataPath();
         const mint = desk && desk.coin && desk.coin.mint;
         if (liveOrigin && dp && mint && hasOpen(desk)) pullChart(liveOrigin, dp, mint, true);
+      });
+    }
+    const perpsStage = document.getElementById("perps-stage");
+    if (perpsStage) {
+      perpsStage.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("button[data-perps-tf]");
+        if (!btn) return;
+        const tf = btn.getAttribute("data-perps-tf");
+        if (tf !== "5m" && tf !== "15m") return;
+        if (tf === selectedPerpsTf) return;
+        selectedPerpsTf = tf;
+        localStorage.setItem("desk_perps_tf", tf);
+        if (desk) {
+          const el = document.getElementById("perps-stage");
+          if (el) el.dataset.pkey = "";
+          syncPerpsCard(desk.perps || {});
+        }
       });
     }
     const tabs = document.getElementById("trade-tabs");
@@ -1493,5 +1760,13 @@
   } else {
     load().then(pollLive);
   }
+  window.__deskPerpsMock = function (rows, closed) {
+    if (!desk) desk = {};
+    desk.perps = Object.assign({}, desk.perps || {}, { on: true, positions: rows || [], closed_24h: closed || [] });
+    const el = document.getElementById("perps-stage");
+    if (el) el.dataset.pkey = "";
+    if (typeof render === "function") render();
+    else syncPerpsCard(desk.perps);
+  };
 })();
 
