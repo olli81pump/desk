@@ -5,7 +5,8 @@
 .t2h{display:flex;justify-content:space-between;gap:8px;padding:4px 8px;border-bottom:1px solid #222;background:#0c0e14;font-size:10px}
 .t2h b{letter-spacing:.1em;color:#8b91a0;font-weight:600;text-transform:uppercase;font-size:10px}
 .t2h span{color:#6a7080;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
-.t2scroll{max-height:320px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.t2scroll{max-height:320px;overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;-ms-overflow-style:none}
+.t2scroll::-webkit-scrollbar{display:none;width:0;height:0}
 .t2na{padding:10px 8px;color:#6a7080}
 .t2ag{border-bottom:1px solid #1a1c22}
 .t2agh{display:flex;gap:8px;padding:3px 8px;background:#0c0e14;align-items:baseline}
