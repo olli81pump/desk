@@ -1026,7 +1026,7 @@
     return "$" + x.toPrecision(4);
   }
 
-  function parseTs(v) {
+  function perpsUnix(v) {
     if (v == null || v === "") return 0;
     if (typeof v === "number" && isFinite(v)) return v > 1e12 ? v / 1000 : v;
     const n = Number(v);
@@ -1154,7 +1154,7 @@
       ctx.textAlign = "left";
       ctx.fillText(tag, tx + 4, yy + 3);
     });
-    const entryX = xAt(parseTs(pos && pos.opened_at));
+    const entryX = xAt(perpsUnix(pos && pos.opened_at));
     if (entryX != null && isFinite(entry)) {
       const yy = y(entry);
       ctx.fillStyle = "#f3f4f7";
@@ -1167,7 +1167,7 @@
     }
     (closed || []).forEach((c) => {
       const px = Number(c.exit != null ? c.exit : c.mark);
-      const ts = parseTs(c.closed_at);
+      const ts = perpsUnix(c.closed_at);
       const xx = xAt(ts);
       if (xx == null || !isFinite(px)) return;
       const win = Number(c.pnl) >= 0;
@@ -1210,7 +1210,7 @@
       }
       const tf = selectedPerpsTf;
       const cacheKey = coin + "|" + tf;
-      const t0 = parseTs(o.opened_at);
+      const t0 = perpsUnix(o.opened_at);
       try {
         let rows = perpsCandleCache[cacheKey] && (Date.now() - perpsCandleCache[cacheKey].at < 30000)
           ? perpsCandleCache[cacheKey].rows : null;
