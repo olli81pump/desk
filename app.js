@@ -1209,40 +1209,114 @@
     canvas.dataset.ready = "1";
     return true;
   }
+  function perpsLevText(o) {
+    if (o && o.lev != null && isFinite(Number(o.lev))) {
+      const n = Number(o.lev);
+      return (n % 1 ? n.toFixed(1) : String(Math.round(n))) + "x";
+    }
+    return "—";
+  }
+
+  function perpsLevelText(o, asClosed) {
+    o = o || {};
+    const bits = [];
+    if (isFinite(Number(o.entry))) bits.push("Entry " + fmtPx(o.entry));
+    if (isFinite(Number(o.stop))) bits.push("SL " + fmtPx(o.stop));
+    const exitPx = o.exit != null ? o.exit : (asClosed ? o.mark : null);
+    if (exitPx != null && isFinite(Number(exitPx))) bits.push("Exit " + fmtPx(exitPx));
+    else if (o.take != null && isFinite(Number(o.take))) bits.push("TP " + fmtPx(o.take));
+    return bits.join(" · ");
+  }
+
+  function perpsChartBlockHtml(o, i, opts) {
+    o = o || {};
+    opts = opts || {};
+    const prefix = opts.idPrefix || "perps";
+    const pnl = perpsPnl(o);
+    const cls = pnl == null ? "" : (pnl >= 0 ? "up" : "dn");
+    const side = String(o.side || "").toUpperCase();
+    const sideCls = side === "LONG" ? "long" : (side === "SHORT" ? "short" : "");
+    const lev = perpsLevText(o);
+    const sz = o.size_usd != null ? fmtPx(o.size_usd) : "—";
+    const pnlLbl = opts.pnlLabel || "uPnL";
+    const asClosed = !!opts.asClosed || String(o.status || "").toLowerCase() === "closed";
+    const levels = perpsLevelText(o, asClosed);
+    const tag = opts.tag ? `<span class="perps-sz">${esc(opts.tag)}</span>` : "";
+    const coin = hlCoin(o.market || o.coin) || o.market || o.coin || "";
+    return `<div class="perps-chart-block" data-i="${i}">
+          <div class="perps-chart-head">
+            <div class="perps-chart-title">
+              <span class="perps-coin">${esc(coin)}</span>
+              <span class="perps-side ${sideCls}">${esc(side || "—")}</span>
+              <span class="perps-sz">${esc(sz)}</span>
+              <span class="perps-lev">${esc(lev)}</span>
+              ${levels ? `<span class="perps-sz">${esc(levels)}</span>` : ""}
+              ${tag}
+            </div>
+            <div>
+              <span class="perps-upnl ${cls}" id="${prefix}-upnl-${i}"><span class="perps-upnl-lbl">${esc(pnlLbl)}</span>${pnl == null ? "—" : moneySign(pnl)}</span>
+              <div class="perps-tf" id="${prefix}-tf-${i}">
+                <button type="button" data-perps-tf="5m" class="${selectedPerpsTf === "5m" ? "on" : ""}">5m</button>
+                <button type="button" data-perps-tf="15m" class="${selectedPerpsTf === "15m" ? "on" : ""}">15m</button>
+              </div>
+            </div>
+          </div>
+          <canvas class="perps-chart-cv" id="${prefix}-chart-${i}"></canvas>
+          <div class="perps-chart-msg" id="${prefix}-chart-msg-${i}">Chart wird geladen…</div>
+        </div>`;
+  }
+
+  async function paintPerpsChartItem(o, i, opts) {
+    opts = opts || {};
+    const prefix = opts.idPrefix || "perps";
+    const canvas = document.getElementById(prefix + "-chart-" + i);
+    const msg = document.getElementById(prefix + "-chart-msg-" + i);
+    if (!canvas) return;
+    const coin = hlCoin(o && (o.market || o.coin));
+    if (!coin) {
+      if (msg) { msg.style.display = ""; msg.textContent = "Chart nicht verfügbar"; }
+      return;
+    }
+    const tf = selectedPerpsTf;
+    const cacheKey = prefix + "|" + coin + "|" + tf;
+    const t0 = perpsUnix(o && o.opened_at);
+    try {
+      let rows = perpsCandleCache[cacheKey] && (Date.now() - perpsCandleCache[cacheKey].at < 30000)
+        ? perpsCandleCache[cacheKey].rows : null;
+      if (!rows) {
+        rows = await fetchHlCandles(coin, tf, t0);
+        perpsCandleCache[cacheKey] = { rows: rows, at: Date.now() };
+      }
+      const asClosed = !!opts.asClosed || String((o && o.status) || "").toLowerCase() === "closed";
+      let pos = o;
+      let closed = Array.isArray(opts.closed) ? opts.closed.slice() : [];
+      if (asClosed) {
+        const exitPx = o.exit != null ? o.exit : o.mark;
+        pos = Object.assign({}, o, { take: o.take != null ? o.take : exitPx });
+        if (!closed.length) {
+          closed = [{ exit: exitPx, mark: o.mark, closed_at: o.closed_at, pnl: o.pnl, market: o.market || o.coin }];
+        }
+      }
+      if (rows.length >= 2 && drawPerpsChart(canvas, rows, pos, closed)) {
+        if (msg) msg.style.display = "none";
+      } else if (msg) {
+        msg.style.display = "";
+        msg.textContent = "Chart wird geladen…";
+      }
+    } catch (e) {
+      if (msg) { msg.style.display = ""; msg.textContent = "Chart nicht verfügbar"; }
+    }
+  }
+
   async function paintPerpsCharts(p) {
     p = p || {};
     const pos = Array.isArray(p.positions) ? p.positions : [];
     const closedAll = Array.isArray(p.closed_24h) ? p.closed_24h : [];
     for (let i = 0; i < pos.length; i++) {
       const o = pos[i];
-      const canvas = document.getElementById("perps-chart-" + i);
-      const msg = document.getElementById("perps-chart-msg-" + i);
-      if (!canvas) continue;
       const coin = hlCoin(o.market);
-      if (!coin) {
-        if (msg) { msg.style.display = ""; msg.textContent = "Chart nicht verfügbar"; }
-        continue;
-      }
-      const tf = selectedPerpsTf;
-      const cacheKey = coin + "|" + tf;
-      const t0 = perpsUnix(o.opened_at);
-      try {
-        let rows = perpsCandleCache[cacheKey] && (Date.now() - perpsCandleCache[cacheKey].at < 30000)
-          ? perpsCandleCache[cacheKey].rows : null;
-        if (!rows) {
-          rows = await fetchHlCandles(coin, tf, t0);
-          perpsCandleCache[cacheKey] = { rows: rows, at: Date.now() };
-        }
-        const closed = closedAll.filter((c) => hlCoin(c.market) === coin);
-        if (rows.length >= 2 && drawPerpsChart(canvas, rows, o, closed)) {
-          if (msg) msg.style.display = "none";
-        } else if (msg) {
-          msg.style.display = "";
-          msg.textContent = "Chart wird geladen…";
-        }
-      } catch (e) {
-        if (msg) { msg.style.display = ""; msg.textContent = "Chart nicht verfügbar"; }
-      }
+      const closed = closedAll.filter((c) => hlCoin(c.market) === coin);
+      await paintPerpsChartItem(o, i, { idPrefix: "perps", closed: closed });
     }
   }
 
@@ -1274,52 +1348,16 @@
 
   function v2ChartBlockHtml(v2) {
     const t = v2ChartTarget(v2);
-    const tfBtns = v2TfButtons();
     if (!t.items.length) {
-      return `<div class="perps-chart-block">
-        <div class="perps-chart-head">
-          <div class="perps-chart-title"><span class="perps-coin">V2</span></div>
-          ${tfBtns}
-        </div>
-        <div class="perps-empty">kein V2-Chart</div>
-      </div>`;
+      return `<div class="perps-pos-wrap"><div class="perps-empty">kein V2-Chart</div></div>`;
     }
-    return t.items.map((o, i) => {
-      const side = String(o.side || "").toUpperCase();
-      const coin = o.market || o.coin || "";
-      const tag = t.mode === "last" ? "letzter Trade" : (t.mode === "signal" ? "Signal" : "");
-      const pnl = perpsPnl(o);
-      const pnlLbl = t.mode === "open" ? "uPnL" : "PnL";
-      let levels = "";
-      if (t.mode === "signal") {
-        const mv = Number(o.move_pct);
-        levels = `<div class="v2-levels">${isFinite(mv) ? ("Bewegung " + (mv >= 0 ? "+" : "") + mv.toFixed(2) + "%") : "stärkstes Signal"}</div>`;
-      } else {
-        const exitPx = o.exit != null ? o.exit : (t.mode === "last" ? o.mark : null);
-        const bits = ["Entry " + esc(fmtPx(o.entry)), "SL " + esc(fmtPx(o.stop))];
-        if (exitPx != null && isFinite(Number(exitPx))) bits.push("Exit " + esc(fmtPx(exitPx)));
-        else if (o.take != null) bits.push("TP " + esc(fmtPx(o.take)));
-        levels = `<div class="v2-levels">${bits.join(" · ")}</div>`;
-      }
-      const pnlHtml = t.mode === "signal" ? "" : `<div class="perps-upnl"><span class="perps-upnl-lbl">${pnlLbl}</span>${pnl == null ? "—" : moneySign(pnl)}</div>`;
-      return `<div class="perps-chart-block">
-        <div class="perps-chart-head">
-          <div class="perps-chart-title">
-            <span class="perps-coin">${esc(coin)}</span>
-            <span class="perps-side">${esc(side)}</span>
-            <span class="perps-lev">${esc(o.lev != null ? o.lev + "x" : "")}</span>
-            ${tag ? `<span class="v2-chart-tag">${esc(tag)}</span>` : ""}
-          </div>
-          <div>
-            ${pnlHtml}
-            ${tfBtns}
-          </div>
-        </div>
-        <canvas class="perps-chart-cv" id="v2-chart-${i}"></canvas>
-        <div class="perps-chart-msg" id="v2-chart-msg-${i}">Chart wird geladen…</div>
-        ${levels}
-      </div>`;
-    }).join("");
+    const html = t.items.map((o, i) => perpsChartBlockHtml(o, i, {
+      idPrefix: "v2",
+      pnlLabel: t.mode === "open" ? "uPnL" : "PnL",
+      asClosed: t.mode === "last" || String(o.status || "").toLowerCase() === "closed",
+      tag: t.mode === "last" ? "letzter Trade" : (t.mode === "signal" ? "Signal" : ""),
+    })).join("");
+    return `<div class="perps-pos-wrap">${html}</div>`;
   }
 
   function syncV2Card(v2, v1) {
@@ -1437,43 +1475,12 @@
     const t = v2ChartTarget(v2);
     for (let i = 0; i < t.items.length; i++) {
       const o = t.items[i];
-      const canvas = document.getElementById("v2-chart-" + i);
-      const msg = document.getElementById("v2-chart-msg-" + i);
-      if (!canvas) continue;
-      const coin = hlCoin(o.market || o.coin);
-      if (!coin) {
-        if (msg) { msg.style.display = ""; msg.textContent = "Chart nicht verfügbar"; }
-        continue;
-      }
-      const tf = selectedPerpsTf;
-      const cacheKey = "v2|" + coin + "|" + tf;
-      const t0 = perpsUnix(o.opened_at);
-      try {
-        let rows = perpsCandleCache[cacheKey] && (Date.now() - perpsCandleCache[cacheKey].at < 30000)
-          ? perpsCandleCache[cacheKey].rows : null;
-        if (!rows) {
-          rows = await fetchHlCandles(coin, tf, t0);
-          perpsCandleCache[cacheKey] = { rows: rows, at: Date.now() };
-        }
-        let pos = o;
-        let closed = [];
-        if (t.mode === "last" || String(o.status || "").toLowerCase() === "closed") {
-          const exitPx = o.exit != null ? o.exit : o.mark;
-          pos = Object.assign({}, o, { take: o.take != null ? o.take : exitPx });
-          closed = [{ exit: exitPx, mark: o.mark, closed_at: o.closed_at, pnl: o.pnl, market: o.market }];
-        }
-        if (rows.length >= 2 && drawPerpsChart(canvas, rows, pos, closed)) {
-          if (msg) msg.style.display = "none";
-        } else if (msg) {
-          msg.style.display = "";
-          msg.textContent = "Chart wird geladen…";
-        }
-      } catch (e) {
-        if (msg) { msg.style.display = ""; msg.textContent = "Chart nicht verfügbar"; }
-      }
+      await paintPerpsChartItem(o, i, {
+        idPrefix: "v2",
+        asClosed: t.mode === "last" || String(o.status || "").toLowerCase() === "closed",
+      });
     }
   }
-
   function syncPerpsCard(p) {
     const el = document.getElementById("perps-stage");
     if (!el) return;
@@ -1531,33 +1538,7 @@
     if (!pos.length) {
       posHtml = `<div class="perps-empty">keine offenen Perps</div>`;
     } else {
-      posHtml = pos.map((o, i) => {
-        const pnl = perpsPnl(o);
-        const cls = pnl == null ? "" : (pnl >= 0 ? "up" : "dn");
-        const side = String(o.side || "").toUpperCase();
-        const sideCls = side === "LONG" ? "long" : (side === "SHORT" ? "short" : "");
-        const lev = o.lev != null && isFinite(Number(o.lev)) ? (Number(o.lev) % 1 ? Number(o.lev).toFixed(1) : String(Math.round(Number(o.lev)))) + "x" : "—";
-        const sz = o.size_usd != null ? fmtPx(o.size_usd) : "—";
-        return `<div class="perps-chart-block" data-i="${i}">
-          <div class="perps-chart-head">
-            <div class="perps-chart-title">
-              <span class="perps-coin">${esc(hlCoin(o.market) || o.market || "")}</span>
-              <span class="perps-side ${sideCls}">${esc(side || "—")}</span>
-              <span class="perps-sz">${esc(sz)}</span>
-              <span class="perps-lev">${esc(lev)}</span>
-            </div>
-            <div>
-              <span class="perps-upnl ${cls}" id="perps-upnl-${i}"><span class="perps-upnl-lbl">uPnL</span>${pnl == null ? "—" : moneySign(pnl)}</span>
-              <div class="perps-tf" id="perps-tf-${i}">
-                <button type="button" data-perps-tf="5m" class="${selectedPerpsTf === "5m" ? "on" : ""}">5m</button>
-                <button type="button" data-perps-tf="15m" class="${selectedPerpsTf === "15m" ? "on" : ""}">15m</button>
-              </div>
-            </div>
-          </div>
-          <canvas class="perps-chart-cv" id="perps-chart-${i}"></canvas>
-          <div class="perps-chart-msg" id="perps-chart-msg-${i}">Chart wird geladen…</div>
-        </div>`;
-      }).join("");
+      posHtml = pos.map((o, i) => perpsChartBlockHtml(o, i, { idPrefix: "perps", pnlLabel: "uPnL" })).join("");
     }
     const capCls = live ? "fail" : (on ? "pass" : "");
     const dayCls = day == null ? "" : (Number(day) >= 0 ? "up" : "dn");
