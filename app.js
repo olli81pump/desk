@@ -1096,7 +1096,8 @@
     const padL = 8, padR = 72, padT = 14, padB = 22;
     const lows = candles.map((c) => c.l), highs = candles.map((c) => c.h);
     let min = Math.min(...lows), max = Math.max(...highs);
-    const entry = Number(pos && pos.entry), sl = Number(pos && pos.stop), tp = Number(pos && pos.take);
+    const numOrNaN = (v) => (v == null || v === "" ? NaN : Number(v));
+    const entry = numOrNaN(pos && pos.entry), sl = numOrNaN(pos && pos.stop), tp = numOrNaN(pos && pos.take);
     const near = [entry, sl, tp].filter((x) => isFinite(x));
     (closed || []).forEach((c) => { const px = Number(c.exit != null ? c.exit : c.mark); if (isFinite(px)) near.push(px); });
     if (near.length) { min = Math.min(min, ...near); max = Math.max(max, ...near); }
