@@ -245,6 +245,9 @@
     if (tick.perps && typeof tick.perps === "object") {
       desk.perps = Object.assign({}, desk.perps || {}, tick.perps);
     }
+    if (tick.v2 && typeof tick.v2 === "object") {
+      desk.v2 = Object.assign({}, desk.v2 || {}, tick.v2);
+    }
   }
 
   function yn(v) {
@@ -1239,6 +1242,132 @@
       }
     }
   }
+
+  function syncV2Card(v2, v1) {
+    const el = document.getElementById("v2-stage");
+    if (!el) return;
+    v2 = v2 || {};
+    v1 = v1 || {};
+    const key = JSON.stringify({
+      e: v2.equity, o: (v2.positions || []).map((x) => [x.id, x.mark, x.entry]),
+      n: (v2.evals || []).length, t: (v2.trades || []).length, s: (v2.narrative || {}).story
+    });
+    if (el.dataset.v2key === key && el.querySelector(".v2-card")) {
+      paintV2Chart(v2);
+      return;
+    }
+    el.dataset.v2key = key;
+    el.innerHTML = v2CardHtml(v2, v1);
+    paintV2Chart(v2);
+  }
+
+  function v2VerdictClass(ok) {
+    if (ok === true) return "pass";
+    if (ok === false) return "fail";
+    return "";
+  }
+
+  function v2CardHtml(v2, v1) {
+    const eq = v2.equity != null ? v2.equity : v2.cash;
+    const start = v2.start_bank != null ? v2.start_bank : 100;
+    const narr = (v2.narrative && v2.narrative.story) || "noch keine Story";
+    const pos = Array.isArray(v2.positions) ? v2.positions : [];
+    let posHtml;
+    if (!pos.length) {
+      posHtml = `<div class="perps-empty">keine offene V2-Position</div>`;
+    } else {
+      posHtml = pos.map((o, i) => {
+        const pnl = perpsPnl(o);
+        const side = String(o.side || "").toUpperCase();
+        return `<div class="perps-chart-block">
+          <div class="perps-chart-head">
+            <div class="perps-chart-title">
+              <span class="perps-coin">${esc(o.market || "")}</span>
+              <span class="perps-side">${esc(side)}</span>
+              <span class="perps-lev">${esc(o.lev != null ? o.lev + "x" : "")}</span>
+            </div>
+            <div class="perps-upnl"><span class="perps-upnl-lbl">uPnL</span>${pnl == null ? "—" : moneySign(pnl)}</div>
+          </div>
+          <canvas class="perps-chart-cv" id="v2-chart-${i}"></canvas>
+          <div class="perps-chart-msg" id="v2-chart-msg-${i}">Chart wird geladen…</div>
+          <div class="v2-levels">Entry ${esc(fmtPx(o.entry))} · SL ${esc(fmtPx(o.stop))}</div>
+        </div>`;
+      }).join("");
+    }
+    const evals = Array.isArray(v2.evals) ? v2.evals : [];
+    const agents = ["RUG", "SNIPER", "LIQUIDITY", "NARRATIVE", "COURT", "EXIT GUARD"];
+    let vetoHtml = "";
+    if (!evals.length) {
+      vetoHtml = `<div class="v2-muted">noch keine Evaluierung</div>`;
+    } else {
+      vetoHtml = `<div class="v2-veto-grid">` + evals.map((e) => {
+        const cells = agents.map((name) => {
+          const v = (e.verdicts || []).find((x) => x.agent === name) || {};
+          const cls = v2VerdictClass(v.ok);
+          const lab = v.ok === true ? "pass" : (v.ok === false ? "veto" : "—");
+          return `<div class="v2-agent ${cls}"><b>${esc(name)}</b><span>${esc(lab)}</span><em>${esc(v.reason || "")}</em></div>`;
+        }).join("");
+        const headCls = e.ok ? "pass" : "fail";
+        return `<div class="v2-coin"><div class="v2-coin-h ${headCls}">${esc(e.coin)} ${esc((e.side || "").toUpperCase())}</div>${cells}</div>`;
+      }).join("") + `</div>`;
+    }
+    const trades = Array.isArray(v2.trades) ? v2.trades.slice(0, 8) : [];
+    const tradeHtml = trades.length ? trades.map((o) => {
+      const pnl = Number(o.pnl);
+      const cls = pnl > 0 ? "pass" : (pnl < 0 ? "fail" : "");
+      return `<div class="v2-trade"><span>${esc(String(o.side || "").toUpperCase())} ${esc(o.market || "")}</span><span>${esc(o.exit_reason || "")}</span><span class="${cls}">${moneySign(pnl)}</span></div>`;
+    }).join("") : `<div class="v2-muted">keine V2-Trades</div>`;
+
+    const v1eq = v1.equity != null ? v1.equity : v1.cash;
+    const v1n = Array.isArray(v1.closed_24h) ? v1.closed_24h.length : (v1.open_n || 0);
+    const cmp = `<div class="v2-cmp">
+      <div><b>V1 Perps</b><span>Equity ${v1eq == null ? "—" : money(v1eq)}</span><span>offen ${esc(String((v1.positions || []).length))}</span></div>
+      <div><b>V2 PAPER</b><span>Equity ${eq == null ? "—" : money(eq)}</span><span>Trades ${esc(String(trades.length))}</span></div>
+    </div>`;
+
+    return `<div class="agents-card v2-card">
+      <div class="agents-head">
+        <div>
+          <div class="agents-kicker">V2 PAPER</div>
+          <div class="agents-name">Hyperliquid Perps · 6 Veto-Agenten</div>
+          <div class="agents-cand">${esc(narr)}</div>
+        </div>
+        <div class="agents-score">
+          <div class="vote-score"><span class="score-n">${eq == null ? "—" : money(eq)}</span></div>
+          <div class="vote-cap">live=false · Start ${money(start)}</div>
+        </div>
+      </div>
+      ${cmp}
+      ${posHtml}
+      <div class="v2-sub">Veto-Log</div>
+      ${vetoHtml}
+      <div class="v2-sub">Trades</div>
+      ${tradeHtml}
+    </div>`;
+  }
+
+  async function paintV2Chart(v2) {
+    const pos = Array.isArray(v2 && v2.positions) ? v2.positions : [];
+    for (let i = 0; i < pos.length; i++) {
+      const o = pos[i];
+      const canvas = document.getElementById("v2-chart-" + i);
+      const msg = document.getElementById("v2-chart-msg-" + i);
+      if (!canvas) continue;
+      const coin = hlCoin(o.market);
+      try {
+        const rows = await fetchHlCandles(coin, "15m", perpsUnix(o.opened_at));
+        if (rows.length >= 2 && drawPerpsChart(canvas, rows, o, [])) {
+          if (msg) msg.style.display = "none";
+        } else if (msg) {
+          msg.style.display = "";
+          msg.textContent = "Chart wird geladen…";
+        }
+      } catch (e) {
+        if (msg) { msg.style.display = ""; msg.textContent = "Chart nicht verfügbar"; }
+      }
+    }
+  }
+
   function syncPerpsCard(p) {
     const el = document.getElementById("perps-stage");
     if (!el) return;
@@ -1448,6 +1577,7 @@
       </div>
       <section class="agents-band" id="agents-stage"></section>
       <section class="agents-band perps-band" id="perps-stage"></section>
+      <section class="agents-band v2-band" id="v2-stage"></section>
       <div class="bottom">
         <section class="panel journal-panel">
           <h2>Journal <em>Decision vault</em></h2>
@@ -1560,6 +1690,8 @@
     paintChart(d);
     const perpsEl = document.getElementById("perps-stage");
     if (perpsEl) syncPerpsCard(d.perps || {});
+    const v2El = document.getElementById("v2-stage");
+    if (v2El) syncV2Card(d.v2 || {}, d.perps || {});
     const rej = document.getElementById("rejects");
     if (rej) { rej.innerHTML = rejects; rej.style.display = rejects ? "" : "none"; }
     const jl = document.getElementById("jlist");

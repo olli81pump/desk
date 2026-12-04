@@ -488,3 +488,25 @@ h2, .agents-name, .trade-head h2, .journal-panel h2 {
 .tf-sel button.on { background: none; color: #fff; font-weight: 800; box-shadow: inset 0 -2px 0 #fff; }
 .tf-label { font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px 10px 6px; }
 .ph-head { align-items: center; }
+
+.v2-band { margin: 0 0 14px; }
+.v2-card { font-family: Inter, sans-serif; }
+.v2-sub { margin: 12px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .04em; color: #c8ccd6; }
+.v2-muted { color: #8b91a0; font-size: 12px; }
+.v2-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.v2-cmp > div { border: 1px solid #222; padding: 8px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.v2-veto-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.v2-coin { border: 1px solid #222; padding: 8px; }
+.v2-coin-h { font-weight: 800; margin-bottom: 6px; }
+.v2-agent { display: grid; grid-template-columns: 92px 42px 1fr; gap: 6px; font-size: 11px; padding: 2px 0; }
+.v2-agent em { font-style: normal; color: #a7adba; }
+.v2-agent.pass span, .v2-coin-h.pass { color: #19d27a; }
+.v2-agent.fail span, .v2-coin-h.fail { color: #ff4d4d; }
+.v2-trade { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 3px 0; border-bottom: 1px solid #1a1a1a; }
+.v2-trade .pass { color: #19d27a; }
+.v2-trade .fail { color: #ff4d4d; }
+.v2-levels { margin-top: 6px; font-size: 11px; color: #c8ccd6; }
+@media (max-width: 520px) {
+  .v2-veto-grid, .v2-cmp { grid-template-columns: 1fr; }
+  .v2-agent { grid-template-columns: 84px 40px 1fr; }
+}
