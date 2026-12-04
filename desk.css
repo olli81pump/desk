@@ -511,3 +511,10 @@ h2, .agents-name, .trade-head h2, .journal-panel h2 {
   .v2-veto-grid, .v2-cmp { grid-template-columns: 1fr; }
   .v2-agent { grid-template-columns: 84px 40px 1fr; }
 }
+
+.v2-tag-t {
+  display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid #3a3f4a;
+  border-radius: 3px; color: #c8ccd6; font-size: 10px; font-weight: 800; letter-spacing: .04em;
+  vertical-align: 1px;
+}
+.v2-trend-sync { margin: 4px 0 8px; font-size: 11px; color: #8b91a0; }

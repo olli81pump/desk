@@ -1333,6 +1333,7 @@
       last: (tgt.mode === "last" && tgt.items[0]) ? [tgt.items[0].id, tgt.items[0].mark] : null,
       sig: tgt.mode === "signal" ? (tgt.items[0] && tgt.items[0].market) : null,
       n: (v2.evals || []).length, t: (v2.trades || []).length, s: (v2.narrative || {}).story,
+      tr: (v2.trending && (v2.trending.ts || v2.trending.unix)), un: v2.trending && v2.trending.unmatched,
       tf: selectedPerpsTf, mode: tgt.mode
     });
     if (el.dataset.v2key === key && el.querySelector(".v2-card")) {
@@ -1348,6 +1349,29 @@
     if (ok === true) return "pass";
     if (ok === false) return "fail";
     return "";
+  }
+
+
+  function v2TrendingLine(v2) {
+    const tr = (v2 && v2.trending) || {};
+    if (tr.enabled === false) return `<div class="v2-trend-sync">Trending-Sync aus</div>`;
+    const n = tr.n_seen != null ? Number(tr.n_seen) : 0;
+    const un = tr.unmatched != null ? Number(tr.unmatched) : 0;
+    const hit = Array.isArray(tr.coins) ? tr.coins.length : (Array.isArray(tr.matched) ? tr.matched.length : 0);
+    let when = "noch kein Sync";
+    const raw = tr.ts || tr.synced_at || tr.unix;
+    if (raw) {
+      let ms = 0;
+      if (typeof raw === "number") ms = raw > 1e12 ? raw : raw * 1000;
+      else {
+        const p = Date.parse(String(raw));
+        if (isFinite(p)) ms = p;
+      }
+      if (ms) {
+        when = new Date(ms).toLocaleTimeString("de-DE", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }) + " CET";
+      }
+    }
+    return `<div class="v2-trend-sync">Trending-Sync ${esc(when)} · ${esc(String(hit))} Perps · ${esc(String(un))} ohne Perp${n ? " (von " + n + ")" : ""}</div>`;
   }
 
   function v2CardHtml(v2, v1) {
@@ -1369,7 +1393,8 @@
           return `<div class="v2-agent ${cls}"><b>${esc(name)}</b><span>${esc(lab)}</span><em>${esc(v.reason || "")}</em></div>`;
         }).join("");
         const headCls = e.ok ? "pass" : "fail";
-        return `<div class="v2-coin"><div class="v2-coin-h ${headCls}">${esc(e.coin)} ${esc((e.side || "").toUpperCase())}</div>${cells}</div>`;
+        const tag = e.src === "trending" ? `<span class="v2-tag-t" title="aus Trending">T</span>` : "";
+        return `<div class="v2-coin"><div class="v2-coin-h ${headCls}">${esc(e.coin)} ${esc((e.side || "").toUpperCase())}${tag}</div>${cells}</div>`;
       }).join("") + `</div>`;
     }
     const trades = Array.isArray(v2.trades) ? v2.trades.slice(0, 8) : [];
@@ -1399,6 +1424,7 @@
         </div>
       </div>
       ${cmp}
+      ${v2TrendingLine(v2)}
       ${posHtml}
       <div class="v2-sub">Veto-Log</div>
       ${vetoHtml}
