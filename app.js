@@ -1028,11 +1028,17 @@
 
   function perpsUnix(v) {
     if (v == null || v === "") return 0;
-    if (typeof v === "number" && isFinite(v)) return v > 1e12 ? v / 1000 : v;
-    const n = Number(v);
-    if (isFinite(n) && n > 1e9) return n > 1e12 ? n / 1000 : n;
-    const ms = Date.parse(String(v));
-    return isFinite(ms) ? ms / 1000 : 0;
+    let sec = 0;
+    if (typeof v === "number" && isFinite(v)) sec = v > 1e12 ? v / 1000 : v;
+    else {
+      const n = Number(v);
+      if (isFinite(n) && n > 1e9) sec = n > 1e12 ? n / 1000 : n;
+      else {
+        const ms = Date.parse(String(v));
+        sec = isFinite(ms) ? ms / 1000 : 0;
+      }
+    }
+    return Math.floor(sec) || 0;
   }
   function hlCoin(market) {
     return String(market || "").toUpperCase().replace(/[-_]?PERP$/, "").trim();
@@ -1050,10 +1056,13 @@
     const bucket = (interval === "5m" ? 5 : 15) * 60 * 1000;
     let start = end - bucket * 120;
     if (sinceSec && sinceSec * 1000 < start) start = Math.max(end - 3 * 86400000, sinceSec * 1000 - bucket * 8);
+    // Hyperliquid rejects non-integer startTime/endTime with HTTP 422 (opened_at can be a fractional unix).
+    start = Math.floor(Number(start) || 0);
+    const endMs = Math.floor(Number(end) || 0);
     const r = await fetch("https://api.hyperliquid.xyz/info", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "candleSnapshot", req: { coin: coin, interval: interval, startTime: start, endTime: end } }),
+      body: JSON.stringify({ type: "candleSnapshot", req: { coin: coin, interval: interval, startTime: start, endTime: endMs } }),
     });
     if (!r.ok) throw new Error("hl " + r.status);
     const raw = await r.json();
