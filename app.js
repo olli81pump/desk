@@ -248,6 +248,9 @@
     if (tick.v2 && typeof tick.v2 === "object") {
       desk.v2 = Object.assign({}, desk.v2 || {}, tick.v2);
     }
+    if (tick.live && typeof tick.live === "object") {
+      desk.live = tick.live;
+    }
   }
 
   function yn(v) {
@@ -1361,6 +1364,56 @@
     return `<div class="perps-pos-wrap">${html}</div>`;
   }
 
+  // GB-81: three independent live categories (spot / perps / v2), each LOCKED / READY / LIVE.
+  function liveCat(live, cat) {
+    const cats = (live && Array.isArray(live.cats)) ? live.cats : [];
+    return cats.find((c) => c.cat === cat) || null;
+  }
+  function liveCapText(cat) {
+    const c = liveCat(desk && desk.live, cat);
+    if (!c) return "live: LOCKED";
+    return "live: " + c.state + (c.dryrun && c.switch ? " · DRYRUN" : "");
+  }
+  function liveCardHtml(live) {
+    const cats = (live && Array.isArray(live.cats)) ? live.cats : [];
+    const order = ["spot", "perps", "v2"];
+    const rows = order.map((k) => cats.find((c) => c.cat === k) || { cat: k, label: k, state: "LOCKED", missing: ["noch kein Status"], limits: {}, day: {} });
+    const body = rows.map((c) => {
+      const st = String(c.state || "LOCKED");
+      const lim = c.limits || {};
+      const day = c.day || {};
+      const miss = Array.isArray(c.missing) ? c.missing : [];
+      const legs = Array.isArray(c.legs) ? c.legs : [];
+      const legHtml = legs.length ? `<div class="live-legs">` + legs.map((l) =>
+        `<span>${esc(String(l.side || "").toUpperCase())} ${esc(l.coin || "")} · ${esc(String(l.mode || ""))} · ${l.notional == null ? "—" : money(l.notional)}${l.stop ? " · Stop " + esc(String(l.stop)) : ""}</span>`).join("") + `</div>` : "";
+      const hint = st === "READY" ? `/live ${c.cat}` : (st === "LIVE" ? `/paper ${c.cat}` : "");
+      return `<div class="live-cat st-${esc(st.toLowerCase())}">
+        <div class="live-cat-h"><b>${esc(c.label || c.cat)}</b><span class="live-state">${esc(st)}${c.dryrun && c.switch ? " · DRYRUN" : ""}</span></div>
+        <div class="live-lim">max ${lim.max_trade_usd == null ? "—" : money(lim.max_trade_usd)}/Trade · max ${esc(String(lim.max_open == null ? "—" : lim.max_open))} offen · Kill ${lim.max_daily_loss_usd == null ? "—" : money(lim.max_daily_loss_usd)}/Tag · Slip ${esc(String(lim.slippage_pct == null ? "—" : lim.slippage_pct))} %</div>
+        <div class="live-lim">heute ${moneySign(Number(day.realized || 0))} · ${esc(String(day.trades || 0))} Live-Trades${c.balance ? " · " + esc(c.balance) : ""}</div>
+        ${miss.length ? `<div class="live-miss">Fehlt: ${miss.map((m) => esc(m)).join(" · ")}</div>` : `<div class="live-ok">alle Gates ok</div>`}
+        ${legHtml}
+        ${hint ? `<div class="live-hint">${esc(hint)}</div>` : ""}
+      </div>`;
+    }).join("");
+    return `<div class="agents-card live-card">
+      <div class="agents-head"><div>
+        <div class="agents-kicker">LIVE · 3 Kategorien</div>
+        <div class="agents-name">Jede Kategorie einzeln schaltbar</div>
+        <div class="agents-cand">/live spot|perps|v2 → confirm · /paper spot|perps|v2 · /paper = alle</div>
+      </div></div>
+      <div class="live-grid">${body}</div>
+    </div>`;
+  }
+  function syncLiveCard(live) {
+    const el = document.getElementById("live-stage");
+    if (!el) return;
+    const key = JSON.stringify(live || {});
+    if (el.dataset.lkey === key && el.firstChild) return;
+    el.dataset.lkey = key;
+    el.innerHTML = liveCardHtml(live || {});
+  }
+
   function syncV2Card(v2, v1) {
     const el = document.getElementById("v2-stage");
     if (!el) return;
@@ -1459,7 +1512,7 @@
         </div>
         <div class="agents-score">
           <div class="vote-score"><span class="score-n">${eq == null ? "—" : money(eq)}</span></div>
-          <div class="vote-cap">live=false · Start ${money(start)}</div>
+          <div class="vote-cap">${esc(liveCapText("v2"))} · Start ${money(start)}</div>
         </div>
       </div>
       ${cmp}
@@ -1664,6 +1717,7 @@
         <div id="chart-wrap"></div>
       </div>
       <section class="agents-band" id="agents-stage"></section>
+      <section class="agents-band live-band" id="live-stage"></section>
       <section class="agents-band perps-band" id="perps-stage"></section>
       <section class="agents-band v2-band" id="v2-stage"></section>
       <div class="bottom">
@@ -1776,6 +1830,7 @@
       b.className = b.getAttribute("data-tab") === tradesTab ? "on" : "";
     });
     paintChart(d);
+    syncLiveCard(d.live || desk.live || {});
     const perpsEl = document.getElementById("perps-stage");
     if (perpsEl) syncPerpsCard(d.perps || {});
     const v2El = document.getElementById("v2-stage");

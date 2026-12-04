@@ -518,3 +518,20 @@ h2, .agents-name, .trade-head h2, .journal-panel h2 {
   vertical-align: 1px;
 }
 .v2-trend-sync { margin: 4px 0 8px; font-size: 11px; color: #8b91a0; }
+
+/* GB-81 live categories */
+.live-band { margin: 0 0 14px; }
+.live-card { font-family: Inter, sans-serif; }
+.live-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.live-cat { border: 1px solid #222; padding: 8px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.live-cat-h { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.live-state { font-weight: 800; letter-spacing: .04em; font-size: 11px; padding: 1px 6px; border: 1px solid #3a3f4a; border-radius: 3px; white-space: nowrap; }
+.st-locked .live-state { color: #c8ccd6; }
+.st-ready .live-state { color: #ffc94d; border-color: #6b5520; }
+.st-live .live-state { color: #19d27a; border-color: #1d5c3c; }
+.live-lim { color: #a7adba; font-size: 11px; }
+.live-miss { color: #ff8a8a; font-size: 11px; }
+.live-ok { color: #19d27a; font-size: 11px; }
+.live-hint { color: #8b91a0; font-size: 11px; font-family: ui-monospace, monospace; }
+.live-legs { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: #c8ccd6; }
+@media (max-width: 520px) { .live-grid { grid-template-columns: 1fr; } }
