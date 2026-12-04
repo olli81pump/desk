@@ -1,5 +1,5 @@
-const CACHE = "strategy-desk-v54";
-const PRECACHE = ["./", "./index.html", "./desk.css?v=54", "./terminal2.js?v=54", "./terminal2.css?v=54", "./app.js?v=54", "./manifest.json", "./fonts/InterVariable.woff2", "./fonts/InterDisplay-Bold.woff2", "./fonts/InterDisplay-ExtraBold.woff2"];
+const CACHE = "strategy-desk-v55";
+const PRECACHE = ["./", "./index.html", "./desk.css?v=55", "./terminal2.js?v=55", "./terminal2.css?v=55", "./app.js?v=55", "./manifest.json", "./fonts/InterVariable.woff2", "./fonts/InterDisplay-Bold.woff2", "./fonts/InterDisplay-ExtraBold.woff2"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
