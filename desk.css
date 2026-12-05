@@ -590,3 +590,19 @@ h2, .agents-name, .trade-head h2, .journal-panel h2 {
 .st-live .live-state { color: #fff; background: #16a34a; border-color: #ef4444; border-width: 2px; }
 .agents-kicker.v2-live-k { color: #4ade80; font-weight: 800; letter-spacing: .08em; }
 .agents-kicker.v2-dry-k { color: #fbbf24; font-weight: 800; letter-spacing: .08em; }
+
+/* GB-91: live money is the main V2 book; paper is a comparison drawer */
+.v2-money { margin: 8px 0 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid #1d5c3c; background: rgba(22,163,74,.1); }
+.v2-money .v2-money-eq { font-size: 22px; font-weight: 800; color: #e8eaef; letter-spacing: .02em; }
+.v2-money .v2-money-free { font-size: 13px; color: #c8ccd6; margin-top: 2px; }
+.v2-money .v2-money-pnl { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; font-size: 13px; }
+.v2-money .v2-money-pnl span b { font-weight: 700; }
+.v2-wl { font-size: 12px; color: #9aa3b2; margin-top: 6px; }
+.v2-live-pos { margin: 6px 0; }
+.v2-live-pos .v2-trade { font-variant-numeric: tabular-nums; }
+.v2-paper-cmp { margin: 12px 0; padding: 6px 10px; border: 1px dashed #3a3f4a; border-radius: 8px; background: rgba(0,0,0,.2); }
+.v2-paper-cmp > summary { cursor: pointer; font-weight: 700; letter-spacing: .04em; color: #FACC15; list-style: none; padding: 6px 0; }
+.v2-paper-cmp > summary::-webkit-details-marker { display: none; }
+.v2-paper-cmp > summary::before { content: "▸ "; }
+.v2-paper-cmp[open] > summary::before { content: "▾ "; }
+.v2-paper-cmp .v2-muted, .v2-paper-cmp .v2-trade, .v2-paper-cmp .v2-cmp { opacity: .9; }

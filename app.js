@@ -1502,8 +1502,31 @@
     }
   }
 
-  function v2ChartTarget(v2) {
+  function v2LiveOn() {
+    return liveKind(liveCat(desk && desk.live, "v2")) === "live";
+  }
+  function v2LiveBook() {
+    const c = liveCat(desk && desk.live, "v2") || {};
+    return c.book || {};
+  }
+  function v2ChartTarget(v2, force) {
     v2 = v2 || {};
+    if (force !== "paper" && (force === "live" || v2LiveOn())) {
+      const book = v2LiveBook();
+      const opens = (Array.isArray(book.positions) ? book.positions : []).filter((o) => o && (o.market || o.coin));
+      if (opens.length) return { mode: "open", items: opens };
+      const fills = Array.isArray(book.fills) ? book.fills : [];
+      const last = fills.find((f) => f && f.kind === "close") || null;
+      if (last) {
+        return { mode: "last", items: [{
+          market: last.coin || last.market, coin: last.coin || last.market, side: last.side,
+          entry: last.entry != null ? last.entry : last.px, exit: last.px,
+          mark: last.px, size_usd: last.notional, pnl: last.pnl, status: "closed",
+          opened_at: last.ts
+        }] };
+      }
+      return { mode: "none", items: [] };
+    }
     const opens = (Array.isArray(v2.positions) ? v2.positions : []).filter((o) => o && (o.market || o.coin));
     if (opens.length) return { mode: "open", items: opens };
     const trades = Array.isArray(v2.trades) ? v2.trades : [];
@@ -1663,7 +1686,7 @@
       un: ((v2.deep10 || {}).universe || []).map((u) => u.coin).join(","),
       tr: (v2.trending && (v2.trending.ts || v2.trending.unix)), un: v2.trending && v2.trending.unmatched,
       mode: tgt.mode,
-      live: (function () { const c = liveCat(desk && desk.live, "v2") || {}; return [c.state, c.dryrun, c.switch, c.balance, (c.day || {}).realized, (c.legs || []).length, (c.fills || []).length, (c.hl_positions || []).length]; })()
+      live: (function () { const c = liveCat(desk && desk.live, "v2") || {}; const b = c.book || {}; return [c.state, c.dryrun, c.switch, c.balance, (c.day || {}).realized, b.account_value, b.available, b.unrealized, b.today_pnl, (b.positions || []).map((p)=>[p.coin,p.pnl,p.mark,p.stop]), (b.fills || []).length]; })()
     });
     if (el.dataset.v2key === key && el.querySelector(".v2-card")) {
       paintV2Chart(v2);
@@ -1744,10 +1767,84 @@
       ${fillHtml}`;
   }
 
+  function v2LiveMoneyHtml(book) {
+    book = book || {};
+    const av = book.account_value;
+    const free = book.available;
+    const r = Number(book.realized_today || 0), u = Number(book.unrealized || 0), tot = Number(book.today_pnl || 0);
+    const rp = Number(book.realized_pct || 0), up = Number(book.unrealized_pct || 0), tp = Number(book.today_pct || 0);
+    const cls = (n) => n > 0 ? "up" : (n < 0 ? "dn" : "");
+    const pnl = (n, p) => `<span class="${cls(n)}"><b>${moneySign(n)}</b> (${p > 0 ? "+" : (p < 0 ? "−" : "")}${Math.abs(p).toFixed(2)} %)</span>`;
+    const pos = Array.isArray(book.positions) ? book.positions : [];
+    const fills = Array.isArray(book.fills) ? book.fills : [];
+    const posHtml = pos.length ? pos.map((p) => {
+      let stop = "—";
+      if (p.stop != null && p.stop !== "") {
+        const n = Number(p.stop);
+        stop = isFinite(n) ? String(n.toPrecision(6)).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1") : String(p.stop);
+      }
+      return `<div class="v2-trade"><span>LIVE ${esc(String(p.side || "").toUpperCase())} ${esc(p.coin || p.market || "")} · ${esc(String(p.szi ?? "—"))} Stk</span><span>Entry ${esc(String(p.entry))} · SL ${esc(stop)} · ${p.size_usd == null ? "" : money(p.size_usd)}</span><span class="${cls(Number(p.pnl || 0))}">uPnL ${moneySign(Number(p.pnl || 0))}</span></div>`;
+    }).join("") : `<div class="v2-muted">keine offenen Live-Positionen</div>`;
+    const fillHtml = fills.length ? fills.slice(0, 12).map((f) => {
+      const fee = f.fee != null ? ` · fee ${Number(f.fee).toFixed(4)} $` : "";
+      const pnls = f.kind === "close" && f.pnl != null ? moneySign(Number(f.pnl)) : "";
+      const when = f.ts ? v2TimeBerlin(f.ts) : "";
+      return `<div class="v2-trade"><span>${esc(when)} ${esc(String(f.kind || "").toUpperCase())} ${esc(String(f.side || "").toUpperCase())} ${esc(f.coin || f.market || "")}</span><span>${esc(String(f.sz ?? ""))} @ ${esc(String(f.px))}${esc(fee)}</span><span class="${cls(Number(f.pnl || 0))}">${pnls}</span></div>`;
+    }).join("") : `<div class="v2-muted">keine Live-Fills</div>`;
+    const main = book.main ? ` · ${esc(book.main)}` : "";
+    return `<div class="v2-money">
+      <div class="v2-money-eq">${av == null ? "—" : money(av)}</div>
+      <div class="v2-money-free">frei ${free == null ? "—" : money(free)}${main}${book.abstraction ? " · " + esc(book.abstraction) : ""}</div>
+      <div class="v2-money-pnl">
+        <span>Heute realisiert ${pnl(r, rp)}</span>
+        <span>uPnL ${pnl(u, up)}</span>
+        <span>Gesamt ${pnl(tot, tp)}</span>
+        ${book.fees_today ? `<span>Gebühren ${Number(book.fees_today).toFixed(4)} $</span>` : ""}
+      </div>
+      <div class="v2-wl">Live W/L ${esc(String(book.wins || 0))}W / ${esc(String(book.losses || 0))}L · heute ${esc(String(book.wins_today || 0))}W / ${esc(String(book.losses_today || 0))}L · ${esc(liveLossLine(liveCat(desk && desk.live, "v2")))}</div>
+    </div>
+    <div class="v2-sub">Live-Positionen (Hyperliquid)</div>
+    <div class="v2-live-pos">${posHtml}</div>
+    ${v2ChartBlockHtml({})}
+    <div class="v2-sub">Live-Fills (Hyperliquid)</div>
+    ${fillHtml}`;
+  }
+  function v2PaperDrawer(v2, v1) {
+    const eq = v2.equity != null ? v2.equity : v2.cash;
+    const start = v2.start_bank != null ? v2.start_bank : 100;
+    const trades = Array.isArray(v2.trades) ? v2.trades.slice(0, 8) : [];
+    const tradeHtml = trades.length ? trades.map((o) => {
+      const pnl = Number(o.pnl);
+      const cls = pnl > 0 ? "pass" : (pnl < 0 ? "fail" : "");
+      return `<div class="v2-trade"><span>${esc(String(o.side || "").toUpperCase())} ${esc(o.market || "")}</span><span>${esc(o.exit_reason || "")}</span><span class="${cls}">${moneySign(pnl)}</span></div>`;
+    }).join("") : `<div class="v2-muted">keine Paper-Trades</div>`;
+    const pos = Array.isArray(v2.positions) ? v2.positions : [];
+    const posHtml = pos.length ? pos.map((o) =>
+      `<div class="v2-trade"><span>${esc(String(o.side || "").toUpperCase())} ${esc(o.market || o.coin || "")}</span><span>Entry ${esc(String(o.entry))} · SL ${esc(String(o.stop))} · ${o.size_usd == null ? "" : money(o.size_usd)}</span><span>${o.pnl == null ? "" : moneySign(Number(o.pnl))}</span></div>`
+    ).join("") : `<div class="v2-muted">keine offenen Paper-Positionen</div>`;
+    const fills = Array.isArray(v2.fills) ? v2.fills.slice(0, 8) : [];
+    const fillHtml = fills.length ? fills.map((f) => {
+      const pnl = f.pnl == null ? null : Number(f.pnl);
+      const cls = pnl == null ? "" : (pnl > 0 ? "pass" : (pnl < 0 ? "fail" : ""));
+      return `<div class="v2-trade"><span>${esc(String(f.kind || "").toUpperCase())} ${esc(String(f.side || "").toUpperCase())} ${esc(f.market || "")}</span><span>@ ${esc(fmtPx(f.price))}</span><span class="${cls}">${pnl == null ? "" : moneySign(pnl)}</span></div>`;
+    }).join("") : "";
+    const v1eq = v1 && (v1.equity != null ? v1.equity : v1.cash);
+    return `<details class="v2-paper-cmp">
+      <summary>Paper (Vergleich)</summary>
+      <div class="v2-cmp">
+        <div><b>V2 Paper-Konto</b><span>Equity ${eq == null ? "—" : money(eq)}</span><span>Start ${money(start)}</span><span>${esc(String(pos.length))} offen · ${esc(String(trades.length))} Trades</span></div>
+        ${v1 ? `<div><b>V1 Perps PAPER</b><span>Equity ${v1eq == null ? "—" : money(v1eq)}</span></div>` : ""}
+      </div>
+      <div class="v2-sub">Paper-Positionen</div>${posHtml}
+      <div class="v2-sub">Paper-Trades</div>${tradeHtml}
+      ${fillHtml ? `<div class="v2-sub">Paper-Fills</div>${fillHtml}` : ""}
+    </details>`;
+  }
   function v2CardHtml(v2, v1) {
     const eq = v2.equity != null ? v2.equity : v2.cash;
     const start = v2.start_bank != null ? v2.start_bank : 100;
     const narr = (v2.narrative && v2.narrative.story) || "noch keine Story";
+    const book = v2LiveBook();
     const posHtml = v2ChartBlockHtml(v2);
     const deepMode = String(v2.strategy || "") === "deep10";
     const evals = Array.isArray(v2.evals) ? v2.evals : [];
@@ -1776,41 +1873,48 @@
     }).join("") : `<div class="v2-muted">keine V2-Trades</div>`;
 
     const v1eq = v1.equity != null ? v1.equity : v1.cash;
-    const v1n = Array.isArray(v1.closed_24h) ? v1.closed_24h.length : (v1.open_n || 0);
     const lv = liveCat(desk && desk.live, "v2") || {};
     const kind = liveKind(lv);
     const badge = liveBadgeText(lv, "v2");
-    const paperNote = kind === "paper" ? "Paper" : "Paper-Konto";
-    const cmp = `<div class="v2-cmp">
+    const liveOnNow = kind === "live";
+    const score = liveOnNow && book.account_value != null ? book.account_value : eq;
+    const capLine = liveOnNow
+      ? (`frei ${book.available == null ? "—" : money(book.available)} · ${esc(liveLossLine(lv))}`)
+      : (`${esc(badge)} · Start ${money(start)}`);
+    const cmp = liveOnNow ? "" : `<div class="v2-cmp">
       <div><b>V1 Perps PAPER</b><span>Equity ${v1eq == null ? "—" : money(v1eq)}</span><span>offen ${esc(String((v1.positions || []).length))}</span></div>
-      <div><b>${kind === "live" ? "V2 Paper-Konto" : esc(badge)}</b><span>Equity ${eq == null ? "—" : money(eq)}</span><span>Trades ${esc(String(trades.length))}</span></div>
+      <div><b>${esc(badge)}</b><span>Equity ${eq == null ? "—" : money(eq)}</span><span>Trades ${esc(String(trades.length))}</span></div>
     </div>`;
-    const banner = `<div class="v2-live-banner ${esc(kind)}">
+    const banner = liveOnNow ? "" : `<div class="v2-live-banner ${esc(kind)}">
       <span class="v2-live-title">${esc(badge)}</span>
-      <span class="v2-live-meta">${lv.balance ? esc(lv.balance) : "HL-Guthaben —"}</span>
+      <span class="v2-live-meta">${lv.balance ? esc(lv.balance) : ""}</span>
       <span class="v2-live-meta">${esc(liveLossLine(lv))}</span>
     </div>`;
+    const mainMoney = liveOnNow ? v2LiveMoneyHtml(book) : ((kind === "paper" ? "" : liveBookHtml(lv)) + posHtml);
+    const paperBit = liveOnNow ? v2PaperDrawer(v2, v1) : "";
+    const cand = deepMode
+      ? ("10 tiefste Hyperliquid-Meme-Perps (Open Interest) · 15m" + (liveOnNow ? " · Live-Konto" : " · Paper"))
+      : narr;
 
     return `<div class="agents-card v2-card">
       <div class="agents-head">
         <div>
           <div class="agents-kicker ${kind === "live" ? "v2-live-k" : (kind === "dryrun" ? "v2-dry-k" : "")}">${esc(badge)}</div>
           <div class="agents-name">Hyperliquid Perps · ${deepMode ? "Deep-10 · 15m Farbzählung" : "6 Veto-Agenten"}</div>
-          <div class="agents-cand">${esc(deepMode ? "10 tiefste Hyperliquid-Meme-Perps (Open Interest) · 15m · " + paperNote : narr)}</div>
+          <div class="agents-cand">${esc(cand)}</div>
         </div>
         <div class="agents-score">
-          <div class="vote-score"><span class="score-n">${eq == null ? "—" : money(eq)}</span></div>
-          <div class="vote-cap">${esc(badge)} · Start ${money(start)}</div>
+          <div class="vote-score"><span class="score-n">${score == null ? "—" : money(score)}</span></div>
+          <div class="vote-cap">${capLine}</div>
         </div>
       </div>
       ${banner}
       ${cmp}
-      ${liveBookHtml(lv)}
+      ${mainMoney}
+      ${paperBit}
       ${deepMode ? "" : v2TrendingLine(v2)}
-      ${posHtml}
       ${deepMode ? v2Deep10Html(v2) : `<div class="v2-sub">Veto-Log</div>${vetoHtml}`}
-      <div class="v2-sub">Trades</div>
-      ${tradeHtml}
+      ${liveOnNow ? "" : `<div class="v2-sub">Trades</div>${tradeHtml}`}
     </div>`;
   }
 
@@ -2050,7 +2154,14 @@
     const hlBal = document.getElementById("hl-bal");
     if (hlBal) {
       if (v2k === "paper") { hlBal.textContent = ""; }
-      else { hlBal.innerHTML = `<b>${esc(liveBadgeText(lv, "v2"))}</b> · ${lv.balance ? esc(lv.balance) : "HL —"} · ${esc(liveLossLine(lv))}`; }
+      else {
+        const b = lv.book || {};
+        const cash = (b.account_value != null)
+          ? (`Kontowert ${money(b.account_value)} · frei ${money(b.available)}`)
+          : (lv.balance ? esc(lv.balance) : "HL —");
+        const upnl = (b.unrealized != null) ? (` · uPnL ${moneySign(Number(b.unrealized))}`) : "";
+        hlBal.innerHTML = `<b>${esc(liveBadgeText(lv, "v2"))}</b> · ${cash}${upnl} · ${esc(liveLossLine(lv))}`;
+      }
     }
     const liveDot = document.getElementById("live-dot");
     if (liveDot) liveDot.style.color = liveFresh() ? "var(--green)" : "var(--dim)";
