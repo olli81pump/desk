@@ -1488,9 +1488,9 @@
       return `<div class="d10-coin ${cls}"><b>${esc(u.coin)}</b><span>${esc(String(u.eff_lev))}x <em>(max ${esc(String(u.max_lev == null ? "—" : u.max_lev))})</em></span><span>${esc(mv)}</span><em>OI ${u.depth_usd == null ? "—" : (u.depth_usd / 1e6).toFixed(1)} M$</em></div>`;
     }).join("") + `</div>` : `<div class="v2-muted">Universum wird geladen …</div>`;
     const lastLine = last
-      ? `Letzter Close ${esc(v2TimeBerlin(last.cycle + 900))}: ${esc(String(last.green))} grün / ${esc(String(last.red))} rot → <b>${esc(last.decision || "none")}</b>${last.note ? " · " + esc(last.note) : ""}`
+      ? `Letzter Close ${esc(v2TimeBerlin(last.cycle))}: ${esc(String(last.green))} grün / ${esc(String(last.red))} rot → <b>${esc(last.decision || "none")}</b>${last.note ? " · " + esc(last.note) : ""}`
       : "Noch keine Auswertung";
-    const hist = cycles.slice(0, 6).map((c) => `<div class="v2-trade"><span>${esc(v2TimeBerlin(c.cycle + 900))}</span><span>${esc(String(c.green))}↑ ${esc(String(c.red))}↓</span><span>${esc(c.decision || "none")}</span></div>`).join("");
+    const hist = cycles.slice(0, 6).map((c) => `<div class="v2-trade"><span>${esc(v2TimeBerlin(c.cycle))}</span><span>${esc(String(c.green))}↑ ${esc(String(c.red))}↓</span><span>${esc(c.decision || "none")}</span></div>`).join("");
     const fills = Array.isArray(v2.fills) ? v2.fills.slice(0, 10) : [];
     const fillHtml = fills.length ? fills.map((f) => {
       const pnl = f.pnl == null ? null : Number(f.pnl);
@@ -1549,7 +1549,7 @@
         <div>
           <div class="agents-kicker">V2 PAPER</div>
           <div class="agents-name">Hyperliquid Perps · ${deepMode ? "Deep-10 · 15m Farbzählung" : "6 Veto-Agenten"}</div>
-          <div class="agents-cand">${esc(narr)}</div>
+          <div class="agents-cand">${esc(deepMode ? "10 tiefste Hyperliquid-Meme-Perps (Open Interest) · 15m · Paper" : narr)}</div>
         </div>
         <div class="agents-score">
           <div class="vote-score"><span class="score-n">${eq == null ? "—" : money(eq)}</span></div>
