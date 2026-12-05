@@ -1425,6 +1425,8 @@
       last: (tgt.mode === "last" && tgt.items[0]) ? [tgt.items[0].id, tgt.items[0].mark] : null,
       sig: tgt.mode === "signal" ? (tgt.items[0] && tgt.items[0].market) : null,
       n: (v2.evals || []).length, t: (v2.trades || []).length, s: (v2.narrative || {}).story,
+      st: v2.strategy, f: (v2.fills || []).length, lc: (v2.deep10 || {}).last_cycle, ne: (v2.deep10 || {}).next_eval,
+      un: ((v2.deep10 || {}).universe || []).map((u) => u.coin).join(","),
       tr: (v2.trending && (v2.trending.ts || v2.trending.unix)), un: v2.trending && v2.trending.unmatched,
       tf: selectedPerpsTf, mode: tgt.mode
     });
@@ -1466,11 +1468,50 @@
     return `<div class="v2-trend-sync">Trending-Sync ${esc(when)} · ${esc(String(hit))} Perps · ${esc(String(un))} ohne Perp${n ? " (von " + n + ")" : ""}</div>`;
   }
 
+  function v2TimeBerlin(unix) {
+    if (!unix) return "—";
+    try { return new Date(unix * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" }); }
+    catch (e) { return "—"; }
+  }
+  function v2Deep10Html(v2) {
+    const d = v2.deep10 || {};
+    const uni = Array.isArray(d.universe) ? d.universe : [];
+    const cycles = Array.isArray(d.cycles) ? d.cycles : [];
+    const last = cycles[0] || null;
+    const colors = {};
+    if (last && Array.isArray(last.rows)) last.rows.forEach((r) => { colors[r.coin] = r; });
+    const rules = `<div class="v2-muted">${esc(String(d.threshold || 7))} von ${esc(String(uni.length || 10))} gleiche Farbe (15m) → max ${esc(String(d.max_open || 3))} stärkste · Margin ${esc(String(d.margin_pct || 11))} % (TRUMP ${esc(String(d.trump_margin_pct || 20))} %) · Stop ${esc(String(d.stop_pct || 0.6))} % · Exit zum Close</div>`;
+    const grid = uni.length ? `<div class="d10-grid">` + uni.map((u) => {
+      const r = colors[u.coin] || {};
+      const cls = r.color === "green" ? "g" : (r.color === "red" ? "r" : "n");
+      const mv = r.move_pct == null ? "" : (r.move_pct > 0 ? "+" : "") + Number(r.move_pct).toFixed(2) + " %";
+      return `<div class="d10-coin ${cls}"><b>${esc(u.coin)}</b><span>${esc(String(u.eff_lev))}x <em>(max ${esc(String(u.max_lev == null ? "—" : u.max_lev))})</em></span><span>${esc(mv)}</span><em>OI ${u.depth_usd == null ? "—" : (u.depth_usd / 1e6).toFixed(1)} M$</em></div>`;
+    }).join("") + `</div>` : `<div class="v2-muted">Universum wird geladen …</div>`;
+    const lastLine = last
+      ? `Letzter Close ${esc(v2TimeBerlin(last.cycle + 900))}: ${esc(String(last.green))} grün / ${esc(String(last.red))} rot → <b>${esc(last.decision || "none")}</b>${last.note ? " · " + esc(last.note) : ""}`
+      : "Noch keine Auswertung";
+    const hist = cycles.slice(0, 6).map((c) => `<div class="v2-trade"><span>${esc(v2TimeBerlin(c.cycle + 900))}</span><span>${esc(String(c.green))}↑ ${esc(String(c.red))}↓</span><span>${esc(c.decision || "none")}</span></div>`).join("");
+    const fills = Array.isArray(v2.fills) ? v2.fills.slice(0, 10) : [];
+    const fillHtml = fills.length ? fills.map((f) => {
+      const pnl = f.pnl == null ? null : Number(f.pnl);
+      const cls = pnl == null ? "" : (pnl > 0 ? "pass" : (pnl < 0 ? "fail" : ""));
+      return `<div class="v2-trade d10-fill"><span>${esc(v2TimeBerlin(Date.parse(String(f.ts)) / 1000))} ${esc(String(f.kind || "").toUpperCase())} ${esc(String(f.side || "").toUpperCase())} ${esc(f.market || "")}</span><span>@ ${esc(String(f.price))} · ${esc(String(f.lev))}x · $${Number(f.margin || 0).toFixed(2)}</span><span class="${cls}">${pnl == null ? esc(f.reason || "") : moneySign(pnl)}</span></div>`;
+    }).join("") : `<div class="v2-muted">noch keine Fills</div>`;
+    return `${rules}
+      <div class="v2-sub">Universum · die ${esc(String(uni.length || 10))} tiefsten Meme-Perps (Open Interest)</div>
+      ${grid}
+      <div class="v2-trend-sync">${lastLine} · nächste Auswertung ${esc(v2TimeBerlin(d.next_eval))} (Berlin)</div>
+      ${hist ? `<div class="v2-sub">Zyklen</div>${hist}` : ""}
+      <div class="v2-sub">Fills</div>
+      ${fillHtml}`;
+  }
+
   function v2CardHtml(v2, v1) {
     const eq = v2.equity != null ? v2.equity : v2.cash;
     const start = v2.start_bank != null ? v2.start_bank : 100;
     const narr = (v2.narrative && v2.narrative.story) || "noch keine Story";
     const posHtml = v2ChartBlockHtml(v2);
+    const deepMode = String(v2.strategy || "") === "deep10";
     const evals = Array.isArray(v2.evals) ? v2.evals : [];
     const agents = ["RUG", "SNIPER", "LIQUIDITY", "NARRATIVE", "COURT", "EXIT GUARD"];
     let vetoHtml = "";
@@ -1507,7 +1548,7 @@
       <div class="agents-head">
         <div>
           <div class="agents-kicker">V2 PAPER</div>
-          <div class="agents-name">Hyperliquid Perps · 6 Veto-Agenten</div>
+          <div class="agents-name">Hyperliquid Perps · ${deepMode ? "Deep-10 · 15m Farbzählung" : "6 Veto-Agenten"}</div>
           <div class="agents-cand">${esc(narr)}</div>
         </div>
         <div class="agents-score">
@@ -1516,10 +1557,9 @@
         </div>
       </div>
       ${cmp}
-      ${v2TrendingLine(v2)}
+      ${deepMode ? "" : v2TrendingLine(v2)}
       ${posHtml}
-      <div class="v2-sub">Veto-Log</div>
-      ${vetoHtml}
+      ${deepMode ? v2Deep10Html(v2) : `<div class="v2-sub">Veto-Log</div>${vetoHtml}`}
       <div class="v2-sub">Trades</div>
       ${tradeHtml}
     </div>`;
