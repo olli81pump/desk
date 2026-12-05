@@ -1757,14 +1757,15 @@
       const cls = pnl == null ? "" : (pnl > 0 ? "pass" : (pnl < 0 ? "fail" : ""));
       return `<div class="v2-trade d10-fill"><span>${esc(v2TimeBerlin(Date.parse(String(f.ts)) / 1000))} ${esc(String(f.kind || "").toUpperCase())} ${esc(String(f.side || "").toUpperCase())} ${esc(f.market || "")}</span><span>@ ${esc(fmtPx(f.price))} · ${esc(String(f.lev))}x · $${Number(f.margin || 0).toFixed(2)}</span><span class="${cls}">${pnl == null ? esc(f.reason || "") : moneySign(pnl)}</span></div>`;
     }).join("") : `<div class="v2-muted">noch keine Fills</div>`;
+    // When V2 is real live, paper fills live only in the "Paper (Vergleich)" drawer.
+    const paperFills = v2LiveOn() ? "" : (`<div class="v2-sub">Fills</div>${fillHtml}`);
     return `${rules}
       <div class="v2-sub">Universum · die ${esc(String(uni.length || 10))} tiefsten Meme-Perps (Open Interest)</div>
       ${grid}
       <div class="v2-trend-sync">${lastLine} · nächste Auswertung ${esc(v2TimeBerlin(d.next_eval))} (Berlin)</div>
       <div class="v2-trend-sync"><b>${satLine}</b></div>
       ${hist ? `<div class="v2-sub">Zyklen</div>${hist}` : ""}
-      <div class="v2-sub">Fills</div>
-      ${fillHtml}`;
+      ${paperFills}`;
   }
 
   function v2LiveMoneyHtml(book) {
