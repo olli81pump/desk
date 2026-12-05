@@ -1549,28 +1549,82 @@
     const cats = (live && Array.isArray(live.cats)) ? live.cats : [];
     return cats.find((c) => c.cat === cat) || null;
   }
+  function liveKind(c) {
+    if (c && c.switch && String(c.state || "") === "LIVE") return c.dryrun ? "dryrun" : "live";
+    return "paper";
+  }
+  function liveBadgeText(c, cat) {
+    const k = liveKind(c);
+    const id = cat || (c && c.cat) || "";
+    if (k === "live") return id === "v2" ? "V2 LIVE (Hyperliquid)" : ((c && c.label) || id) + " LIVE";
+    if (k === "dryrun") return id === "v2" ? "V2 LIVE · DRYRUN" : ((c && c.label) || id) + " LIVE · DRYRUN";
+    if (id === "v2") return "V2 PAPER";
+    if (id === "perps") return "V1 Perps PAPER";
+    if (id === "spot") return "V1 Spot PAPER";
+    return ((c && c.label) || id || "LIVE") + " PAPER";
+  }
   function liveCapText(cat) {
     const c = liveCat(desk && desk.live, cat);
-    if (!c) return "live: LOCKED";
-    return "live: " + c.state + (c.dryrun && c.switch ? " · DRYRUN" : "");
+    if (!c) return "PAPER";
+    return liveBadgeText(c, cat);
+  }
+  function shortAddr(a) {
+    a = String(a || "");
+    if (a.indexOf("0x") === 0 && a.length >= 10) return a.slice(0, 6) + "…" + a.slice(-4);
+    return a;
+  }
+  function liveLossLine(c) {
+    if (!c) return "";
+    const used = Number((c.day || {}).realized || 0);
+    const cap = (c.limits || {}).max_daily_loss_usd;
+    const usedTxt = (used > 0 ? "+" : (used < 0 ? "−" : "")) + "$" + Math.abs(used).toFixed(2);
+    const capTxt = cap == null || cap === "" ? "—" : "$" + Number(cap).toFixed(0);
+    return "Tagesverlust " + usedTxt + " / −" + capTxt;
+  }
+  function liveBookHtml(c) {
+    c = c || {};
+    const legs = Array.isArray(c.legs) ? c.legs : [];
+    const hlpos = Array.isArray(c.hl_positions) ? c.hl_positions : [];
+    const fills = (Array.isArray(c.fills) ? c.fills : []).concat(Array.isArray(c.hl_fills) ? c.hl_fills : []);
+    const posBits = [];
+    legs.forEach((l) => {
+      posBits.push(`<div class="v2-trade"><span>LIVE ${esc(String(l.side || "").toUpperCase())} ${esc(l.coin || "")}</span><span>${l.notional == null ? "—" : money(l.notional)} · ${esc(String(l.lev || ""))}x · Stop ${esc(String(l.stop || "—"))}</span><span>${esc(String(l.mode || ""))}</span></div>`);
+    });
+    hlpos.forEach((p) => {
+      if (legs.some((l) => l.coin === p.coin)) return;
+      posBits.push(`<div class="v2-trade"><span>HL ${esc(p.coin || "")}</span><span>sz ${esc(String(p.szi))} · entry ${esc(String(p.entry))}</span><span>HL</span></div>`);
+    });
+    const fillBits = fills.slice(0, 8).map((f) => {
+      const pnl = f.pnl_usd != null ? Number(f.pnl_usd) : (f.pnl != null ? Number(f.pnl) : null);
+      const cls = pnl > 0 ? "pass" : (pnl < 0 ? "fail" : "");
+      const px = f.exit_px != null ? f.exit_px : f.px;
+      return `<div class="v2-trade"><span>Fill ${esc(String(f.side || "").toUpperCase())} ${esc(f.coin || f.market || "")}</span><span>@ ${esc(String(px == null ? "—" : px))}</span><span class="${cls}">${pnl == null ? "" : moneySign(pnl)}</span></div>`;
+    });
+    return `<div class="v2-live-book">
+      <div class="v2-sub">Live-Positionen (Hyperliquid)</div>
+      ${posBits.length ? posBits.join("") : `<div class="v2-muted">keine offenen Live-Positionen</div>`}
+      <div class="v2-sub">Live-Fills (Hyperliquid)</div>
+      ${fillBits.length ? fillBits.join("") : `<div class="v2-muted">keine Live-Fills</div>`}
+    </div>`;
   }
   function liveCardHtml(live) {
     const cats = (live && Array.isArray(live.cats)) ? live.cats : [];
     const order = ["spot", "perps", "v2"];
     const rows = order.map((k) => cats.find((c) => c.cat === k) || { cat: k, label: k, state: "LOCKED", missing: ["noch kein Status"], limits: {}, day: {} });
     const body = rows.map((c) => {
-      const st = String(c.state || "LOCKED");
+      const kind = liveKind(c);
+      const badge = liveBadgeText(c, c.cat);
       const lim = c.limits || {};
       const day = c.day || {};
       const miss = Array.isArray(c.missing) ? c.missing : [];
       const legs = Array.isArray(c.legs) ? c.legs : [];
       const legHtml = legs.length ? `<div class="live-legs">` + legs.map((l) =>
         `<span>${esc(String(l.side || "").toUpperCase())} ${esc(l.coin || "")} · ${esc(String(l.mode || ""))} · ${l.notional == null ? "—" : money(l.notional)}${l.stop ? " · Stop " + esc(String(l.stop)) : ""}</span>`).join("") + `</div>` : "";
-      const hint = st === "READY" ? `/live ${c.cat}` : (st === "LIVE" ? `/paper ${c.cat}` : "");
-      return `<div class="live-cat st-${esc(st.toLowerCase())}">
-        <div class="live-cat-h"><b>${esc(c.label || c.cat)}</b><span class="live-state">${esc(st)}${c.dryrun && c.switch ? " · DRYRUN" : ""}</span></div>
+      const hint = kind === "paper" ? `/live ${c.cat}` : `/paper ${c.cat}`;
+      return `<div class="live-cat st-${esc(kind)}">
+        <div class="live-cat-h"><b>${esc(c.label || c.cat)}</b><span class="live-state">${esc(badge)}</span></div>
         <div class="live-lim">max ${lim.max_trade_usd == null ? "—" : money(lim.max_trade_usd)}/Trade · max ${esc(String(lim.max_open == null ? "—" : lim.max_open))} offen · Kill ${lim.max_daily_loss_usd == null ? "—" : money(lim.max_daily_loss_usd)}/Tag · Slip ${esc(String(lim.slippage_pct == null ? "—" : lim.slippage_pct))} %</div>
-        <div class="live-lim">heute ${moneySign(Number(day.realized || 0))} · ${esc(String(day.trades || 0))} Live-Trades${c.balance ? " · " + esc(c.balance) : ""}</div>
+        <div class="live-lim">${esc(liveLossLine(c))} · ${esc(String(day.trades || 0))} Live-Trades${c.balance ? " · " + esc(c.balance) : ""}</div>
         ${miss.length ? `<div class="live-miss">Fehlt: ${miss.map((m) => esc(m)).join(" · ")}</div>` : `<div class="live-ok">alle Gates ok</div>`}
         ${legHtml}
         ${hint ? `<div class="live-hint">${esc(hint)}</div>` : ""}
@@ -1608,7 +1662,8 @@
       st: v2.strategy, f: (v2.fills || []).length, lc: (v2.deep10 || {}).last_cycle, ne: (v2.deep10 || {}).next_eval, so: (v2.deep10 || {}).satout,
       un: ((v2.deep10 || {}).universe || []).map((u) => u.coin).join(","),
       tr: (v2.trending && (v2.trending.ts || v2.trending.unix)), un: v2.trending && v2.trending.unmatched,
-      mode: tgt.mode
+      mode: tgt.mode,
+      live: (function () { const c = liveCat(desk && desk.live, "v2") || {}; return [c.state, c.dryrun, c.switch, c.balance, (c.day || {}).realized, (c.legs || []).length, (c.fills || []).length, (c.hl_positions || []).length]; })()
     });
     if (el.dataset.v2key === key && el.querySelector(".v2-card")) {
       paintV2Chart(v2);
@@ -1722,24 +1777,35 @@
 
     const v1eq = v1.equity != null ? v1.equity : v1.cash;
     const v1n = Array.isArray(v1.closed_24h) ? v1.closed_24h.length : (v1.open_n || 0);
+    const lv = liveCat(desk && desk.live, "v2") || {};
+    const kind = liveKind(lv);
+    const badge = liveBadgeText(lv, "v2");
+    const paperNote = kind === "paper" ? "Paper" : "Paper-Konto";
     const cmp = `<div class="v2-cmp">
-      <div><b>V1 Perps</b><span>Equity ${v1eq == null ? "—" : money(v1eq)}</span><span>offen ${esc(String((v1.positions || []).length))}</span></div>
-      <div><b>V2 PAPER</b><span>Equity ${eq == null ? "—" : money(eq)}</span><span>Trades ${esc(String(trades.length))}</span></div>
+      <div><b>V1 Perps PAPER</b><span>Equity ${v1eq == null ? "—" : money(v1eq)}</span><span>offen ${esc(String((v1.positions || []).length))}</span></div>
+      <div><b>${kind === "live" ? "V2 Paper-Konto" : esc(badge)}</b><span>Equity ${eq == null ? "—" : money(eq)}</span><span>Trades ${esc(String(trades.length))}</span></div>
+    </div>`;
+    const banner = `<div class="v2-live-banner ${esc(kind)}">
+      <span class="v2-live-title">${esc(badge)}</span>
+      <span class="v2-live-meta">${lv.balance ? esc(lv.balance) : "HL-Guthaben —"}</span>
+      <span class="v2-live-meta">${esc(liveLossLine(lv))}</span>
     </div>`;
 
     return `<div class="agents-card v2-card">
       <div class="agents-head">
         <div>
-          <div class="agents-kicker">V2 PAPER</div>
+          <div class="agents-kicker ${kind === "live" ? "v2-live-k" : (kind === "dryrun" ? "v2-dry-k" : "")}">${esc(badge)}</div>
           <div class="agents-name">Hyperliquid Perps · ${deepMode ? "Deep-10 · 15m Farbzählung" : "6 Veto-Agenten"}</div>
-          <div class="agents-cand">${esc(deepMode ? "10 tiefste Hyperliquid-Meme-Perps (Open Interest) · 15m · Paper" : narr)}</div>
+          <div class="agents-cand">${esc(deepMode ? "10 tiefste Hyperliquid-Meme-Perps (Open Interest) · 15m · " + paperNote : narr)}</div>
         </div>
         <div class="agents-score">
           <div class="vote-score"><span class="score-n">${eq == null ? "—" : money(eq)}</span></div>
-          <div class="vote-cap">${esc(liveCapText("v2"))} · Start ${money(start)}</div>
+          <div class="vote-cap">${esc(badge)} · Start ${money(start)}</div>
         </div>
       </div>
+      ${banner}
       ${cmp}
+      ${liveBookHtml(lv)}
       ${deepMode ? "" : v2TrendingLine(v2)}
       ${posHtml}
       ${deepMode ? v2Deep10Html(v2) : `<div class="v2-sub">Veto-Log</div>${vetoHtml}`}
@@ -1900,12 +1966,14 @@
           <div class="brand">olli81</div>
           <div class="top-meta">
             <span class="mode-badge paper" id="pill-mode">PAPER</span>
+            <span class="mode-badge v2-live" id="pill-v2" hidden>V2 LIVE (Hyperliquid)</span>
             <span class="pill" id="pill-live"><span class="dot" id="live-dot"></span><span id="live-lbl">Working</span> <span class="clock" id="clock"></span></span>
           </div>
           <div class="kpis" id="kpis"></div>
         </div>
         <div class="top-bal">
           <div class="balance" id="bal"></div>
+          <div class="top-v2-bal" id="hl-bal"></div>
           <div class="substats" id="substats"></div>
         </div>
       </div>
@@ -1970,6 +2038,19 @@
       const live = mode === "live";
       pillMode.textContent = live ? "LIVE" : "PAPER";
       pillMode.className = "mode-badge " + (live ? "live" : "paper");
+    }
+    const pillV2 = document.getElementById("pill-v2");
+    const lv = liveCat((d && d.live) || (desk && desk.live), "v2") || {};
+    const v2k = liveKind(lv);
+    if (pillV2) {
+      pillV2.hidden = false;
+      pillV2.textContent = liveBadgeText(lv, "v2");
+      pillV2.className = "mode-badge " + (v2k === "live" ? "v2-live" : (v2k === "dryrun" ? "v2-dry" : "v2-paper"));
+    }
+    const hlBal = document.getElementById("hl-bal");
+    if (hlBal) {
+      if (v2k === "paper") { hlBal.textContent = ""; }
+      else { hlBal.innerHTML = `<b>${esc(liveBadgeText(lv, "v2"))}</b> · ${lv.balance ? esc(lv.balance) : "HL —"} · ${esc(liveLossLine(lv))}`; }
     }
     const liveDot = document.getElementById("live-dot");
     if (liveDot) liveDot.style.color = liveFresh() ? "var(--green)" : "var(--dim)";

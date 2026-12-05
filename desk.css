@@ -545,3 +545,48 @@ h2, .agents-name, .trade-head h2, .journal-panel h2 {
 .d10-coin.r { border-color: #6b2a2a; } .d10-coin.r span:nth-of-type(2) { color: #ff4d4d; }
 .d10-fill span:nth-child(2) { color: #a7adba; font-size: 11px; }
 @media (max-width: 520px) { .d10-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* GB-90: V2 LIVE vs PAPER vs DRYRUN */
+.mode-badge.v2-live {
+  background: #16a34a;
+  color: #fff;
+  border: 2px solid #ef4444;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  padding: 3px 10px;
+  text-transform: uppercase;
+  box-shadow: 0 0 14px rgba(22, 163, 74, .45);
+}
+.mode-badge.v2-dry {
+  background: #b45309;
+  color: #fff;
+  border: 2px solid #fbbf24;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  padding: 3px 10px;
+  text-transform: uppercase;
+}
+.mode-badge.v2-paper { background: #FACC15; color: #000; }
+.top-v2-bal { font-size: 11px; color: #9aa3b2; margin-top: 2px; letter-spacing: .02em; }
+.top-v2-bal b { color: #e8eaef; font-weight: 700; }
+.v2-live-banner {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px;
+  margin: 8px 0 10px; padding: 10px 12px;
+  border-radius: 8px; border: 1px solid #1d5c3c; background: rgba(22,163,74,.1);
+}
+.v2-live-banner.dry { border-color: #7c4a00; background: rgba(180,83,9,.12); }
+.v2-live-banner.paper { border-color: #3a3f4a; background: transparent; }
+.v2-live-banner .v2-live-title { font-weight: 800; letter-spacing: .04em; font-size: 14px; color: #4ade80; text-transform: uppercase; }
+.v2-live-banner.dry .v2-live-title { color: #fbbf24; }
+.v2-live-banner.paper .v2-live-title { color: #FACC15; }
+.v2-live-banner .v2-live-meta { font-size: 12px; color: #c8ccd6; }
+.v2-live-book { margin: 8px 0; padding: 8px 10px; border: 1px dashed #2a3040; border-radius: 6px; }
+.v2-live-book .v2-sub { margin-top: 0; }
+.st-paper .live-state { color: #FACC15; border-color: #6b5520; background: rgba(250,204,21,.08); }
+.st-dryrun .live-state { color: #fbbf24; border-color: #7c4a00; background: rgba(180,83,9,.15); }
+.st-live { border-color: #16a34a; background: rgba(22,163,74,.07); }
+.st-live .live-state { color: #fff; background: #16a34a; border-color: #ef4444; border-width: 2px; }
+.agents-kicker.v2-live-k { color: #4ade80; font-weight: 800; letter-spacing: .08em; }
+.agents-kicker.v2-dry-k { color: #fbbf24; font-weight: 800; letter-spacing: .08em; }
