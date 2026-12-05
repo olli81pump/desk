@@ -1605,7 +1605,7 @@
       last: (tgt.mode === "last" && tgt.items[0]) ? [tgt.items[0].id, tgt.items[0].mark] : null,
       sig: tgt.mode === "signal" ? (tgt.items[0] && tgt.items[0].market) : null,
       n: (v2.evals || []).length, t: (v2.trades || []).length, s: (v2.narrative || {}).story,
-      st: v2.strategy, f: (v2.fills || []).length, lc: (v2.deep10 || {}).last_cycle, ne: (v2.deep10 || {}).next_eval,
+      st: v2.strategy, f: (v2.fills || []).length, lc: (v2.deep10 || {}).last_cycle, ne: (v2.deep10 || {}).next_eval, so: (v2.deep10 || {}).satout,
       un: ((v2.deep10 || {}).universe || []).map((u) => u.coin).join(","),
       tr: (v2.trending && (v2.trending.ts || v2.trending.unix)), un: v2.trending && v2.trending.unmatched,
       mode: tgt.mode
@@ -1667,6 +1667,8 @@
       const mv = r.move_pct == null ? "" : (r.move_pct > 0 ? "+" : "") + Number(r.move_pct).toFixed(2) + " %";
       return `<div class="d10-coin ${cls}"><b>${esc(u.coin)}</b><span>${esc(String(u.eff_lev))}x <em>(max ${esc(String(u.max_lev == null ? "—" : u.max_lev))})</em></span><span>${esc(mv)}</span><em>OI ${u.depth_usd == null ? "—" : (u.depth_usd / 1e6).toFixed(1)} M$</em></div>`;
     }).join("") + `</div>` : `<div class="v2-muted">Universum wird geladen …</div>`;
+    const so = d.satout || {};
+    const satLine = `Ausgesessen: ${esc(String(so.streak != null ? so.streak : 0))} Kerzen in Folge · heute ${esc(String(so.skipped_today || 0))} ausgelassen / ${esc(String(so.traded_today || 0))} gehandelt`;
     const lastLine = last
       ? `Letzter Close ${esc(v2TimeBerlin(last.cycle))}: ${esc(String(last.green))} grün / ${esc(String(last.red))} rot → <b>${esc(last.decision || "none")}</b>${last.note ? " · " + esc(last.note) : ""}`
       : "Noch keine Auswertung";
@@ -1681,6 +1683,7 @@
       <div class="v2-sub">Universum · die ${esc(String(uni.length || 10))} tiefsten Meme-Perps (Open Interest)</div>
       ${grid}
       <div class="v2-trend-sync">${lastLine} · nächste Auswertung ${esc(v2TimeBerlin(d.next_eval))} (Berlin)</div>
+      <div class="v2-trend-sync"><b>${satLine}</b></div>
       ${hist ? `<div class="v2-sub">Zyklen</div>${hist}` : ""}
       <div class="v2-sub">Fills</div>
       ${fillHtml}`;
