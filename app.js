@@ -1495,7 +1495,7 @@
     const fillHtml = fills.length ? fills.map((f) => {
       const pnl = f.pnl == null ? null : Number(f.pnl);
       const cls = pnl == null ? "" : (pnl > 0 ? "pass" : (pnl < 0 ? "fail" : ""));
-      return `<div class="v2-trade d10-fill"><span>${esc(v2TimeBerlin(Date.parse(String(f.ts)) / 1000))} ${esc(String(f.kind || "").toUpperCase())} ${esc(String(f.side || "").toUpperCase())} ${esc(f.market || "")}</span><span>@ ${esc(String(f.price))} · ${esc(String(f.lev))}x · $${Number(f.margin || 0).toFixed(2)}</span><span class="${cls}">${pnl == null ? esc(f.reason || "") : moneySign(pnl)}</span></div>`;
+      return `<div class="v2-trade d10-fill"><span>${esc(v2TimeBerlin(Date.parse(String(f.ts)) / 1000))} ${esc(String(f.kind || "").toUpperCase())} ${esc(String(f.side || "").toUpperCase())} ${esc(f.market || "")}</span><span>@ ${esc(fmtPx(f.price))} · ${esc(String(f.lev))}x · $${Number(f.margin || 0).toFixed(2)}</span><span class="${cls}">${pnl == null ? esc(f.reason || "") : moneySign(pnl)}</span></div>`;
     }).join("") : `<div class="v2-muted">noch keine Fills</div>`;
     return `${rules}
       <div class="v2-sub">Universum · die ${esc(String(uni.length || 10))} tiefsten Meme-Perps (Open Interest)</div>
