@@ -1789,7 +1789,8 @@
       const fee = f.fee != null ? ` · fee ${Number(f.fee).toFixed(4)} $` : "";
       const pnls = f.kind === "close" && f.pnl != null ? moneySign(Number(f.pnl)) : "";
       const when = f.ts ? v2TimeBerlin(f.ts) : "";
-      return `<div class="v2-trade"><span>${esc(when)} ${esc(String(f.kind || "").toUpperCase())} ${esc(String(f.side || "").toUpperCase())} ${esc(f.coin || f.market || "")}</span><span>${esc(String(f.sz ?? ""))} @ ${esc(String(f.px))}${esc(fee)}</span><span class="${cls(Number(f.pnl || 0))}">${pnls}</span></div>`;
+      const label = (f.dir && String(f.dir).trim()) ? String(f.dir) : (`${f.kind || ""} ${f.side || ""}`.trim());
+      return `<div class="v2-trade"><span>${esc(when)} ${esc(label.toUpperCase())} ${esc(f.coin || f.market || "")}</span><span>${esc(String(f.sz ?? ""))} @ ${esc(String(f.px))}${esc(fee)}</span><span class="${cls(Number(f.pnl || 0))}">${pnls}</span></div>`;
     }).join("") : `<div class="v2-muted">keine Live-Fills</div>`;
     const main = book.main ? ` · ${esc(book.main)}` : "";
     return `<div class="v2-money">
