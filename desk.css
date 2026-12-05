@@ -389,7 +389,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 
 /* t611: perps open-trade chart */
-.perps-chart-block { margin-top: 10px; border: 1px solid #222; background: #0a0b10; }
+.perps-chart-block { margin-top: 10px; border: 1px solid #222; background: #0b0a12; }
 .perps-chart-head {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
   gap: 8px 14px; padding: 8px 10px 6px;

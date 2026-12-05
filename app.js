@@ -42,9 +42,60 @@
   })();
   let selectedPerpsTf = (function () {
     const v = localStorage.getItem("desk_perps_tf") || "15m";
-    return (v === "5m" || v === "15m") ? v : "15m";
+    return (v === "1m" || v === "5m" || v === "15m") ? v : "15m";
   })();
   const perpsCandleCache = {};
+  const perpsChartState = {};
+  let perpsChartTick = 0;
+  function loadPerpsTfMap() {
+    try { return JSON.parse(localStorage.getItem("desk_perps_tf_map") || "{}") || {}; }
+    catch (e) { return {}; }
+  }
+  function perpsChartKey(o, prefix, i) {
+    const coin = hlCoin((o && (o.market || o.coin)) || "");
+    const open = String((o && o.status) || "").toLowerCase() !== "closed";
+    return (prefix || "perps") + ":" + coin + ":" + (open ? "open" : "last") + ":" + String(i || 0);
+  }
+  function getPerpsTf(key) {
+    const v = loadPerpsTfMap()[key] || selectedPerpsTf || "15m";
+    return (v === "1m" || v === "5m" || v === "15m") ? v : "15m";
+  }
+  function setPerpsTf(key, tf) {
+    const m = loadPerpsTfMap();
+    m[key] = tf;
+    localStorage.setItem("desk_perps_tf_map", JSON.stringify(m));
+    localStorage.setItem("desk_perps_tf", tf);
+    selectedPerpsTf = tf;
+  }
+  function perpsTfSecs(tf) {
+    return tf === "1m" ? 60 : (tf === "5m" ? 300 : 900);
+  }
+  function candleCountdown(tf, nowMs) {
+    const sec = perpsTfSecs(tf || "15m");
+    const now = (nowMs || Date.now()) / 1000;
+    const left = Math.max(0, Math.floor(Math.floor(now / sec) * sec + sec - now));
+    return String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
+  }
+  function chartPx(v) {
+    const x = Number(v);
+    if (!isFinite(x)) return "—";
+    const a = Math.abs(x);
+    if (a >= 1000) return x.toFixed(0);
+    if (a >= 100) return x.toFixed(2);
+    if (a >= 1) return x.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+    if (a >= 0.01) return x.toFixed(5);
+    return x.toFixed(7).replace(/0+$/, "").replace(/\.$/, "");
+  }
+  function roundRectPath(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
   let tradesTab = localStorage.getItem("desk_trades_tab") || "closed";
   let uiBound = false;
 
@@ -1062,9 +1113,14 @@
   }
   async function fetchHlCandles(coin, interval, sinceSec) {
     const end = Date.now();
-    const bucket = (interval === "5m" ? 5 : 15) * 60 * 1000;
-    let start = end - bucket * 120;
-    if (sinceSec && sinceSec * 1000 < start) start = Math.max(end - 3 * 86400000, sinceSec * 1000 - bucket * 8);
+    const minutes = interval === "1m" ? 1 : (interval === "5m" ? 5 : 15);
+    const bucket = minutes * 60 * 1000;
+    const maxBars = interval === "1m" ? 180 : 120;
+    let start = end - bucket * maxBars;
+    if (sinceSec && sinceSec * 1000 < start) {
+      const cap = bucket * (interval === "1m" ? 360 : 180);
+      start = Math.max(end - cap, sinceSec * 1000 - bucket * 8);
+    }
     // Hyperliquid rejects non-integer startTime/endTime with HTTP 422 (opened_at can be a fractional unix).
     start = Math.floor(Number(start) || 0);
     const endMs = Math.floor(Number(end) || 0);
@@ -1086,7 +1142,7 @@
     out.sort((a, b) => a.t - b.t);
     return out;
   }
-  function drawPerpsChart(canvas, candles, pos, closed) {
+  function drawPerpsChart(canvas, candles, pos, closed, tf) {
     if (!canvas || !candles || candles.length < 2) return false;
     const dpr = window.devicePixelRatio || 1;
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -1095,119 +1151,215 @@
     canvas.height = Math.floor(h * dpr);
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    const padL = 8, padR = 72, padT = 14, padB = 22;
+    const bg = "#0b0a12";
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    const slim = w < 420;
+    const padL = slim ? 6 : 8, padR = slim ? 62 : 72, padT = 16, padB = 22;
     const lows = candles.map((c) => c.l), highs = candles.map((c) => c.h);
     let min = Math.min(...lows), max = Math.max(...highs);
     const numOrNaN = (v) => (v == null || v === "" ? NaN : Number(v));
     const entry = numOrNaN(pos && pos.entry), sl = numOrNaN(pos && pos.stop), tp = numOrNaN(pos && pos.take);
-    const near = [entry, sl, tp].filter((x) => isFinite(x));
+    const last = candles[candles.length - 1];
+    const lastPx = numOrNaN(pos && pos.mark) || (last && last.c);
+    const near = [entry, sl, tp, lastPx].filter((x) => isFinite(x));
     (closed || []).forEach((c) => { const px = Number(c.exit != null ? c.exit : c.mark); if (isFinite(px)) near.push(px); });
     if (near.length) { min = Math.min(min, ...near); max = Math.max(max, ...near); }
-    const span = Math.max(1e-12, max - min) * 1.08;
+    const span = Math.max(1e-12, max - min) * 1.12;
     const mid = (max + min) / 2;
     min = mid - span / 2; max = mid + span / 2;
     const n = candles.length;
     const cw = (w - padL - padR) / n;
     const y = (v) => padT + (1 - (v - min) / (max - min)) * (h - padT - padB);
-    const xAt = (sec) => {
-      if (!sec) return null;
-      if (sec <= candles[0].t) return padL + 0.5 * cw;
-      if (sec >= candles[n - 1].t) return padL + (n - 0.5) * cw;
-      for (let i = 0; i < n - 1; i++) {
-        if (sec >= candles[i].t && sec <= candles[i + 1].t) {
-          const a = candles[i].t, b = candles[i + 1].t;
-          const f = b === a ? 0 : (sec - a) / (b - a);
-          return padL + (i + 0.5 + f) * cw;
-        }
+    const xMid = (i) => padL + (i + 0.5) * cw;
+    const tfSec = perpsTfSecs(tf || "15m");
+    const idxAt = (sec) => {
+      if (!sec) return -1;
+      let idx = -1;
+      for (let i = 0; i < n; i++) {
+        const a = candles[i].t, b = a + tfSec;
+        if (sec >= a && sec < b) return i;
+        if (candles[i].t <= sec) idx = i;
       }
-      return padL + (n - 0.5) * cw;
+      return idx;
     };
-    ctx.strokeStyle = "rgba(255,255,255,.14)";
+    // faint watermark
+    const coin = hlCoin((pos && (pos.market || pos.coin)) || "");
+    if (coin) {
+      ctx.save();
+      ctx.font = "700 " + Math.max(28, Math.min(64, w * 0.18)) + "px Inter, sans-serif";
+      ctx.fillStyle = "rgba(255,255,255,0.035)";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(coin, padL + (w - padL - padR) / 2, padT + (h - padT - padB) / 2);
+      ctx.restore();
+    }
+    // shade the recent (right-hand) area, and from the entry candle if we have one
+    const entryIdx = idxAt(perpsUnix(pos && pos.opened_at));
+    const shadeFrom = entryIdx >= 0 ? entryIdx : Math.max(0, n - Math.round(n * 0.28));
+    const sx = padL + shadeFrom * cw;
+    ctx.fillStyle = "rgba(255,255,255,0.035)";
+    ctx.fillRect(sx, padT, (w - padR) - sx, h - padT - padB);
+    // faint grid + right axis
+    ctx.strokeStyle = "rgba(255,255,255,.06)";
     ctx.lineWidth = 1;
-    ctx.fillStyle = "#8b91a0";
-    ctx.font = "600 10px Inter, sans-serif";
+    ctx.fillStyle = "#7a8090";
+    ctx.font = (slim ? "500 9px " : "500 10px ") + "Inter, sans-serif";
     ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
     ctx.fontVariantNumeric = "tabular-nums";
-    const fmtPx = (v) => (Math.abs(v) >= 100 ? v.toFixed(1) : (Math.abs(v) >= 1 ? v.toFixed(2) : v.toPrecision(3)));
     for (let i = 0; i <= 4; i++) {
       const v = min + (max - min) * (i / 4);
       const yy = y(v);
       ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(w - padR, yy); ctx.stroke();
-      ctx.fillText(fmtPx(v), w - 6, yy + 3);
+      ctx.fillText(chartPx(v), w - 6, yy);
     }
+    // candles
     candles.forEach((c, i) => {
-      const x = padL + (i + 0.5) * cw;
+      const x = xMid(i);
       const up = c.c >= c.o;
       ctx.strokeStyle = up ? "#19d27a" : "#ff4d4d";
       ctx.fillStyle = up ? "#19d27a" : "#ff4d4d";
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(x, y(c.h));
       ctx.lineTo(x, y(c.l));
       ctx.stroke();
       const body = Math.max(1.2, Math.abs(y(c.c) - y(c.o)));
       const top = Math.min(y(c.o), y(c.c));
-      const bw = Math.max(1.5, Math.min(8, cw * 0.62));
+      const bw = Math.max(1.5, Math.min(9, cw * 0.62));
       ctx.fillRect(x - bw / 2, top, bw, body);
     });
+    const asClosed = !!(pos && (String(pos.status || "").toLowerCase() === "closed" || pos._asClosed));
+    const pnl = perpsPnl(pos);
+    const entryCol = "#ff4d9a";
+    const slCol = "#ff4d4d";
+    const tpCol = "#19d27a";
     const lines = [
-      isFinite(entry) ? { label: "Entry", price: entry, color: "#f3f4f7" } : null,
-      isFinite(sl) ? { label: "SL", price: sl, color: "#ff4d4d" } : null,
-      isFinite(tp) ? { label: "Exit", price: tp, color: "#19d27a" } : null,
+      isFinite(entry) ? {
+        key: "entry", price: entry, color: entryCol, dash: false,
+        text: "ENTRY " + chartPx(entry) + (pnl == null ? "" : " · " + (asClosed ? "closed " : "open ") + moneySign(pnl)),
+      } : null,
+      isFinite(sl) ? { key: "sl", price: sl, color: slCol, dash: true, text: "SL " + chartPx(sl) } : null,
+      isFinite(tp) ? { key: "tp", price: tp, color: tpCol, dash: false, text: "TP " + chartPx(tp) } : null,
     ].filter(Boolean);
-    lines.forEach((ln) => {
+    const fontPx = slim ? 9 : 10;
+    ctx.font = "700 " + fontPx + "px Inter, sans-serif";
+    ctx.textBaseline = "middle";
+    const pills = lines.map((ln) => {
       const yy = y(ln.price);
-      if (yy < padT - 2 || yy > h - padB + 2) return;
-      ctx.strokeStyle = ln.color;
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([5, 4]);
+      const tw = ctx.measureText(ln.text).width + 12;
+      const ph = slim ? 16 : 18;
+      return { ln: ln, yy: yy, tw: tw, ph: ph, py: yy - ph / 2 };
+    }).filter((p) => p.yy >= padT - 8 && p.yy <= h - padB + 8);
+    pills.sort((a, b) => a.py - b.py);
+    for (let i = 1; i < pills.length; i++) {
+      const gap = pills[i].py - (pills[i - 1].py + pills[i - 1].ph + 2);
+      if (gap < 0) pills[i].py -= gap;
+    }
+    if (pills.length && pills[pills.length - 1].py + pills[pills.length - 1].ph > h - 4) {
+      let overflow = pills[pills.length - 1].py + pills[pills.length - 1].ph - (h - 4);
+      for (let i = pills.length - 1; i >= 0 && overflow > 0; i--) {
+        const room = i === 0 ? pills[i].py - 2 : pills[i].py - (pills[i - 1].py + pills[i - 1].ph + 2);
+        const move = Math.min(overflow, Math.max(0, room));
+        pills[i].py -= move;
+        overflow -= move;
+      }
+    }
+    pills.forEach((p) => {
+      const yy = p.yy, py = p.py;
+      ctx.strokeStyle = p.ln.color;
+      ctx.lineWidth = p.ln.key === "entry" ? 1.4 : 1.15;
+      ctx.setLineDash(p.ln.dash ? [5, 4] : []);
       ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(w - padR, yy); ctx.stroke();
       ctx.setLineDash([]);
-      const tag = ln.label + " " + fmtPx(ln.price);
-      ctx.font = "700 10px Inter, sans-serif";
-      const tw = ctx.measureText(tag).width + 8;
-      const tx = Math.max(padL, w - padR - tw);
-      ctx.fillStyle = ln.color;
-      ctx.fillRect(tx, yy - 7, tw, 13);
-      ctx.fillStyle = "#0a0b10";
+      const px = padL + 2;
+      roundRectPath(ctx, px, py, p.tw, p.ph, p.ph / 2);
+      ctx.fillStyle = "rgba(11,10,18,0.88)";
+      ctx.fill();
+      ctx.strokeStyle = p.ln.color;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = p.ln.color;
       ctx.textAlign = "left";
-      ctx.fillText(tag, tx + 4, yy + 3);
+      ctx.fillText(p.ln.text, px + 6, py + p.ph / 2 + 0.5);
     });
-    const entryX = xAt(perpsUnix(pos && pos.opened_at));
-    if (entryX != null && isFinite(entry)) {
-      const yy = y(entry);
-      ctx.fillStyle = "#f3f4f7";
+    const marker = (idx, price, label, fill, stroke) => {
+      if (idx < 0 || !isFinite(price)) return;
+      const x = xMid(idx), yy = y(price);
+      const fs = slim ? 8 : 9;
+      ctx.font = "800 " + fs + "px Inter, sans-serif";
+      const tw = ctx.measureText(label).width + 10;
+      const ph = slim ? 13 : 14;
+      let mx = Math.min(Math.max(padL + 2, x - tw / 2), w - padR - tw - 2);
+      let my = yy - ph - 10;
+      if (my < 2) my = yy + 10;
+      roundRectPath(ctx, mx, my, tw, ph, 3);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      // pointer
       ctx.beginPath();
-      ctx.moveTo(entryX, yy - 6);
-      ctx.lineTo(entryX + 5, yy + 4);
-      ctx.lineTo(entryX - 5, yy + 4);
+      const tipX = Math.min(Math.max(mx + 6, x), mx + tw - 6);
+      if (my < yy) {
+        ctx.moveTo(tipX - 4, my + ph);
+        ctx.lineTo(tipX + 4, my + ph);
+        ctx.lineTo(x, yy);
+      } else {
+        ctx.moveTo(tipX - 4, my);
+        ctx.lineTo(tipX + 4, my);
+        ctx.lineTo(x, yy);
+      }
       ctx.closePath();
       ctx.fill();
+      ctx.fillStyle = stroke || "#0b0a12";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, mx + tw / 2, my + ph / 2 + 0.5);
+    };
+    const side = String((pos && pos.side) || "").toLowerCase();
+    if (isFinite(entry) && entryIdx >= 0) {
+      const isLong = side !== "short";
+      marker(entryIdx, entry, isLong ? "Buy" : "Short", isLong ? "#19d27a" : "#ff4d4d", "#0b0a12");
     }
     (closed || []).forEach((c) => {
       const px = Number(c.exit != null ? c.exit : c.mark);
       const ts = perpsUnix(c.closed_at);
-      const xx = xAt(ts);
-      if (xx == null || !isFinite(px)) return;
+      const idx = idxAt(ts);
+      if (idx < 0 || !isFinite(px)) return;
       const win = Number(c.pnl) >= 0;
-      ctx.fillStyle = win ? "#19d27a" : "#ff4d4d";
-      const yy = y(px);
-      ctx.beginPath();
-      ctx.moveTo(xx, yy - 5);
-      ctx.lineTo(xx + 5, yy);
-      ctx.lineTo(xx, yy + 5);
-      ctx.lineTo(xx - 5, yy);
-      ctx.closePath();
-      ctx.fill();
+      marker(idx, px, "Exit", win ? "#19d27a" : "#ff4d4d", "#0b0a12");
     });
+    // current price tag + countdown, on the right axis at the last price
+    if (isFinite(lastPx) && last) {
+      const up = last.c >= last.o;
+      const col = up ? "#19d27a" : "#ff4d4d";
+      const tag = chartPx(lastPx);
+      const count = candleCountdown(tf || "15m");
+      const yy = Math.min(h - padB - 22, Math.max(padT + 2, y(lastPx)));
+      ctx.font = "800 " + (slim ? 9 : 10) + "px Inter, sans-serif";
+      const tw = Math.max(ctx.measureText(tag).width, ctx.measureText(count).width) + 10;
+      const boxH = slim ? 15 : 16;
+      const bx = w - tw - 4;
+      ctx.fillStyle = col;
+      ctx.fillRect(bx, yy - boxH / 2, tw, boxH);
+      ctx.fillStyle = "#0b0a12";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(tag, bx + tw / 2, yy + 0.5);
+      ctx.font = "700 " + (slim ? 8 : 9) + "px Inter, sans-serif";
+      ctx.fillStyle = col;
+      ctx.fillText(count, bx + tw / 2, yy + boxH / 2 + 8);
+    }
+    // time labels
     ctx.fillStyle = "#6a7080";
     ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
     ctx.font = "500 10px Inter, sans-serif";
     const fmt = (ts) => {
       const dte = new Date(ts * 1000);
       return dte.toLocaleTimeString("de-DE", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
     };
-    const first = candles[0], last = candles[n - 1];
+    const first = candles[0];
     if (first && first.t) ctx.fillText(fmt(first.t), padL + 20, h - 6);
     if (last && last.t) ctx.fillText(fmt(last.t), w - padR - 8, h - 6);
     canvas.dataset.ready = "1";
@@ -1247,7 +1399,9 @@
     const levels = perpsLevelText(o, asClosed);
     const tag = opts.tag ? `<span class="perps-sz">${esc(opts.tag)}</span>` : "";
     const coin = hlCoin(o.market || o.coin) || o.market || o.coin || "";
-    return `<div class="perps-chart-block" data-i="${i}">
+    const ckey = perpsChartKey(o, prefix, i);
+    const tfNow = getPerpsTf(ckey);
+    return `<div class="perps-chart-block" data-i="${i}" data-chart-key="${esc(ckey)}">
           <div class="perps-chart-head">
             <div class="perps-chart-title">
               <span class="perps-coin">${esc(coin)}</span>
@@ -1260,8 +1414,9 @@
             <div>
               <span class="perps-upnl ${cls}" id="${prefix}-upnl-${i}"><span class="perps-upnl-lbl">${esc(pnlLbl)}</span>${pnl == null ? "—" : moneySign(pnl)}</span>
               <div class="perps-tf" id="${prefix}-tf-${i}">
-                <button type="button" data-perps-tf="5m" class="${selectedPerpsTf === "5m" ? "on" : ""}">5m</button>
-                <button type="button" data-perps-tf="15m" class="${selectedPerpsTf === "15m" ? "on" : ""}">15m</button>
+                <button type="button" data-perps-tf="1m" class="${tfNow === "1m" ? "on" : ""}">1m</button>
+                <button type="button" data-perps-tf="5m" class="${tfNow === "5m" ? "on" : ""}">5m</button>
+                <button type="button" data-perps-tf="15m" class="${tfNow === "15m" ? "on" : ""}">15m</button>
               </div>
             </div>
           </div>
@@ -1281,11 +1436,13 @@
       if (msg) { msg.style.display = ""; msg.textContent = "Chart nicht verfügbar"; }
       return;
     }
-    const tf = selectedPerpsTf;
-    const cacheKey = prefix + "|" + coin + "|" + tf;
+    const ckey = (opts.chartKey) || (canvas.closest && canvas.closest(".perps-chart-block") && canvas.closest(".perps-chart-block").getAttribute("data-chart-key")) || perpsChartKey(o, prefix, i);
+    const tf = getPerpsTf(ckey);
+    const cacheKey = coin + "|" + tf;
     const t0 = perpsUnix(o && o.opened_at);
+    const ttl = tf === "1m" ? 15000 : 30000;
     try {
-      let rows = perpsCandleCache[cacheKey] && (Date.now() - perpsCandleCache[cacheKey].at < 30000)
+      let rows = perpsCandleCache[cacheKey] && (Date.now() - perpsCandleCache[cacheKey].at < ttl)
         ? perpsCandleCache[cacheKey].rows : null;
       if (!rows) {
         rows = await fetchHlCandles(coin, tf, t0);
@@ -1296,12 +1453,14 @@
       let closed = Array.isArray(opts.closed) ? opts.closed.slice() : [];
       if (asClosed) {
         const exitPx = o.exit != null ? o.exit : o.mark;
-        pos = Object.assign({}, o, { take: o.take != null ? o.take : exitPx });
+        pos = Object.assign({}, o, { take: o.take != null ? o.take : exitPx, _asClosed: true, status: o.status || "closed" });
         if (!closed.length) {
           closed = [{ exit: exitPx, mark: o.mark, closed_at: o.closed_at, pnl: o.pnl, market: o.market || o.coin }];
         }
       }
-      if (rows.length >= 2 && drawPerpsChart(canvas, rows, pos, closed)) {
+      perpsChartState[ckey] = { canvas: canvas, candles: rows, pos: pos, closed: closed, tf: tf, coin: coin, i: i, opts: Object.assign({}, opts, { idPrefix: prefix, asClosed: asClosed }), o: o, at: Date.now() };
+      ensurePerpsChartTicker();
+      if (rows.length >= 2 && drawPerpsChart(canvas, rows, pos, closed, tf)) {
         if (msg) msg.style.display = "none";
       } else if (msg) {
         msg.style.display = "";
@@ -1310,6 +1469,25 @@
     } catch (e) {
       if (msg) { msg.style.display = ""; msg.textContent = "Chart nicht verfügbar"; }
     }
+  }
+
+  function ensurePerpsChartTicker() {
+    if (perpsChartTick) return;
+    perpsChartTick = setInterval(() => {
+      const now = Date.now();
+      Object.keys(perpsChartState).forEach((k) => {
+        const st = perpsChartState[k];
+        if (!st || !st.canvas || !st.canvas.isConnected) { delete perpsChartState[k]; return; }
+        if (st.candles && st.candles.length >= 2) drawPerpsChart(st.canvas, st.candles, st.pos, st.closed, st.tf);
+        const ttl = st.tf === "1m" ? 15000 : 30000;
+        const ck = st.coin + "|" + st.tf;
+        const hit = perpsCandleCache[ck];
+        if ((!hit || now - hit.at >= ttl) && st.o) {
+          perpsCandleCache[ck] = { rows: (hit && hit.rows) || st.candles || [], at: now };
+          paintPerpsChartItem(st.o, st.i, st.opts);
+        }
+      });
+    }, 1000);
   }
 
   async function paintPerpsCharts(p) {
@@ -1344,9 +1522,11 @@
   }
 
   function v2TfButtons() {
+    const tfNow = selectedPerpsTf;
     return `<div class="perps-tf">
-      <button type="button" data-perps-tf="5m" class="${selectedPerpsTf === "5m" ? "on" : ""}">5m</button>
-      <button type="button" data-perps-tf="15m" class="${selectedPerpsTf === "15m" ? "on" : ""}">15m</button>
+      <button type="button" data-perps-tf="1m" class="${tfNow === "1m" ? "on" : ""}">1m</button>
+      <button type="button" data-perps-tf="5m" class="${tfNow === "5m" ? "on" : ""}">5m</button>
+      <button type="button" data-perps-tf="15m" class="${tfNow === "15m" ? "on" : ""}">15m</button>
     </div>`;
   }
 
@@ -1428,7 +1608,7 @@
       st: v2.strategy, f: (v2.fills || []).length, lc: (v2.deep10 || {}).last_cycle, ne: (v2.deep10 || {}).next_eval,
       un: ((v2.deep10 || {}).universe || []).map((u) => u.coin).join(","),
       tr: (v2.trending && (v2.trending.ts || v2.trending.unix)), un: v2.trending && v2.trending.unmatched,
-      tf: selectedPerpsTf, mode: tgt.mode
+      mode: tgt.mode
     });
     if (el.dataset.v2key === key && el.querySelector(".v2-card")) {
       paintV2Chart(v2);
@@ -1580,7 +1760,7 @@
     if (!el) return;
     p = p || {};
     const pos = Array.isArray(p.positions) ? p.positions : [];
-    const key = pos.map((o) => [o.market, o.side, o.opened_at, o.entry, selectedPerpsTf].join(":")).join("|") + "|" + (p.on ? "1" : "0");
+    const key = pos.map((o) => [o.market, o.side, o.opened_at, o.entry].join(":")).join("|") + "|" + (p.on ? "1" : "0");
     if (el.dataset.pkey === key && el.querySelector(".perps-card")) {
       pos.forEach((o, i) => {
         const pnlEl = document.getElementById("perps-upnl-" + i);
@@ -1914,15 +2094,22 @@
         const btn = ev.target.closest("button[data-perps-tf]");
         if (!btn) return;
         const tf = btn.getAttribute("data-perps-tf");
-        if (tf !== "5m" && tf !== "15m") return;
-        if (tf === selectedPerpsTf) return;
-        selectedPerpsTf = tf;
-        localStorage.setItem("desk_perps_tf", tf);
-        if (desk) {
-          const el = document.getElementById("perps-stage");
-          if (el) el.dataset.pkey = "";
-          const v2el = document.getElementById("v2-stage");
-          if (v2el) v2el.dataset.v2key = "";
+        if (tf !== "1m" && tf !== "5m" && tf !== "15m") return;
+        const block = btn.closest(".perps-chart-block");
+        const key = (block && block.getAttribute("data-chart-key")) || "";
+        if (key && getPerpsTf(key) === tf) return;
+        if (key) setPerpsTf(key, tf);
+        else { selectedPerpsTf = tf; localStorage.setItem("desk_perps_tf", tf); }
+        if (block) {
+          block.querySelectorAll("button[data-perps-tf]").forEach((b) => {
+            b.className = b.getAttribute("data-perps-tf") === tf ? "on" : "";
+          });
+        }
+        const st = key && perpsChartState[key];
+        if (st && st.o) {
+          delete perpsCandleCache[st.coin + "|" + tf];
+          paintPerpsChartItem(st.o, st.i, st.opts);
+        } else if (desk) {
           syncPerpsCard(desk.perps || {});
           syncV2Card(desk.v2 || {}, desk.perps || {});
         }
