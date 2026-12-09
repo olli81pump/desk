@@ -346,7 +346,7 @@
     const rows = [];
     const youSt = d.risk.killed ? ["out", "Killed"] : d.risk.stopped ? ["blocked", "Stopped (no new entries)"] : inside ? ["executing", `${d.mode} · ${String(d.level || "").replace(/ \(L\d\)/, "")}`] : ["out", "Clocked out"];
     rows.push(`<tr class="you"><td><span class="ag"><span class="av">o</span>You · olli81</span></td><td class="hide-m num">${hms(s0)}</td><td class="num">${onShift}</td>
-      <td class="hide-m"><span class="mut">${inside ? "Shift " + esc(d.schedule.start) + "–" + esc(d.schedule.end) : "Next shift " + esc(d.schedule.start)}</span></td><td class="hide-m">${btcSpark}</td>
+      <td class="hide-m"><span class="mut">${d.schedule.mode === "24h" ? "24h shift (Kalendertag)" : inside ? "Shift " + esc(d.schedule.start) + "–" + esc(d.schedule.end) : "Next shift " + esc(d.schedule.start)}</span></td><td class="hide-m">${btcSpark}</td>
       <td class="r num">${st.length}</td><td class="r num hide-m">${st.filter((c) => c.pnl_usd > 0).length}/${st.filter((c) => c.pnl_usd <= 0).length}</td><td class="r num ${cls(d.risk.session_pnl)}">${susd(d.risk.session_pnl)}</td><td><span class="st ${youSt[0]}">${esc(youSt[1])}</span></td></tr>`);
     let top = null;
     for (const a of av) {
