@@ -148,7 +148,7 @@
     if (!state) return;
     if (!uiBuilt) build();
     const d = state.desk, r = d.risk || {}, mode = (tick && tick.mode) || d.mode;
-    const b = $("#badge"); b.className = "badge " + mode; b.textContent = mode;
+    const b = $("#badge"); b.className = "badge " + mode; b.textContent = mode + (mode === "SIGNALS" ? "" : " · " + (d.level || "AUTO (L3)"));
     $("#prof").textContent = d.profile + (d.shadow ? ` · Schatten: ${d.shadow}` : "");
     $("#sched").textContent = d.schedule.text; $("#sched").className = "pill " + (d.schedule.inside ? "ok" : "warn");
     const age = Math.round(Date.now() / 1000 - d.ts);
