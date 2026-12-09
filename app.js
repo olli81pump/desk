@@ -338,16 +338,16 @@
         : `<div class="empty">Payroll leer: noch kein geschlossener Trade seit dem Desk-Start${d.desk_start_ts ? " (" + dt(d.desk_start_ts) + ")" : ""}.</div>`;
       $("#sbfoot").innerHTML = `<span>since desk start</span><span></span>`; return;
     }
-    const hours = []; for (let t = Math.ceil(s0 / 7200) * 7200; t < s1; t += 7200) hours.push(t);
+    const stepH = Math.max(2, Math.ceil(span / 3600 / 5)); const hours = []; for (let t = Math.ceil(s0 / 3600) * 3600; t < s1; t += 3600) { const hh = Number(new Date(t * 1000).toLocaleTimeString("de-DE", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).slice(0, 2)); if (hh % stepH === 0) hours.push(t); }
     const head = `<tr><th>Trader</th><th class="hide-m">In</th><th>On shift</th><th class="hide-m" style="position:relative;min-width:170px">${hours.map((t) => `<span style="position:absolute;left:${xp(t)}%;transform:translateX(-30%)">${new Date(t * 1000).toLocaleTimeString("de-DE", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).slice(0, 2)}</span>`).join("")}&nbsp;</th>
-      <th class="hide-m">Market 2h</th><th class="r">Trades</th><th class="r">W/L</th><th class="r">Earned</th><th>Status</th></tr>`;
+      <th class="hide-m">Market 2h</th><th class="r">Trades</th><th class="r hide-m">W/L</th><th class="r">Earned</th><th>Status</th></tr>`;
     const onShift = inside ? dur(now - s0) : "–";
     const nowMark = inside ? `<span class="now" style="left:${xp(now)}%"></span>` : "";
     const rows = [];
     const youSt = d.risk.killed ? ["out", "Killed"] : d.risk.stopped ? ["blocked", "Stopped (no new entries)"] : inside ? ["executing", `${d.mode} · ${String(d.level || "").replace(/ \(L\d\)/, "")}`] : ["out", "Clocked out"];
     rows.push(`<tr class="you"><td><span class="ag"><span class="av">o</span>You · olli81</span></td><td class="hide-m num">${hms(s0)}</td><td class="num">${onShift}</td>
       <td class="hide-m"><span class="mut">${inside ? "Shift " + esc(d.schedule.start) + "–" + esc(d.schedule.end) : "Next shift " + esc(d.schedule.start)}</span></td><td class="hide-m">${btcSpark}</td>
-      <td class="r num">${st.length}</td><td class="r num">${st.filter((c) => c.pnl_usd > 0).length}/${st.filter((c) => c.pnl_usd <= 0).length}</td><td class="r num ${cls(d.risk.session_pnl)}">${susd(d.risk.session_pnl)}</td><td><span class="st ${youSt[0]}">${esc(youSt[1])}</span></td></tr>`);
+      <td class="r num">${st.length}</td><td class="r num hide-m">${st.filter((c) => c.pnl_usd > 0).length}/${st.filter((c) => c.pnl_usd <= 0).length}</td><td class="r num ${cls(d.risk.session_pnl)}">${susd(d.risk.session_pnl)}</td><td><span class="st ${youSt[0]}">${esc(youSt[1])}</span></td></tr>`);
     let top = null;
     for (const a of av) {
       const t = tl[a.agent] || { trades: [], blocks: [] };
@@ -361,7 +361,7 @@
       rows.push(`<tr class="${a.status === "blocked" ? "hot" : mine ? "win" : ""}"><td><span class="ag"><span class="av">${esc((AG_NAME[a.agent] || a.agent).slice(0, 1))}</span>${esc(AG_NAME[a.agent] || a.agent)}</span></td>
         <td class="hide-m num">${a.enabled ? hms(s0) : "–"}</td><td class="num">${a.enabled ? onShift : "–"}</td><td class="hide-m"><div class="tl">${marks}${nowMark}</div></td>
         <td class="hide-m">${mine && mine.kind === "perp" ? sparkSvg(spark[mine.market]) : btcSpark}</td>
-        <td class="r num">${sesT.length}</td><td class="r num">${w}/${sesT.length - w}</td><td class="r num ${cls(earned)}">${susd(earned)}</td>
+        <td class="r num">${sesT.length}</td><td class="r num hide-m">${w}/${sesT.length - w}</td><td class="r num ${cls(earned)}">${susd(earned)}</td>
         <td><span class="st ${stc}" title="${esc(a.text)}">${esc(label)}${a.text ? " · " + esc(a.text) : ""}</span></td></tr>`);
     }
     $("#sb").innerHTML = `<table class="sb">${head}${rows.join("")}</table>`;
