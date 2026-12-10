@@ -122,3 +122,4 @@ td.r,th.r{text-align:right}
   .sb .hide-m{display:none}#chart{height:280px}.st{max-width:150px;white-space:normal;line-height:1.25}.act{flex-wrap:wrap}.acts{flex-wrap:wrap}.acts>.mut{white-space:normal}
   .box{min-width:0;flex:1 1 40%}.chh .sym{flex:1 1 100%}
 }
+.tag.AUTO{background:#14213a;color:#7fb0ff}

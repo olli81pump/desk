@@ -95,7 +95,7 @@
       <div class="card"><div class="mh"><div class="tabs"><span class="t on">Risk</span></div><span id="riskst"></span></div><div class="kv num" id="risk"></div><div class="srcs" id="sources"></div></div>
     </div>
     <div class="gpos">
-      <div class="card"><div class="tabs" id="ptabs"><span class="t on" data-t="pos">Positions</span><span class="t" data-t="hist">Trade history</span><span class="t" data-t="sig">Signals &amp; blocks</span><span class="t" data-t="ev">Events</span><span class="r mut" id="pcount"></span></div>
+      <div class="card"><div class="tabs" id="ptabs"><span class="t on" data-t="pos">Positions</span><span class="t" data-t="hist">Trade history</span><span class="t" data-t="sig">Signals &amp; blocks</span><span class="t" data-t="chk">Agent checks</span><span class="t" data-t="ev">Events</span><span class="r mut" id="pcount"></span></div>
         <div class="tw" id="ptable"></div><div class="pfoot num" id="pfoot"></div></div>
       <div class="card"><div class="tabs"><span class="t on">Trades</span><span class="t">Night</span><span class="r num" id="wl"></span></div><div class="grid24" id="grid"></div><div class="pfoot num" id="gfoot"></div></div>
     </div>
@@ -394,7 +394,7 @@
       $("#perps").innerHTML = `<table><tr><th>Market</th><th class="r">Mark</th><th>2h</th><th class="r">1h</th><th class="r">Funding</th></tr>${list.map((m) => {
         const cs = spark[m] || [], mk = markOf(m), L = cs[cs.length - 1], B = cs[Math.max(0, cs.length - 13)];
         const ch = L && B ? (L.close - B.open) / B.open * 100 : null; const fu = (d.funding || {})[m] != null ? d.funding[m] : (ctxs[m] || {}).funding;
-        return `<tr data-s="${esc(m)}" style="cursor:pointer;${m === sel ? "background:#141619" : ""}"><td>${coin(m)} <b>${esc(m)}</b> ${ctxs[m] ? `<span class="lev">${esc(ctxs[m].maxLev)}x</span>` : ""}</td><td class="r num">${px(mk)}</td><td>${sparkSvg(cs, 80, 16)}</td>
+        return `<tr data-s="${esc(m)}" style="cursor:pointer;${m === sel ? "background:#141619" : ""}"><td>${coin(m)} <b>${esc(m)}</b> ${((d.watch || {}).perps || {})[m] && d.watch.perps[m].auto ? `<span class="tag AUTO" title="Auto-Watchlist (laut): Rang ${esc(d.watch.perps[m].rank)}">auto</span> ` : ""}${ctxs[m] ? `<span class="lev">${esc(ctxs[m].maxLev)}x</span>` : ""}</td><td class="r num">${px(mk)}</td><td>${sparkSvg(cs, 80, 16)}</td>
           <td class="r num ${cls(ch)}">${sp(ch)}</td><td class="r num mut">${fu == null || isNaN(fu) ? "–" : Number(fu).toFixed(4) + "%"}</td></tr>`; }).join("")}</table>`;
       $("#perps").onclick = (e) => { const tr = e.target.closest("[data-s]"); if (!tr) return; sel = tr.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     } else if (tabR === "tokens") {
@@ -485,6 +485,13 @@
       const ss = d.signals || [];
       h = ss.length ? `<table><tr><th>Zeit</th><th>Agent</th><th>Setup</th><th>Ergebnis</th></tr>${ss.map((s) => `<tr><td class="num">${dt(s.ts)}</td><td><b>${esc(AG_NAME[s.agent] || s.agent)}</b></td><td>${esc(s.side)} ${esc(s.market)} <span class="why">${esc(s.why)}</span></td><td><span class="tag ${s.verdict}">${s.verdict === "go" ? "taken" : "blocked"}</span> <span class="why">${esc(s.reason)}</span></td></tr>`).join("")}</table>`
         : `<div class="empty">Noch keine Signale und keine Blocks.</div>`;
+    } else if (tabPos === "chk") {
+      const ck = d.agent_checks || [], now = Date.now() / 1000, reg = d.regimes || {};
+      const ago = (t) => { const m = Math.max(0, Math.round((now - t) / 60)); return m < 1 ? "jetzt" : m < 90 ? m + " min" : Math.round(m / 60) + " h"; };
+      h = ck.length ? `<table><tr><th>Agent</th><th>Coin</th><th class="hide-m">Regime</th><th>Warum kein Trade (letzter Check)</th><th class="r hide-m">Checks</th><th class="r hide-m">Kandidaten</th><th class="r">vor</th></tr>${ck.map((c) => `<tr>
+        <td><b>${esc(AG_NAME[c.agent] || c.agent)}</b></td><td>${coin(c.market)} ${esc(c.market)}</td><td class="hide-m mut">${esc(c.regime || (reg[c.market] || {}).regime || "")}</td>
+        <td class="${c.verdict === "candidate" ? "pos" : "mut"}" style="white-space:normal">${esc(c.reason)}</td><td class="r num hide-m">${esc(c.n)}</td><td class="r num hide-m">${esc(c.cand)}</td><td class="r num mut">${ago(c.ts)}</td></tr>`).join("")}</table>`
+        : `<div class="empty">Noch keine Checks aufgezeichnet.</div>`;
     } else {
       const ev = d.events || [];
       h = ev.length ? `<table><tr><th>Zeit</th><th>Art</th><th>Text</th></tr>${ev.map((e) => `<tr><td class="num">${dt(e.ts)}</td><td class="mut">${esc(e.kind)}</td><td style="white-space:normal">${esc(e.text)}</td></tr>`).join("")}</table>` : `<div class="empty">Keine Ereignisse in den letzten 48 h.</div>`;
