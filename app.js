@@ -460,9 +460,9 @@
       ["Entries · Serie", `${esc(r.entries)}/${esc(r.max_entries)} · ${esc(r.streak)}`], ["Gesamt · Max-DD", `<span class="${cls(r.total_pnl)}">${susd(r.total_pnl)}</span> · ${usd(r.max_dd)}`],
       ["Fear & Greed", esc(r.fng == null ? "–" : r.fng)], ["Waiting room · Dip-Watch", `${esc(d.watch.room)} · ${esc(d.watch.dip_watch)}`]];
     $("#risk").innerHTML = rows.map(([a, b]) => `<span>${esc(a)}</span><b>${b}</b>`).join("");
-    const bad = (d.sources || []).filter((s) => !s.ok);
+    const bad = (d.sources || []).filter((s) => !s.ok && !s.info);
     $("#riskst").innerHTML = r.killed ? `<span class="neg">KILL</span>` : r.halted ? `<span class="neg">Halt</span>` : r.stopped ? `<span class="org">STOP</span>` : `<span class="pos">ok</span>`;
-    $("#sources").innerHTML = (d.sources || []).map((s) => `<span class="pill ${s.ok ? "ok" : "bad"}">${esc(s.name)} ${s.ok ? "ok" : "Störung"}</span>`).join("") || `<span class="mut">Datenquellen: –</span>`;
+    $("#sources").innerHTML = (d.sources || []).map((s) => `<span class="pill ${s.ok ? "ok" : s.info ? "warn" : "bad"}">${esc(s.name)} ${s.ok ? "ok" : s.info ? "gedrosselt (nur Info)" : "Störung"}</span>`).join("") || `<span class="mut">Datenquellen: –</span>`;
     if (bad.length) $("#sources").insertAdjacentHTML("afterbegin", `<span class="pill bad">${bad.length} Quelle(n) gestört</span>`);
   }
 
