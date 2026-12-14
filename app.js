@@ -5,7 +5,7 @@
   const LS_KEY = "desk_data_path";
   const HL = "https://api.hyperliquid.xyz/info";
   const TF_MS = { "1m": 60e3, "5m": 300e3, "15m": 900e3, "1h": 3600e3, "4h": 14400e3, "1d": 86400e3 };
-  const AG_NAME = { chief: "CHIEF", guard: "GUARD", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memes: "MEMES" };
+  const AG_NAME = { chief: "CHIEF", guard: "GUARD", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memes: "MEMES", memeperp: "MEME PERP" };
   const COIN = { BTC: ["#f7931a", "₿"], ETH: ["#627eea", "Ξ"], SOL: ["#9945ff", "S"], XRP: ["#2a2f36", "X"], BNB: ["#f3ba2f", "B"], HYPE: ["#50d2c1", "H"], DOGE: ["#c2a633", "D"] };
   let state = null, tick = null, liveOrigin = localStorage.getItem("desk_live_origin") || "";
   let sel = localStorage.getItem("desk_sel") || "BTC", tf = localStorage.getItem("desk_tf") || "5m";
