@@ -6,6 +6,10 @@
   const HL = "https://api.hyperliquid.xyz/info";
   const TF_MS = { "1m": 60e3, "5m": 300e3, "15m": 900e3, "1h": 3600e3, "4h": 14400e3, "1d": 86400e3 };
   const AG_NAME = { chief: "CHIEF", guard: "GUARD", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memes: "MEMES", memeperp: "MEME PERP" };
+  const mpWatchLine = (d) => { const m = d.memeperp; if (!m || !(m.watch || []).length) return "";
+    const f = (x) => x >= 1e9 ? (x / 1e9).toFixed(2) + "B" : (x / 1e6).toFixed(1) + "M";
+    return '<div class="why" style="margin:8px 4px 0">MEME PERP Watchlist' + (m.auto ? " (Top " + esc(m.top_n) + " nach Open Interest" + (m.refreshed ? ", Stand " + hm(m.refreshed) : "") + ")" : " (feste Liste)") + ": " +
+      m.watch.map((w) => "<b>" + esc(w.coin) + "</b> $" + f(w.oi_usd)).join(" · ") + ((m.open_only || []).length ? " · nur Verwaltung (offen): " + m.open_only.map(esc).join(", ") : "") + "</div>"; };
   const COIN = { BTC: ["#f7931a", "₿"], ETH: ["#627eea", "Ξ"], SOL: ["#9945ff", "S"], XRP: ["#2a2f36", "X"], BNB: ["#f3ba2f", "B"], HYPE: ["#50d2c1", "H"], DOGE: ["#c2a633", "D"] };
   let state = null, tick = null, liveOrigin = localStorage.getItem("desk_live_origin") || "";
   let sel = localStorage.getItem("desk_sel") || "BTC", tf = localStorage.getItem("desk_tf") || "5m";
@@ -364,7 +368,7 @@
         <td class="r num">${sesT.length}</td><td class="r num hide-m">${w}/${sesT.length - w}</td><td class="r num ${cls(earned)}">${susd(earned)}</td>
         <td><span class="st ${stc}" title="${esc(a.text)}">${esc(label)}${a.text ? " · " + esc(a.text) : ""}</span></td></tr>`);
     }
-    $("#sb").innerHTML = `<table class="sb">${head}${rows.join("")}</table>`;
+    $("#sb").innerHTML = `<table class="sb">${head}${rows.join("")}</table>` + mpWatchLine(d);
     const blk = (d.signals || []).filter((s) => s.ts >= s0 && s.verdict === "skip").length;
     $("#sbfoot").innerHTML = `<span><b>${st.length}</b> trades · <b class="org">${blk}</b> blocked · <b>${d.risk.stopped || d.risk.halted ? 1 : 0}</b> stopped · <b>${pos.length}</b> open</span><span>${top ? `Top earner <b>${esc(AG_NAME[top[0]] || top[0])}</b> <span class="${cls(top[1])}">${susd(top[1])}</span>` : "Top earner: noch keiner"}</span>`;
   }
