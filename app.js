@@ -327,7 +327,7 @@
       const ss = d.signals || [];
       $("#sb").innerHTML = ss.length ? `<table><tr><th>Time</th><th>Agent</th><th>Setup</th><th>Entry · Stop · TP1</th><th>Verdict</th><th>Why</th></tr>${ss.map((s) => `<tr class="${s.stale ? "dim" : ""}">
         <td class="num">${dt(s.ts)}</td><td><b>${esc(AG_NAME[s.agent] || s.agent)}</b></td><td><span class="tag ${s.side}">${esc(s.side)}</span> ${esc(s.market)} <span class="tag ${esc(s.mode)}">${esc(s.mode)}</span></td>
-        <td class="num">${px(s.entry)} · <span class="neg">${px(s.stop)}</span> · <span class="pos">${px(s.tp1)}</span></td><td><span class="tag ${s.verdict}">${s.verdict === "go" ? "taken" : "blocked"}</span> <span class="why">${esc(s.reason)}</span></td>
+        <td class="num">${px(s.entry)} · <span class="neg">${px(s.stop)}</span> · <span class="pos">${px(s.tp1)}</span></td><td><span class="tag ${s.verdict}">${s.verdict === "go" ? "taken" : s.verdict === "observe" ? "shadow" : "blocked"}</span> <span class="why">${esc(s.reason)}</span></td>
         <td class="why" style="white-space:normal;min-width:220px">${esc(s.why)}</td></tr>`).join("")}</table>` : `<div class="empty">Timesheet leer: noch kein Signal. Die Agents melden sich nur, wenn ihre Regeln ein Setup sehen.</div>`;
       $("#sbfoot").innerHTML = `<span>${(d.counts || {}).signals_24h || 0} signals in 24h · ${(d.counts || {}).go_24h || 0} taken</span><span></span>`; return;
     }
@@ -483,7 +483,7 @@
         <td class="why">${esc(c.reason)}</td><td class="r num ${cls(c.pnl_usd)}">${susd(c.pnl_usd)}</td></tr>`).join("")}</table>` : `<div class="empty">Saubere Historie: noch kein geschlossener Trade.</div>`;
     } else if (tabPos === "sig") {
       const ss = d.signals || [];
-      h = ss.length ? `<table><tr><th>Zeit</th><th>Agent</th><th>Setup</th><th>Ergebnis</th></tr>${ss.map((s) => `<tr><td class="num">${dt(s.ts)}</td><td><b>${esc(AG_NAME[s.agent] || s.agent)}</b></td><td>${esc(s.side)} ${esc(s.market)} <span class="why">${esc(s.why)}</span></td><td><span class="tag ${s.verdict}">${s.verdict === "go" ? "taken" : "blocked"}</span> <span class="why">${esc(s.reason)}</span></td></tr>`).join("")}</table>`
+      h = ss.length ? `<table><tr><th>Zeit</th><th>Agent</th><th>Setup</th><th>Ergebnis</th></tr>${ss.map((s) => `<tr><td class="num">${dt(s.ts)}</td><td><b>${esc(AG_NAME[s.agent] || s.agent)}</b></td><td>${esc(s.side)} ${esc(s.market)} <span class="why">${esc(s.why)}</span></td><td><span class="tag ${s.verdict}">${s.verdict === "go" ? "taken" : s.verdict === "observe" ? "shadow" : "blocked"}</span> <span class="why">${esc(s.reason)}</span></td></tr>`).join("")}</table>`
         : `<div class="empty">Noch keine Signale und keine Blocks.</div>`;
     } else if (tabPos === "chk") {
       const ck = d.agent_checks || [], now = Date.now() / 1000, reg = d.regimes || {};
