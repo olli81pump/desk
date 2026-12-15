@@ -123,3 +123,58 @@ td.r,th.r{text-align:right}
   .box{min-width:0;flex:1 1 40%}.chh .sym{flex:1 1 100%}
 }
 .tag.AUTO{background:#14213a;color:#7fb0ff}
+
+/* GB-111: unified (smaller) type scale, side colors for open trades, subtle motion */
+body{font-size:12px}
+.brand{font-size:14px;gap:8px}
+.logo{width:28px;height:28px;border-radius:8px;font-size:12px}
+.clock{font-size:16px}
+.clock small{font-size:11px}
+.big b{font-size:17px}
+.eq b{font-size:15px}.eq .d{font-size:12px}
+.stat b{font-size:13px}
+.sym{font-size:14px}
+.box b{font-size:12px}
+.coin.lg{width:24px;height:24px;font-size:12px}
+.wi .x{font-size:12px}
+.gate h1{font-size:16px}
+@media(max-width:560px){.brand{font-size:14px}.logo{width:24px;height:24px}.clock{font-size:15px}.big b{font-size:16px}.stat b{font-size:12px}}
+/* open trades: market label green = LONG, red = SHORT */
+.sd-long{color:var(--grn)!important}
+.sd-short{color:var(--red)!important}
+.btn .sd-long,.btn .sd-short{font-weight:700}
+.btn.on .sd-long{text-shadow:0 0 8px rgba(47,212,107,.45)}
+.btn.on .sd-short{text-shadow:0 0 8px rgba(255,77,61,.45)}
+/* live dot */
+.ldot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--grn);margin:0 4px 1px 0;vertical-align:middle;animation:ldot 1.8s ease-out infinite}
+@keyframes ldot{0%{box-shadow:0 0 0 0 rgba(47,212,107,.55)}70%{box-shadow:0 0 0 6px rgba(47,212,107,0)}100%{box-shadow:0 0 0 0 rgba(47,212,107,0)}}
+.dot{animation:ldot 2.2s ease-out infinite}
+/* entrance */
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.hdr,.hrow,.pills,.act{animation:rise .45s ease-out both}
+#app>.card{animation:rise .5s ease-out .06s both}
+.g2>.card,.g2>.rcol>.card{animation:rise .5s ease-out .12s both}
+.g3>.card{animation:rise .5s ease-out .18s both}
+.gpos>.card{animation:rise .5s ease-out .24s both}
+.foot{animation:rise .6s ease-out .3s both}
+/* hover + smooth state changes */
+.card{transition:border-color .25s,box-shadow .25s,transform .25s}
+.card:hover{border-color:var(--line2);box-shadow:0 6px 22px rgba(0,0,0,.35)}
+.btn,.pill,.tabs .t,.badge,.st,.tag,.chip{transition:color .2s,border-color .2s,background-color .2s,transform .2s,box-shadow .2s}
+.btn:hover{color:var(--txt);border-color:var(--mut);transform:translateY(-1px)}
+.tabs .t:hover{color:var(--txt)}
+.pill:hover{border-color:var(--line2);transform:translateY(-1px)}
+.chip:hover{transform:translateY(-1px);box-shadow:0 3px 10px rgba(0,0,0,.4)}
+tbody tr{transition:background-color .2s}
+tbody tr:hover td{background:rgba(255,255,255,.025)}
+.grid24 i{transition:background-color .3s,transform .2s}
+.grid24 i:hover{transform:scale(1.12)}
+.box{transition:background-color .3s,border-color .3s}
+.bar i{transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.logo{transition:transform .3s}
+.brand:hover .logo{transform:rotate(-6deg) scale(1.05)}
+.num{transition:color .3s}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}
+  .tick .in{animation:none!important}
+}
