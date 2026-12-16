@@ -178,3 +178,11 @@ tbody tr:hover td{background:rgba(255,255,255,.025)}
   *,*::before,*::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}
   .tick .in{animation:none!important}
 }
+
+/* GB-119 strategies section */
+.strat{margin-top:10px}.ssvg{display:block;width:100%;height:auto;max-height:320px}
+.slegs{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 2px 8px;font-size:12px}.sleg i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.stab{width:100%}.stab td,.stab th{white-space:nowrap}.stab tr.sum td{border-top:1px solid var(--line)}
+.shs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.shc{background:#0e0f11;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5}.shh{display:flex;justify-content:space-between;align-items:center;margin-bottom:2px}
+@media(max-width:760px){.shs{grid-template-columns:1fr}.ssvg{max-height:240px}}

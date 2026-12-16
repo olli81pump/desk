@@ -108,6 +108,7 @@
         <div class="tw" id="ptable"></div><div class="pfoot num" id="pfoot"></div></div>
       <div class="card"><div class="tabs"><span class="t on">Trades</span><span class="t">Night</span><span class="r num" id="wl"></span></div><div class="grid24" id="grid"></div><div class="pfoot num" id="gfoot"></div></div>
     </div>
+    <div class="card strat"><div class="tabs"><span class="t on">Strategien · Kapitalkurve netto nach Gebühren (Paper)</span></div><div id="strat"></div></div>
     <div class="foot">olli81 · Perps &amp; Meme desk · Hyperliquid-Agent / Jupiter · PAPER bis /mode live + Bestätigung in Telegram · Charts: TradingView Lightweight Charts™</div>
     <div class="tick"><div class="in num" id="ticker"></div></div>`;
     $("#tfs").innerHTML = Object.keys(TF_MS).map((k) => `<button class="btn ${k === tf ? "on" : ""}" data-tf="${k}">${k}</button>`).join("") + `<span class="mut" style="margin-left:10px;font-size:12px">ƒx EMA · VWAP · BB · RSI</span>`;
@@ -284,6 +285,61 @@
   }
 
   // ---------------------------------------------------------------- render
+  function stratSvg(list) {
+    const W = 640, H = 230, L = 50, R = 10, T = 10, B = 24;
+    const COLS = ["#3b82f6", "#2fd46b", "#ff9f0a", "#a78bfa", "#3ad1e6", "#ff4d3d", "#f5c542", "#d946ef"];
+    const pts = list.flatMap((a) => a.curve || []);
+    if (!pts.length) return '<div class="mut" style="padding:12px 4px">Noch keine geschlossenen Paper-Trades.</div>';
+    let t0 = Math.min(...pts.map((p) => p[0])), t1 = Math.max(...pts.map((p) => p[0]));
+    if (t1 <= t0) t1 = t0 + 1;
+    let lo = Math.min(0, ...pts.map((p) => p[1])), hi = Math.max(0, ...pts.map((p) => p[1]));
+    if (hi - lo < 1e-9) { hi += 1; lo -= 1; }
+    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    const X = (t) => L + (t - t0) / (t1 - t0) * (W - L - R);
+    const Y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
+    let g = "";
+    for (let k = 0; k <= 4; k++) {
+      const v = lo + (hi - lo) * k / 4, y = Y(v).toFixed(1);
+      g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#1b1e22"/><text x="' + (L - 5) + '" y="' + (+y + 3).toFixed(1) + '" text-anchor="end" fill="#80858f" font-size="10">' + (v >= 0 ? "+" : "") + v.toFixed(1) + "</text>";
+    }
+    if (lo < 0 && hi > 0) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="#3a3f47" stroke-dasharray="3 3"/>';
+    for (let k = 0; k <= 3; k++) {
+      const t = t0 + (t1 - t0) * k / 3, x = X(t);
+      g += '<text x="' + x.toFixed(1) + '" y="' + (H - 7) + '" text-anchor="' + (k === 0 ? "start" : k === 3 ? "end" : "middle") + '" fill="#80858f" font-size="10">' + dt(t) + "</text>";
+    }
+    list.forEach((a, i) => {
+      const c = COLS[i % COLS.length]; const cv = a.curve || []; if (!cv.length) return;
+      let dpath = "M" + L + "," + Y(0).toFixed(1);
+      cv.forEach(([t, v]) => { dpath += " L" + X(t).toFixed(1) + "," + Y(0).toFixed(1) + " L" + X(t).toFixed(1) + "," + Y(v).toFixed(1); });
+      dpath += " L" + (W - R).toFixed(1) + "," + Y(cv[cv.length - 1][1]).toFixed(1);
+      g += '<path d="' + dpath + '" fill="none" stroke="' + c + '" stroke-width="2"/>';
+      const last = cv[cv.length - 1];
+      g += '<circle cx="' + (W - R).toFixed(1) + '" cy="' + Y(last[1]).toFixed(1) + '" r="3" fill="' + c + '"/>';
+    });
+    const legend = list.map((a, i) => '<span class="sleg"><i style="background:' + COLS[i % COLS.length] + '"></i>' + esc(a.label || a.agent) + ' <b class="' + cls(a.net) + '">' + susd(a.net) + "</b></span>").join("");
+    return '<svg class="ssvg" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Kapitalkurve je Strategie">' + g + '</svg><div class="slegs">' + legend + "</div>";
+  }
+  function renderStrategies(d) {
+    const el = $("#strat"); if (!el) return;
+    const st = d.strategies || {}; const list = st.list || [];
+    const rr = (x) => (x >= 0 ? "+" : "") + Number(x || 0).toFixed(2);
+    const tr = (x) => x ? esc(x.market) + ' <span class="' + cls(x.pnl) + '">' + susd(x.pnl) + '</span> <span class="mut">' + rr(x.r) + "R</span>" : "–";
+    const rows = list.map((a) => "<tr><td><b>" + esc(a.label || a.agent) + '</b></td><td class="r">' + a.trades + '</td><td class="r">' + (a.win_rate == null ? "–" : a.win_rate + "%") + "</td>" +
+      '<td class="r ' + cls(a.avg_r) + '">' + (a.avg_r == null ? "–" : rr(a.avg_r)) + '</td><td class="r ' + cls(a.net) + '">' + susd(a.net) + "</td>" +
+      '<td class="r">' + usd(a.fees) + '</td><td class="r">' + tr(a.best) + '</td><td class="r">' + tr(a.worst) + "</td></tr>").join("");
+    const tot = list.reduce((s, a) => ({ n: s.n + a.trades, net: s.net + a.net, fees: s.fees + a.fees }), { n: 0, net: 0, fees: 0 });
+    const table = list.length ? '<table class="stab"><tr><th>Strategie</th><th class="r">Trades</th><th class="r">Treffer</th><th class="r">Ø R</th><th class="r">Netto</th><th class="r">Gebühren</th><th class="r">Bester</th><th class="r">Schlechtester</th></tr>' + rows +
+      '<tr class="sum"><td><b>Gesamt</b></td><td class="r">' + tot.n + '</td><td></td><td></td><td class="r ' + cls(tot.net) + '">' + susd(tot.net) + '</td><td class="r">' + usd(tot.fees) + "</td><td></td><td></td></tr></table>" : '<div class="mut" style="padding:8px 4px">Noch keine geschlossenen Paper-Trades.</div>';
+    const sh = st.shadow || {}; const sr = (x) => x == null ? "–" : rr(x) + "R";
+    const card = (title, o, body) => '<div class="shc"><div class="shh"><b>' + title + '</b> <span class="tag">' + esc((o && o.mode) || "–") + "</span></div>" + body + "</div>";
+    const prot = (title, o) => card(title, o, o ? '<div class="mut">' + esc(o.cfg || "") + "</div><div>" + o.triggers + " Auslöser · " + o.done + " ausgewertet · " + o.open + ' offen</div><div>Summe <b class="' + cls(o.sum_r) + '">' + sr(o.sum_r) + '</b> <span class="mut">(gerettet minus verloren)</span></div>' : '<div class="mut">–</div>');
+    const src = sh.sr;
+    const srb = card("S/R-Filter", src, src ? "<div>" + src.hits + " Treffer · " + src.done + " ausgewertet · " + src.open + " offen</div>" +
+      [["skip", "skip"], ["tp_front", "tp_front"], ["exit_at_level", "exit_at_level"]].map(([k, l]) => "<div>" + l + ': <b class="' + cls(src[k]) + '">' + sr(src[k]) + "</b>" + (src.action === k ? ' <span class="org">← gewählt</span>' : "") + "</div>").join("") : '<div class="mut">–</div>');
+    const html = '<div class="schart">' + stratSvg(list) + '</div><div class="tw">' + table + "</div>" +
+      '<div class="shs"><div class="lbl" style="width:100%">Schatten-Auswertung (shadow = nur mitgerechnet, verändert keine Position) · wie /locks</div>' + prot("Gewinn-Lock", sh.lock) + prot("Schock-Exit", sh.shock) + srb + "</div>";
+    if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
+  }
   function render() {
     if (!state) return;
     if (!uiBuilt) build();
@@ -318,7 +374,7 @@
     if (r.red && r.red.red) pills.push(`<span class="pill bad">RED: ${esc((r.red.why || []).join(", "))} · halbes Risiko</span>`);
     if (r.halted) pills.push(`<span class="pill bad">Halt: ${esc(r.halted)}</span>`); if (r.stopped) pills.push(`<span class="pill warn">STOP</span>`); if (r.killed) pills.push(`<span class="pill bad">KILL</span>`);
     $("#pills").innerHTML = pills.join("");
-    renderActivity(d); renderBoard(d, pos, st, s0, s1, now); renderChartHead(d, pos); renderRight(d); renderMinis(d, r); renderRisk(d, r); renderPositions(d, pos, eqLive, openPnl, r); renderGrid(st, d); renderTicker();
+    renderActivity(d); renderBoard(d, pos, st, s0, s1, now); renderChartHead(d, pos); renderRight(d); renderMinis(d, r); renderRisk(d, r); renderPositions(d, pos, eqLive, openPnl, r); renderGrid(st, d); renderStrategies(d); renderTicker();
     drawMarks();
   }
 
