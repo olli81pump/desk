@@ -32,7 +32,27 @@
   const hms = (ts) => new Date(ts * 1000).toLocaleTimeString("de-DE", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const dt = (ts) => new Date(ts * 1000).toLocaleString("de-DE", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const dur = (s) => { s = Math.max(0, Math.floor(s / 60)); return `${Math.floor(s / 60)}h ${String(s % 60).padStart(2, "0")}m`; };
-  const coin = (m, big) => { const c = COIN[m] || ["#3a3f47", String(m || "?").slice(0, 1)]; return `<span class="coin${big ? " lg" : ""}" style="background:${c[0]}">${esc(c[1])}</span>`; };
+  // Coin logos (GB-120): Hyperliquid's public coin SVGs (free, no key). kPEPE/kBONK/... (1000x perps) use the base coin's logo.
+  // Memes use their own token image when the desk data carries one. If an image fails, the colored letter circle underneath shows.
+  const HL_ICON = "https://app.hyperliquid.xyz/coins/";
+  const coinImg = (o) => { if (!o || typeof o !== "object") return ""; const u = o.image || o.image_url || o.logo || o.icon; return typeof u === "string" && /^https:\/\//i.test(u) ? u : ""; };
+  const coinFail = (img) => { if (!img.dataset.alt && img.dataset.base) { img.dataset.alt = "1"; img.src = HL_ICON + encodeURIComponent(img.dataset.base) + ".svg"; return; } img.remove(); };
+  window.__deskCoinFail = coinFail;
+  const hue = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h} 45% 38%)`; };
+  const coin = (m, big, o) => {
+    const sym = String(m || "?"), meme = !!(o && typeof o === "object" && o.kind === "meme");
+    const c = COIN[sym] || [meme ? hue(sym) : "#3a3f47", sym.replace(/^k(?=[A-Z])/, "").slice(0, 1).toUpperCase()];
+    let src = "", base = "";
+    const mi = meme ? coinImg(o) : "";
+    if (mi) src = mi;
+    else if (!meme && /^[A-Za-z0-9:_.-]+$/.test(sym)) {
+      const k = /^k[A-Z]/.test(sym) ? sym.slice(1) : sym;
+      src = HL_ICON + encodeURIComponent(k) + ".svg";
+      if (k.includes(":")) base = k.split(":").pop();
+    }
+    const img = src ? `<img class="ci" src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"${base ? ` data-base="${esc(base)}"` : ""} onerror="window.__deskCoinFail&&window.__deskCoinFail(this)">` : "";
+    return `<span class="coin${big ? " lg" : ""}" style="background:${c[0]}"><span class="cl">${esc(c[1])}</span>${img}</span>`;
+  };
   const sideOf = (x) => String(x || "").toLowerCase();
   const sdCls = (side) => sideOf(side) === "long" ? "sd-long" : sideOf(side) === "short" ? "sd-short" : "";
   const openSide = (k, meme) => { const p = positions().find((x) => (meme ? x.kind === "meme" && x.mint === k : x.kind !== "meme" && x.market === k)); return p ? sdCls(p.side) : ""; };
@@ -52,7 +72,7 @@
     return localStorage.getItem(LS_KEY);
   }
   function gate() {
-    $("#app").innerHTML = `<div class="gate"><div class="brand" style="justify-content:center"><span class="logo">o8</span>olli81</div><h1>Zugang einrichten</h1>
+    $("#app").innerHTML = `<div class="gate"><div class="brand" style="justify-content:center"><span class="logo">o8</span>olli81 Trading Desk</div><h1>Zugang einrichten</h1>
       <p class="mut">Füge den Zugangscode aus dem Chat ein. Das ist nur einmal nötig.</p>
       <input id="dpIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Zugangscode"><button id="dpBtn">SPEICHERN</button></div>`;
     $("#dpBtn").onclick = () => { let v = ($("#dpIn").value || "").trim(); const m = v.match(/[#&?]d=([^&]+)/); if (m) v = decodeURIComponent(m[1]);
@@ -63,7 +83,7 @@
   function build() {
     $("#app").innerHTML = `
     <div class="hdr">
-      <div><div class="brand"><span class="logo">o8</span><span>olli81</span><span class="sub">Desk</span></div></div>
+      <div><div class="brand"><span class="logo">o8</span><span>olli81</span><span class="sub">Trading Desk</span></div></div>
       <div class="clock num" id="clock">--:--:--<small>Europe/Berlin</small></div>
     </div>
     <div class="hrow">
@@ -76,6 +96,7 @@
     <div class="act"><span class="lbl">Activity</span><div class="acts" id="acts"></div></div>
     <div class="card">
       <div class="tabs" id="sbtabs"><span class="t on" data-t="board">Shift board</span><span class="t" data-t="time">Timesheet</span><span class="t" data-t="pay">Payroll</span><span class="r" id="onshift"></span></div>
+      <div class="dayv" id="dayv"></div>
       <div class="tw" id="sb"></div><div class="sbfoot" id="sbfoot"></div>
     </div>
     <div class="g2">
@@ -109,7 +130,7 @@
       <div class="card"><div class="tabs"><span class="t on">Trades</span><span class="t">Night</span><span class="r num" id="wl"></span></div><div class="grid24" id="grid"></div><div class="pfoot num" id="gfoot"></div></div>
     </div>
     <div class="card strat"><div class="tabs"><span class="t on">Strategien · Kapitalkurve netto nach Gebühren (Paper)</span></div><div id="strat"></div></div>
-    <div class="foot">olli81 · Perps &amp; Meme desk · Hyperliquid-Agent / Jupiter · PAPER bis /mode live + Bestätigung in Telegram · Charts: TradingView Lightweight Charts™</div>
+    <div class="foot">olli81 Trading Desk · Perps &amp; Meme desk · Hyperliquid-Agent / Jupiter · PAPER bis /mode live + Bestätigung in Telegram · Charts: TradingView Lightweight Charts™</div>
     <div class="tick"><div class="in num" id="ticker"></div></div>`;
     $("#tfs").innerHTML = Object.keys(TF_MS).map((k) => `<button class="btn ${k === tf ? "on" : ""}" data-tf="${k}">${k}</button>`).join("") + `<span class="mut" style="margin-left:10px;font-size:12px">ƒx EMA · VWAP · BB · RSI</span>`;
     $("#tfs").onclick = (e) => { const b = e.target.closest("[data-tf]"); if (!b) return; tf = b.dataset.tf; localStorage.setItem("desk_tf", tf);
@@ -140,7 +161,7 @@
     series.rp = minis.rp.addHistogramSeries({ priceLineVisible: false });
     series.oi = minis.oi.addHistogramSeries({ priceLineVisible: false });
     series.fu = minis.fu.addLineSeries({ color: "#3ad1e6", lineWidth: 2, priceLineVisible: false, priceFormat: { type: "price", precision: 4, minMove: 0.0001 } });
-    setInterval(clock, 1000); clock();
+    setInterval(clock, 1000); clock(); setInterval(dayTick, 1000);
     uiBuilt = true;
   }
   function clock() { $("#clock").innerHTML = new Date().toLocaleTimeString("de-DE", { timeZone: TZ, hour12: false }) + "<small>Europe/Berlin</small>"; }
@@ -285,46 +306,136 @@
   }
 
   // ---------------------------------------------------------------- render
-  function stratSvg(list) {
-    const W = 640, H = 230, L = 50, R = 10, T = 10, B = 24;
-    const COLS = ["#3b82f6", "#2fd46b", "#ff9f0a", "#a78bfa", "#3ad1e6", "#ff4d3d", "#f5c542", "#d946ef"];
-    const pts = list.flatMap((a) => a.curve || []);
-    if (!pts.length) return '<div class="mut" style="padding:12px 4px">Noch keine geschlossenen Paper-Trades.</div>';
-    let t0 = Math.min(...pts.map((p) => p[0])), t1 = Math.max(...pts.map((p) => p[0]));
-    if (t1 <= t0) t1 = t0 + 1;
+  // ---------------------------------------------------------------- GB-120: modern animated per-strategy equity curves with bot heads
+  const BOT_COL = { trend: "#3b82f6", news: "#ff9f0a", memes: "#d946ef", memeperp: "#3ad1e6", range: "#a78bfa", funding: "#f5c542", flush: "#ff7a1a", chief: "#e5e7eb", guard: "#94a3b8", all: "#eef0f3" };
+  const botCol = (a) => BOT_COL[a] || hue(a).replace("38%", "58%");
+  // round robot head, one face per strategy; the ring is green/red with the curve
+  function botHead(agent, ring, size) {
+    const c = botCol(agent), dk = "#0b0c0e";
+    let face = "";
+    if (agent === "trend") face = `<path d="M8.6 14.2 L11 12.4 L12.6 13.6 L15.6 10.2" stroke="${c}" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.6 10.1 h2.1 v2.1" stroke="${c}" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    else if (agent === "news") face = `<rect x="8.3" y="10.6" width="2.6" height="2.6" rx=".6" fill="${c}"/><rect x="13.1" y="10.6" width="2.6" height="2.6" rx=".6" fill="${c}"/><rect x="9.6" y="15" width="4.8" height="1.3" rx=".65" fill="${c}"/>`;
+    else if (agent === "memes") face = `<circle cx="9.6" cy="12" r="1.5" fill="${c}"/><path d="M13.1 12.1 q1.3 -1.6 2.6 0" stroke="${c}" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M9.3 15 q2.7 2.6 5.4 0" stroke="${c}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`;
+    else if (agent === "memeperp") face = `<path d="M8.2 11.2 l2.6 1 l-2.6 1z M15.8 11.2 l-2.6 1 l2.6 1z" fill="${c}"/><path d="M9.4 15.4 h5.2" stroke="${c}" stroke-width="1.3" stroke-linecap="round"/><path d="M10.4 15.4 v1.2 M13.6 15.4 v1.2" stroke="${c}" stroke-width="1"/>`;
+    else if (agent === "range") face = `<rect x="7.6" y="10.4" width="8.8" height="3.2" rx="1.6" fill="${c}" opacity=".9"/><circle cx="10" cy="12" r=".9" fill="${dk}"/><circle cx="14" cy="12" r=".9" fill="${dk}"/><path d="M10 15.6 h4" stroke="${c}" stroke-width="1.3" stroke-linecap="round"/>`;
+    else if (agent === "funding") face = `<circle cx="9.7" cy="12" r="1.3" fill="${c}"/><circle cx="14.3" cy="12" r="1.3" fill="${c}"/><circle cx="12" cy="15.6" r="1.1" fill="none" stroke="${c}" stroke-width="1.1"/>`;
+    else if (agent === "flush") face = `<path d="M8.3 11 l2.6 1.2 M15.7 11 l-2.6 1.2" stroke="${c}" stroke-width="1.4" stroke-linecap="round"/><circle cx="9.8" cy="12.8" r="1" fill="${c}"/><circle cx="14.2" cy="12.8" r="1" fill="${c}"/><path d="M9.8 15.8 l1.1 -1 l1.1 1 l1.1 -1 l1.1 1" stroke="${c}" stroke-width="1.1" fill="none" stroke-linecap="round"/>`;
+    else if (agent === "all") face = `<circle cx="9.7" cy="12" r="1.3" fill="${c}"/><circle cx="14.3" cy="12" r="1.3" fill="${c}"/><path d="M9.4 15 q2.6 2 5.2 0" stroke="${c}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`;
+    else face = `<circle cx="9.7" cy="12" r="1.3" fill="${c}"/><circle cx="14.3" cy="12" r="1.3" fill="${c}"/><path d="M10 15.5 h4" stroke="${c}" stroke-width="1.3" stroke-linecap="round"/>`;
+    const ant = agent === "memes" ? `<path d="M12 5.2 q-2.4 -1 -3.2 -3 M12 5.2 q2.4 -1 3.2 -3" stroke="${c}" stroke-width="1.1" fill="none" stroke-linecap="round"/>`
+      : `<line x1="12" y1="5.2" x2="12" y2="2.6" stroke="${c}" stroke-width="1.2" stroke-linecap="round"/><circle cx="12" cy="2" r="1.3" fill="${c}"/>`;
+    return `<svg class="bot" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">` +
+      `<circle cx="12" cy="12.4" r="10.6" fill="${ring}" opacity=".16"/><circle cx="12" cy="12.4" r="10.6" fill="none" stroke="${ring}" stroke-width="1.3" opacity=".9"/>` +
+      ant + `<rect x="3.2" y="10.4" width="2" height="4.2" rx="1" fill="${c}"/><rect x="18.8" y="10.4" width="2" height="4.2" rx="1" fill="${c}"/>` +
+      `<rect x="4.8" y="5.2" width="14.4" height="13.2" rx="4.6" fill="#15171b" stroke="${c}" stroke-width="1.3"/>` +
+      `<rect x="6.6" y="8.6" width="10.8" height="8" rx="3" fill="${dk}"/>` + face + `</svg>`;
+  }
+  const stratHover = {};
+  function curveCard(a, i, big) {
+    const W = big ? 720 : 360, H = big ? 250 : 170, L = big ? 50 : 42, R = big ? 34 : 28, T = big ? 26 : 22, B = 22;
+    const cv = (a.curve || []).filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
+    const net = Number(a.net || 0), up = net >= 0, col = up ? "#2fd46b" : "#ff4d3d", id = "sc" + i;
+    const label = a.label || a.agent || "?";
+    const head = `<div class="schh"><span class="sbadge">${botHead(a.agent, col, 26)}</span><b>${esc(label)}</b>` +
+      (a.trades != null ? `<span class="mut">${a.trades} Trade${a.trades === 1 ? "" : "s"}</span>` : "") + `<span class="snet num ${cls(net)}">${susd(net)}</span></div>`;
+    if (!cv.length) return `<div class="scard${big ? " big" : ""}">${head}<div class="mut" style="padding:18px 4px">Noch keine geschlossenen Paper-Trades.</div></div>`;
+    const pts = [[cv[0][0], 0]].concat(cv);
+    let t0 = pts[0][0], t1 = pts[pts.length - 1][0]; if (t1 <= t0) t1 = t0 + 1;
     let lo = Math.min(0, ...pts.map((p) => p[1])), hi = Math.max(0, ...pts.map((p) => p[1]));
     if (hi - lo < 1e-9) { hi += 1; lo -= 1; }
-    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
     const X = (t) => L + (t - t0) / (t1 - t0) * (W - L - R);
     const Y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
-    let g = "";
-    for (let k = 0; k <= 4; k++) {
-      const v = lo + (hi - lo) * k / 4, y = Y(v).toFixed(1);
-      g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#1b1e22"/><text x="' + (L - 5) + '" y="' + (+y + 3).toFixed(1) + '" text-anchor="end" fill="#80858f" font-size="10">' + (v >= 0 ? "+" : "") + v.toFixed(1) + "</text>";
+    const sp = [[X(pts[0][0]), Y(0)]];
+    for (let k = 1; k < pts.length; k++) { sp.push([X(pts[k][0]), Y(pts[k - 1][1])]); sp.push([X(pts[k][0]), Y(pts[k][1])]); }
+    const ex = W - R; sp.push([ex, Y(cv[cv.length - 1][1])]);
+    const f = (n) => n.toFixed(1);
+    let dpath = "M" + f(sp[0][0]) + "," + f(sp[0][1]);
+    for (let k = 1; k < sp.length - 1; k++) {
+      const [px0, py0] = sp[k - 1], [cx, cy] = sp[k], [nx, ny] = sp[k + 1];
+      const d1 = Math.hypot(cx - px0, cy - py0), d2 = Math.hypot(nx - cx, ny - cy), rr = Math.min(7, d1 / 2, d2 / 2);
+      if (rr < 0.5) { dpath += " L" + f(cx) + "," + f(cy); continue; }
+      const ax = cx - (cx - px0) / (d1 || 1) * rr, ay = cy - (cy - py0) / (d1 || 1) * rr;
+      const bx = cx + (nx - cx) / (d2 || 1) * rr, by = cy + (ny - cy) / (d2 || 1) * rr;
+      dpath += " L" + f(ax) + "," + f(ay) + " Q" + f(cx) + "," + f(cy) + " " + f(bx) + "," + f(by);
     }
-    if (lo < 0 && hi > 0) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="#3a3f47" stroke-dasharray="3 3"/>';
-    for (let k = 0; k <= 3; k++) {
-      const t = t0 + (t1 - t0) * k / 3, x = X(t);
-      g += '<text x="' + x.toFixed(1) + '" y="' + (H - 7) + '" text-anchor="' + (k === 0 ? "start" : k === 3 ? "end" : "middle") + '" fill="#80858f" font-size="10">' + dt(t) + "</text>";
+    dpath += " L" + f(sp[sp.length - 1][0]) + "," + f(sp[sp.length - 1][1]);
+    const y0 = Y(0), area = dpath + " L" + f(ex) + "," + f(y0) + " L" + f(L) + "," + f(y0) + " Z";
+    let g = `<defs><linearGradient id="${id}s" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="${col}" stop-opacity=".45"/><stop offset="1" stop-color="${col}"/></linearGradient>` +
+      `<linearGradient id="${id}a" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity="${up ? ".38" : ".06"}"/><stop offset="1" stop-color="${col}" stop-opacity="${up ? ".02" : ".34"}"/></linearGradient>` +
+      `<filter id="${id}g" x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>` +
+      `<clipPath id="${id}c"><rect class="sclip" x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>`;
+    const ticks = big ? 4 : 2;
+    for (let k = 0; k <= ticks; k++) {
+      const v = lo + (hi - lo) * k / ticks, y = Y(v);
+      g += `<line x1="${L}" x2="${W - R}" y1="${f(y)}" y2="${f(y)}" stroke="#1b1e22"/><text x="${L - 5}" y="${f(y + 3)}" text-anchor="end" fill="#80858f" font-size="10">${(v > 0 ? "+" : "") + v.toFixed(Math.abs(hi - lo) < 4 ? 1 : 0)}</text>`;
     }
-    list.forEach((a, i) => {
-      const c = COLS[i % COLS.length]; const cv = a.curve || []; if (!cv.length) return;
-      let dpath = "M" + L + "," + Y(0).toFixed(1), prev = 0;
-      cv.forEach(([t, v]) => { dpath += " L" + X(t).toFixed(1) + "," + Y(prev).toFixed(1) + " L" + X(t).toFixed(1) + "," + Y(v).toFixed(1); prev = v; });
-      dpath += " L" + (W - R).toFixed(1) + "," + Y(prev).toFixed(1);
-      g += '<path d="' + dpath + '" fill="none" stroke="' + c + '" stroke-width="2"/>';
-      const last = cv[cv.length - 1];
-      g += '<circle cx="' + (W - R).toFixed(1) + '" cy="' + Y(last[1]).toFixed(1) + '" r="3" fill="' + c + '"/>';
-    });
-    const legend = list.map((a, i) => '<span class="sleg"><i style="background:' + COLS[i % COLS.length] + '"></i>' + esc(a.label || a.agent) + ' <b class="' + cls(a.net) + '">' + susd(a.net) + "</b></span>").join("");
-    return '<svg class="ssvg" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Kapitalkurve je Strategie">' + g + '</svg><div class="slegs">' + legend + "</div>";
+    if (lo < 0 && hi > 0) g += `<line x1="${L}" x2="${W - R}" y1="${f(y0)}" y2="${f(y0)}" stroke="#3a3f47" stroke-dasharray="3 3"/>`;
+    const nt = big ? 3 : 2;
+    for (let k = 0; k <= nt; k++) {
+      const t = t0 + (t1 - t0) * k / nt;
+      g += `<text x="${f(X(t))}" y="${H - 6}" text-anchor="${k === 0 ? "start" : k === nt ? "end" : "middle"}" fill="#80858f" font-size="10">${dt(t)}</text>`;
+    }
+    g += `<g clip-path="url(#${id}c)"><path class="sarea" d="${area}" fill="url(#${id}a)"/></g>`;
+    g += `<path class="slineglow" d="${dpath}" pathLength="1" fill="none" stroke="${col}" stroke-opacity=".35" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`;
+    g += `<path class="sline" d="${dpath}" pathLength="1" fill="none" stroke="url(#${id}s)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" filter="url(#${id}g)"/>`;
+    const ey = Y(cv[cv.length - 1][1]), bs = big ? 30 : 26;
+    g += `<line class="shx" y1="${T - 6}" y2="${H - B}" stroke="#5a5f68" stroke-dasharray="2 3" visibility="hidden"/><circle class="shd" r="4" fill="${col}" stroke="#0c0d0f" stroke-width="2" visibility="hidden"/>`;
+    const hov = pts.map((p, k) => [+X(p[0]).toFixed(1), +Y(p[1]).toFixed(1), p[0], p[1], k]);
+    hov.push([+ex.toFixed(1), +ey.toFixed(1), cv[cv.length - 1][0], cv[cv.length - 1][1], cv.length]);
+    stratHover[id] = { W, pts: hov, label };
+    return `<div class="scard${big ? " big" : ""}" style="--c:${col};--bc:${botCol(a.agent)};animation-delay:${Math.min(i, 8) * 90}ms">${head}` +
+      `<div class="splot" data-id="${id}"><svg class="ssvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Kapitalkurve ${esc(label)}">${g}</svg>` +
+      `<div class="sbot" style="left:${(ex / W * 100).toFixed(2)}%;top:${(ey / H * 100).toFixed(2)}%;width:${bs}px;height:${bs}px;animation-delay:${Math.min(i, 8) * 90 + 1100}ms"><div class="sbob" style="animation-delay:${(i * 0.37).toFixed(2)}s">${botHead(a.agent, col, bs)}</div></div>` +
+      `<div class="stip" hidden></div></div></div>`;
+  }
+  function combinedCurve(list) {
+    const ev = [];
+    list.forEach((a) => { let prev = 0; (a.curve || []).forEach(([t, v]) => { ev.push([t, v - prev]); prev = v; }); });
+    ev.sort((x, y) => x[0] - y[0]);
+    let s = 0; return ev.map(([t, dv]) => { s += dv; return [t, +s.toFixed(3)]; });
+  }
+  function stratSvg(list) {
+    for (const k in stratHover) delete stratHover[k];
+    if (!list.some((a) => (a.curve || []).length)) return '<div class="mut" style="padding:12px 4px">Noch keine geschlossenen Paper-Trades.</div>';
+    const tot = list.reduce((s, a) => s + Number(a.net || 0), 0), n = list.reduce((s, a) => s + (a.trades || 0), 0);
+    const all = { agent: "all", label: "Gesamt · alle Strategien", curve: combinedCurve(list), net: tot, trades: n };
+    return '<div class="sgrid">' + curveCard(all, 0, true) + list.map((a, i) => curveCard(a, i + 1, false)).join("") + "</div>";
+  }
+  function stratTip(e) {
+    const plot = e.target.closest && e.target.closest(".splot"); if (!plot) return;
+    const h = stratHover[plot.dataset.id]; if (!h) return;
+    const svg = plot.querySelector("svg"), tip = plot.querySelector(".stip");
+    const rc = svg.getBoundingClientRect(); if (!rc.width) return;
+    const vx = (e.clientX - rc.left) / rc.width * h.W;
+    let best = h.pts[0]; for (const p of h.pts) if (Math.abs(p[0] - vx) < Math.abs(best[0] - vx)) best = p;
+    const lx = plot.querySelector(".shx"), hd = plot.querySelector(".shd");
+    lx.setAttribute("x1", best[0]); lx.setAttribute("x2", best[0]); lx.setAttribute("visibility", "visible");
+    hd.setAttribute("cx", best[0]); hd.setAttribute("cy", best[1]); hd.setAttribute("visibility", "visible");
+    tip.innerHTML = `<b>${esc(h.label)}</b><br><span class="${cls(best[3])}">${susd(best[3])}</span> netto` + (best[4] ? ` · nach ${best[4]} Trade${best[4] === 1 ? "" : "s"}` : " · Start") + `<br><span class="mut">${esc(dt(best[2]))}</span>`;
+    tip.hidden = false;
+    const pr = plot.getBoundingClientRect(), tw = tip.offsetWidth, pxp = (e.clientX - pr.left);
+    tip.style.left = Math.max(2, Math.min(pr.width - tw - 2, pxp + 14 > pr.width - tw ? pxp - tw - 14 : pxp + 14)) + "px";
+    tip.style.top = Math.max(2, e.clientY - pr.top - tip.offsetHeight - 10) + "px";
+  }
+  function stratTipHide(e) {
+    const plot = e.target.closest && e.target.closest(".splot"); if (!plot) return;
+    if (e.relatedTarget && plot.contains(e.relatedTarget)) return;
+    const tip = plot.querySelector(".stip"); if (tip) tip.hidden = true;
+    plot.querySelectorAll(".shx,.shd").forEach((x) => x.setAttribute("visibility", "hidden"));
+  }
+  let stratTipsBound = false;
+  function bindStratTips() {
+    const el = $("#strat"); if (!el || stratTipsBound) return; stratTipsBound = true;
+    el.addEventListener("pointermove", stratTip); el.addEventListener("pointerdown", stratTip);
+    el.addEventListener("pointerout", stratTipHide); el.addEventListener("pointercancel", stratTipHide);
   }
   function renderStrategies(d) {
     const el = $("#strat"); if (!el) return;
     const st = d.strategies || {}; const list = st.list || [];
     const rr = (x) => (x >= 0 ? "+" : "") + Number(x || 0).toFixed(2);
-    const tr = (x) => x ? esc(x.market) + ' <span class="' + cls(x.pnl) + '">' + susd(x.pnl) + '</span> <span class="mut">' + rr(x.r) + "R</span>" : "–";
-    const rows = list.map((a) => "<tr><td><b>" + esc(a.label || a.agent) + '</b></td><td class="r">' + a.trades + '</td><td class="r">' + (a.win_rate == null ? "–" : a.win_rate + "%") + "</td>" +
+    const tr = (x) => x ? coin(x.market, false, x) + ' ' + esc(x.market) + ' <span class="' + cls(x.pnl) + '">' + susd(x.pnl) + '</span> <span class="mut">' + rr(x.r) + "R</span>" : "–";
+    const rows = list.map((a) => "<tr><td><span class=\"sbadge sm\">" + botHead(a.agent, Number(a.net || 0) >= 0 ? "#2fd46b" : "#ff4d3d", 20) + "</span> <b>" + esc(a.label || a.agent) + '</b></td><td class="r">' + a.trades + '</td><td class="r">' + (a.win_rate == null ? "–" : a.win_rate + "%") + "</td>" +
       '<td class="r ' + cls(a.avg_r) + '">' + (a.avg_r == null ? "–" : rr(a.avg_r)) + '</td><td class="r ' + cls(a.net) + '">' + susd(a.net) + "</td>" +
       '<td class="r">' + usd(a.fees) + '</td><td class="r">' + tr(a.best) + '</td><td class="r">' + tr(a.worst) + "</td></tr>").join("");
     const tot = list.reduce((s, a) => ({ n: s.n + a.trades, net: s.net + a.net, fees: s.fees + a.fees }), { n: 0, net: 0, fees: 0 });
@@ -338,6 +449,7 @@
       [["skip", "skip"], ["tp_front", "tp_front"], ["exit_at_level", "exit_at_level"]].map(([k, l]) => "<div>" + l + ': <b class="' + cls(src[k]) + '">' + sr(src[k]) + "</b>" + (src.action === k ? ' <span class="org">← gewählt</span>' : "") + "</div>").join("") : '<div class="mut">–</div>');
     const html = '<div class="schart">' + stratSvg(list) + '</div><div class="tw">' + table + "</div>" +
       '<div class="shs"><div class="lbl" style="width:100%">Schatten-Auswertung (shadow = nur mitgerechnet, verändert keine Position) · wie /locks</div>' + prot("Gewinn-Lock", sh.lock) + prot("Schock-Exit", sh.shock) + srb + "</div>";
+    bindStratTips();
     if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
   }
   function render() {
@@ -386,14 +498,68 @@
     const html = items.slice(0, 6).map((it) => {
       const k = it.t ? `t${it.t.pos_id}${it.t.action}${it.ts}` : `s${it.ts}${it.s.agent}`; const fresh = !seenChips.has(k); seenChips.add(k);
       if (it.t) { const t = it.t, op = t.action === "open";
-        return `<span class="chip ${op ? "" : t.pnl_usd >= 0 ? "g" : "r"}" style="${fresh ? "" : "animation:none"}" title="${esc(dt(t.ts))} · ${esc(t.reason || "")}">${coin(t.market)}<b class="${t.side === "long" ? "pos" : "neg"}">${op ? (t.side === "long" ? "Long" : "Short") : t.action === "partial" ? "TP1" : t.pnl_usd >= 0 ? "Closed" : "Stopped"}</b> ${esc(t.market)} ${op ? usd(t.size_usd) : `<span class="${cls(t.pnl_usd)}">${susd(t.pnl_usd)}</span>`} <span class="mut">${hm(t.ts)}</span></span>`; }
+        return `<span class="chip ${op ? "" : t.pnl_usd >= 0 ? "g" : "r"}" style="${fresh ? "" : "animation:none"}" title="${esc(dt(t.ts))} · ${esc(t.reason || "")}">${coin(t.market, false, t)}<b class="${t.side === "long" ? "pos" : "neg"}">${op ? (t.side === "long" ? "Long" : "Short") : t.action === "partial" ? "TP1" : t.pnl_usd >= 0 ? "Closed" : "Stopped"}</b> ${esc(t.market)} ${op ? usd(t.size_usd) : `<span class="${cls(t.pnl_usd)}">${susd(t.pnl_usd)}</span>`} <span class="mut">${hm(t.ts)}</span></span>`; }
       const s = it.s;
-      return `<span class="chip o" style="${fresh ? "" : "animation:none"}" title="${esc(dt(s.ts))}">${coin(s.market)}<b>Blocked</b> <span class="org">${esc(AG_NAME[s.agent] || s.agent)} ${esc(s.side)} ${esc(s.market)}: ${esc(String(s.reason).slice(0, 48))}</span> <span class="mut">${hm(s.ts)}</span></span>`;
+      return `<span class="chip o" style="${fresh ? "" : "animation:none"}" title="${esc(dt(s.ts))}">${coin(s.market, false, s)}<b>Blocked</b> <span class="org">${esc(AG_NAME[s.agent] || s.agent)} ${esc(s.side)} ${esc(s.market)}: ${esc(String(s.reason).slice(0, 48))}</span> <span class="mut">${hm(s.ts)}</span></span>`;
     }).join("");
     $("#acts").innerHTML = html || `<span class="mut">Noch keine Aktivität: kein Signal, kein Trade, kein Block.</span>`;
   }
 
+  // ---------------------------------------------------------------- GB-120: modern animated daily session view (24h shift = Kalendertag, 00:00 Berlin)
+  let dayRing = null;
+  const RING_C = 2 * Math.PI * 30;
+  function renderDay(d, st, s0, s1, now) {
+    const el = $("#dayv"); if (!el) return;
+    const r = d.risk || {}, span = Math.max(1, s1 - s0);
+    const pnl = Number(r.session_pnl || 0), wins = st.filter((c) => c.pnl_usd > 0).length;
+    const lim = Number(r.session_stop_usd || 0), usedUsd = Math.max(0, -pnl), used = lim > 0 ? Math.min(1, usedUsd / lim) : 0;
+    const pct = lim > 0 && r.session_start_cash ? lim / r.session_start_cash * 100 : null;
+    const xp = (ts) => Math.max(0, Math.min(100, (ts - s0) / span * 100));
+    const closed = st.map((c) => ({ ts: c.closed_at, market: c.market, kind: c.kind, pnl: c.pnl_usd, side: c.side, open: false, o: c }));
+    const opens = (d.positions || []).filter((p) => p.opened_at >= s0).map((p) => ({ ts: p.opened_at, market: p.market, kind: p.kind, pnl: p.pnl_usd, side: p.side, open: true, o: p }));
+    const items = closed.concat(opens).sort((a, b) => a.ts - b.ts);
+    // spread overlapping logos into lanes
+    const laneLast = [];
+    const dots = items.map((it) => {
+      const x = xp(it.ts); let lane = laneLast.findIndex((lx) => x - lx >= 7); if (lane < 0) { lane = laneLast.length; } laneLast[lane] = x;
+      const k = it.open ? "o" : it.pnl > 0 ? "w" : "l";
+      const title = `${dt(it.ts)} · ${it.market} ${it.side || ""} · ${it.open ? "offen " + susd(it.pnl) : susd(it.pnl)}`;
+      return `<span class="ddot ${k}" style="left:${x.toFixed(2)}%;top:${lane * 26}px" title="${esc(title)}">${coin(it.market, false, it.o)}<i></i></span>`;
+    }).join("");
+    const lanes = Math.max(1, laneLast.length);
+    const hours = [0, 6, 12, 18, 24].map((h) => `<span style="left:${h / 24 * 100}%" class="${h === 0 ? "s" : h === 24 ? "e" : ""}">${String(h).padStart(2, "0")}</span>`).join("");
+    const day = d.schedule && d.schedule.mode === "24h";
+    const html = `<div class="dvring"><svg viewBox="0 0 72 72" aria-hidden="true"><defs><linearGradient id="dvg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3ad1e6"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs>` +
+      `<circle class="trk" cx="36" cy="36" r="30"/><circle class="prg" id="dayring" cx="36" cy="36" r="30" stroke="url(#dvg)" stroke-dasharray="${RING_C.toFixed(2)}" stroke-dashoffset="${(dayRing == null ? RING_C : dayRing).toFixed(2)}"/></svg>` +
+      `<div class="drtxt"><b class="num" id="daypct">–</b><span>vom Tag</span></div></div>` +
+      `<div class="dvmeta"><div class="lbl">${day ? "24h Shift · Kalendertag" : "Shift"} <span class="mut">${esc(String(r.session || "").slice(0, 10))}</span></div>` +
+      `<div class="dvcd">${day ? "Nächster Tag" : "Shift-Ende"} in <b class="num" id="daycd">–</b></div><div class="mut num">${hm(s0)} – ${hm(s1)} · Berlin</div></div>` +
+      `<div class="dvpnl"><div class="lbl">Tages-PnL</div><b class="num ${cls(pnl)}" id="daypnl">–</b><div class="mut num">${st.length} Trade${st.length === 1 ? "" : "s"} · <span class="pos">${wins}W</span>/<span class="neg">${st.length - wins}L</span> · offen <span class="${cls(r.open_pnl)}">${susd(r.open_pnl)}</span></div></div>` +
+      `<div class="dvloss"><div class="lbl">Tages-Verlustbudget${pct != null ? " (" + pct.toFixed(pct % 1 ? 1 : 0) + " %)" : ""} <b class="num ${used >= 0.8 ? "neg" : used >= 0.5 ? "org" : ""}">${Math.round(used * 100)} %</b></div>` +
+      `<div class="lbar"><i id="dlossb" class="${used >= 0.8 ? "hot" : used >= 0.5 ? "warn" : ""}" style="width:${(used * 100).toFixed(1)}%"></i></div>` +
+      `<div class="mut num">${usd(usedUsd)} von ${usd(lim)} verbraucht${r.stopped ? ' · <span class="org">Session-Stop aktiv</span>' : ""}</div></div>` +
+      `<div class="dvtl"><div class="lbl">Trades heute <span class="mut">· <i class="k w"></i>Gewinn <i class="k l"></i>Verlust <i class="k o"></i>offen</span></div>` +
+      `<div class="dtl" style="height:${lanes * 26 + 6}px"><span class="dnow" id="daynow" style="left:${xp(now).toFixed(2)}%"></span>${dots || '<span class="mut dnone">Noch keine Trades heute.</span>'}</div><div class="dhrs num">${hours}</div></div>`;
+    if (el.dataset.h !== html) {
+      const first = el.dataset.h == null;
+      el.innerHTML = html; el.dataset.h = html;
+      if (first) tw.daypnl = 0;
+      tween($("#daypnl"), pnl, susd);
+    }
+    dayTick();
+  }
+  function dayTick() {
+    const d = D(); if (!d || !$("#dayv") || !$("#dayring")) return;
+    const s0 = d.session_start_ts, s1 = d.session_end_ts, now = Date.now() / 1000, span = Math.max(1, s1 - s0);
+    const frac = Math.max(0, Math.min(1, (now - s0) / span)), off = RING_C * (1 - frac);
+    const ring = $("#dayring"); ring.style.strokeDashoffset = off.toFixed(2); dayRing = off;
+    $("#daypct").textContent = Math.round(frac * 100) + "%";
+    const left = Math.max(0, s1 - now), hh = Math.floor(left / 3600), mm = Math.floor(left % 3600 / 60), ss = Math.floor(left % 60);
+    $("#daycd").textContent = `${hh}h ${String(mm).padStart(2, "0")}m ${String(ss).padStart(2, "0")}s`;
+    const n = $("#daynow"); if (n) n.style.left = (frac * 100).toFixed(2) + "%";
+  }
   function renderBoard(d, pos, st, s0, s1, now) {
+    renderDay(d, st, s0, s1, now);
     const tl = d.timeline || {}, av = d.agent_view || [], inside = d.schedule.inside;
     const span = Math.max(1, s1 - s0), xp = (ts) => Math.max(0, Math.min(100, (ts - s0) / span * 100));
     const btcSpark = sparkSvg(spark.BTC || spark[perpsList()[0]]);
@@ -401,7 +567,7 @@
     if (tabSB === "time") {
       const ss = d.signals || [];
       $("#sb").innerHTML = ss.length ? `<table><tr><th>Time</th><th>Agent</th><th>Setup</th><th>Entry · Stop · TP1</th><th>Verdict</th><th>Why</th></tr>${ss.map((s) => `<tr class="${s.stale ? "dim" : ""}">
-        <td class="num">${dt(s.ts)}</td><td><b>${esc(AG_NAME[s.agent] || s.agent)}</b></td><td><span class="tag ${s.side}">${esc(s.side)}</span> ${esc(s.market)} <span class="tag ${esc(s.mode)}">${esc(s.mode)}</span></td>
+        <td class="num">${dt(s.ts)}</td><td><b>${esc(AG_NAME[s.agent] || s.agent)}</b></td><td><span class="tag ${s.side}">${esc(s.side)}</span> ${coin(s.market, false, s)} ${esc(s.market)} <span class="tag ${esc(s.mode)}">${esc(s.mode)}</span></td>
         <td class="num">${px(s.entry)} · <span class="neg">${px(s.stop)}</span> · <span class="pos">${px(s.tp1)}</span></td><td><span class="tag ${s.verdict}">${s.verdict === "go" ? "taken" : s.verdict === "observe" ? "shadow" : "blocked"}</span> <span class="why">${esc(s.reason)}</span></td>
         <td class="why" style="white-space:normal;min-width:220px">${esc(s.why)}</td></tr>`).join("")}</table>` : `<div class="empty">Timesheet leer: noch kein Signal. Die Agents melden sich nur, wenn ihre Regeln ein Setup sehen.</div>`;
       $("#sbfoot").innerHTML = `<span>${(d.counts || {}).signals_24h || 0} signals in 24h · ${(d.counts || {}).go_24h || 0} taken</span><span></span>`; return;
@@ -474,7 +640,7 @@
       $("#perps").onclick = (e) => { const tr = e.target.closest("[data-s]"); if (!tr) return; sel = tr.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     } else if (tabR === "tokens") {
       const mp = (d.positions || []).filter((p) => p.kind === "meme"), mw = d.memes_watch || [];
-      $("#perps").innerHTML = (mp.length || mw.length) ? `<table><tr><th>Token</th><th>Status</th><th class="r">PnL</th></tr>${mp.map((p) => `<tr><td>🐸 <b class="sdm ${sdCls(p.side)}">${esc(p.market)}</b></td><td><span class="tag ${esc(p.mode)}">${esc(p.mode)}</span> open</td><td class="r num ${cls(p.pnl_usd)}">${susd(p.pnl_usd)}</td></tr>`).join("")}
+      $("#perps").innerHTML = (mp.length || mw.length) ? `<table><tr><th>Token</th><th>Status</th><th class="r">PnL</th></tr>${mp.map((p) => `<tr><td>${coin(p.market, false, Object.assign({ kind: "meme" }, p))} <b class="sdm ${sdCls(p.side)}">${esc(p.market)}</b></td><td><span class="tag ${esc(p.mode)}">${esc(p.mode)}</span> open</td><td class="r num ${cls(p.pnl_usd)}">${susd(p.pnl_usd)}</td></tr>`).join("")}
         ${mw.map((w) => `<tr><td>${esc(w.name || "–")}</td><td class="mut">${esc(w.status)}</td><td></td></tr>`).join("")}</table>`
         : `<div class="empty">Keine Meme-Tokens im Blick. Waiting room ${esc(d.watch.room)} · Dip-Watch ${esc(d.watch.dip_watch)}.</div>`;
     } else {
@@ -545,7 +711,7 @@
     let h = "";
     if (tabPos === "pos") {
       h = pos.length ? `<table><tr><th>Coin</th><th></th><th>Agent</th><th class="r">Size</th><th class="r">Entry</th><th class="r">Mark</th><th class="r">Stop</th><th class="r">TP1</th><th class="r">Liq. price</th><th class="r">PnL (ROE %)</th><th></th></tr>${pos.map((p) => `<tr>
-        <td>${coin(p.market)} <b class="sdm ${sdCls(p.side)}">${esc(p.market)}</b></td><td><span class="tag ${p.side}">${p.side === "long" ? "Long" : "Short"} ${esc(p.lev || 1)}x</span> <span class="tag ${esc(p.mode)}">${esc(p.mode)}</span></td><td class="mut">${esc(AG_NAME[p.agent] || p.agent)}</td>
+        <td>${coin(p.market, false, p)} <b class="sdm ${sdCls(p.side)}">${esc(p.market)}</b></td><td><span class="tag ${p.side}">${p.side === "long" ? "Long" : "Short"} ${esc(p.lev || 1)}x</span> <span class="tag ${esc(p.mode)}">${esc(p.mode)}</span></td><td class="mut">${esc(AG_NAME[p.agent] || p.agent)}</td>
         <td class="r num">${usd(p.size_usd)}</td><td class="r num">${px(p.entry)}</td><td class="r num">${px(p.mark)}</td><td class="r num neg">${px(p.stop)}</td><td class="r num pos">${p.tp1 ? px(p.tp1) + (p.tp1_done ? " ✓" : "") : "–"}</td>
         <td class="r num org">${p.liq ? (p.mode === "LIVE" ? "" : "≈") + px(p.liq) : "–"}</td><td class="r num ${cls(p.pnl_usd)}">${susd(p.pnl_usd)} ${p.roe != null ? "(" + sp(p.roe, 1) + ")" : ""}</td>
         <td><a class="mut" target="_blank" rel="noopener" href="${p.kind === "perp" ? hlUrl(p.market) : "https://dexscreener.com/solana/" + encodeURIComponent(p.mint || "")}">↗</a></td></tr>`).join("")}</table>`
@@ -553,12 +719,12 @@
     } else if (tabPos === "hist") {
       const cl = d.closed_list || [];
       h = cl.length ? `<table><tr><th>Closed</th><th>Coin</th><th>Agent</th><th class="r">Entry</th><th class="r">Exit</th><th class="r">Size</th><th class="r">R</th><th>Rule</th><th class="r">PnL</th></tr>${cl.map((c) => `<tr>
-        <td class="num">${dt(c.closed_at)}</td><td>${coin(c.market)} <b class="${c.side === "long" ? "pos" : "neg"}">${c.side === "long" ? "Long" : "Short"}</b> ${esc(c.market)} ${esc(c.lev || 1)}x <span class="tag ${esc(c.mode)}">${esc(c.mode)}</span></td>
+        <td class="num">${dt(c.closed_at)}</td><td>${coin(c.market, false, c)} <b class="${c.side === "long" ? "pos" : "neg"}">${c.side === "long" ? "Long" : "Short"}</b> ${esc(c.market)} ${esc(c.lev || 1)}x <span class="tag ${esc(c.mode)}">${esc(c.mode)}</span></td>
         <td class="mut">${esc(AG_NAME[c.agent] || c.agent)}</td><td class="r num">${px(c.entry)}</td><td class="r num">${px(c.exit)}</td><td class="r num">${usd(c.size_usd)}</td><td class="r num ${cls(c.r_mult)}">${c.r_mult == null ? "–" : Number(c.r_mult).toFixed(2) + "R"}</td>
         <td class="why">${esc(c.reason)}</td><td class="r num ${cls(c.pnl_usd)}">${susd(c.pnl_usd)}</td></tr>`).join("")}</table>` : `<div class="empty">Saubere Historie: noch kein geschlossener Trade.</div>`;
     } else if (tabPos === "sig") {
       const ss = d.signals || [];
-      h = ss.length ? `<table><tr><th>Zeit</th><th>Agent</th><th>Setup</th><th>Ergebnis</th></tr>${ss.map((s) => `<tr><td class="num">${dt(s.ts)}</td><td><b>${esc(AG_NAME[s.agent] || s.agent)}</b></td><td>${esc(s.side)} ${esc(s.market)} <span class="why">${esc(s.why)}</span></td><td><span class="tag ${s.verdict}">${s.verdict === "go" ? "taken" : s.verdict === "observe" ? "shadow" : "blocked"}</span> <span class="why">${esc(s.reason)}</span></td></tr>`).join("")}</table>`
+      h = ss.length ? `<table><tr><th>Zeit</th><th>Agent</th><th>Setup</th><th>Ergebnis</th></tr>${ss.map((s) => `<tr><td class="num">${dt(s.ts)}</td><td><b>${esc(AG_NAME[s.agent] || s.agent)}</b></td><td>${esc(s.side)} ${coin(s.market, false, s)} ${esc(s.market)} <span class="why">${esc(s.why)}</span></td><td><span class="tag ${s.verdict}">${s.verdict === "go" ? "taken" : s.verdict === "observe" ? "shadow" : "blocked"}</span> <span class="why">${esc(s.reason)}</span></td></tr>`).join("")}</table>`
         : `<div class="empty">Noch keine Signale und keine Blocks.</div>`;
     } else if (tabPos === "chk") {
       const ck = d.agent_checks || [], now = Date.now() / 1000, reg = d.regimes || {};
