@@ -561,14 +561,22 @@
     const items = closed.concat(opens).sort((a, b) => a.ts - b.ts);
     // spread overlapping logos into lanes
     const laneLast = [];
+    // GB-121: lanes alternate on the axis (0), above (-1, -2..) and below (+1, +2..) so every icon stays centered on its time
+    const laneOff = (l) => l === 0 ? 0 : (l % 2 ? -Math.ceil(l / 2) : l / 2);
     const dots = items.map((it) => {
       const x = xp(it.ts); let lane = laneLast.findIndex((lx) => x - lx >= 7); if (lane < 0) { lane = laneLast.length; } laneLast[lane] = x;
+      const off = laneOff(lane);
       const k = it.open ? "o" : it.pnl > 0 ? "w" : "l";
       const title = `${dt(it.ts)} · ${it.market} ${it.side || ""} · ${it.open ? "offen " + susd(it.pnl) : susd(it.pnl)}`;
-      return `<span class="ddot ${k}" style="left:${x.toFixed(2)}%;top:${lane * 26}px" title="${esc(title)}">${coin(it.market, false, it.o)}<i></i></span>`;
+      return `<span class="ddot ${k}" style="left:${x.toFixed(2)}%;top:calc(50% + ${off * 26}px)" title="${esc(title)}">${off ? `<b class="stem" style="${off < 0 ? `top:10px;height:${-off * 26}px` : `bottom:10px;height:${off * 26}px`}"></b>` : ""}${coin(it.market, false, it.o)}<i></i></span>`;
     }).join("");
+    const offs = laneLast.map((_, l) => laneOff(l));
+    const up = Math.max(0, ...offs.map((o) => -o)), down = Math.max(0, ...offs);
     const lanes = Math.max(1, laneLast.length);
     const hours = [0, 6, 12, 18, 24].map((h) => `<span style="left:${h / 24 * 100}%" class="${h === 0 ? "s" : h === 24 ? "e" : ""}">${String(h).padStart(2, "0")}</span>`).join("");
+    // GB-121: small legend under the timeline, only for result kinds that occur today; no trades today -> no timeline block
+    const legend = [[items.some((it) => !it.open && it.pnl > 0), "w", "Gewinn"], [items.some((it) => !it.open && !(it.pnl > 0)), "l", "Verlust"], [items.some((it) => it.open), "o", "Offen"]]
+      .filter((x) => x[0]).map((x) => `<span><i class="k ${x[1]}"></i>${x[2]}</span>`).join("");
     const day = d.schedule && d.schedule.mode === "24h";
     const html = `<div class="dvring"><svg viewBox="0 0 72 72" aria-hidden="true"><defs><linearGradient id="dvg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3ad1e6"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs>` +
       `<circle class="trk" cx="36" cy="36" r="30"/><circle class="prg" id="dayring" cx="36" cy="36" r="30" stroke="url(#dvg)" stroke-dasharray="${RING_C.toFixed(2)}" stroke-dashoffset="${(dayRing == null ? RING_C : dayRing).toFixed(2)}"/></svg>` +
@@ -579,8 +587,9 @@
       `<div class="dvloss"><div class="lbl">Tages-Verlustbudget${pct != null ? " (" + pct.toFixed(pct % 1 ? 1 : 0) + " %)" : ""} <b class="num ${used >= 0.8 ? "neg" : used >= 0.5 ? "org" : ""}">${Math.round(used * 100)} %</b></div>` +
       `<div class="lbar"><i id="dlossb" class="${used >= 0.8 ? "hot" : used >= 0.5 ? "warn" : ""}" style="width:${(used * 100).toFixed(1)}%"></i></div>` +
       `<div class="mut num">${usd(usedUsd)} von ${usd(lim)} verbraucht${r.stopped ? ' · <span class="org">Session-Stop aktiv</span>' : ""}</div></div>` +
-      `<div class="dvtl"><div class="lbl">Trades heute <span class="mut">· <i class="k w"></i>Gewinn <i class="k l"></i>Verlust <i class="k o"></i>offen</span></div>` +
-      `<div class="dtl" style="height:${lanes * 26 + 6}px"><span class="dnow" id="daynow" style="left:${xp(now).toFixed(2)}%"></span>${dots || '<span class="mut dnone">Noch keine Trades heute.</span>'}</div><div class="dhrs num">${hours}</div></div>`;
+      (items.length ? `<div class="dvtl">` +
+      `<div class="dtl" style="height:${(up + down) * 26 + 30}px"><span class="dnow" id="daynow" style="left:${xp(now).toFixed(2)}%"></span>${dots}</div><div class="dhrs num">${hours}</div>` +
+      (legend ? `<div class="dleg">${legend}</div>` : "") + `</div>` : "");
     if (el.dataset.h !== html) {
       const first = el.dataset.h == null;
       el.innerHTML = html; el.dataset.h = html;
