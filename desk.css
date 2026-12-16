@@ -337,3 +337,10 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
   .tw td .why{white-space:normal;min-width:180px}
   .sb td{height:auto}
 }
+
+/* GB-120 o81 logo */
+.logo{background:transparent!important;padding:0;overflow:visible}
+.logo .o81logo{width:100%;height:100%;display:block;border-radius:8px}
+.logo .o81logo{animation:logoglow 1.8s ease-out .3s 1 both}
+@keyframes logoglow{0%{filter:drop-shadow(0 0 0 rgba(57,255,136,0))}35%{filter:drop-shadow(0 0 9px rgba(58,209,230,.9)) drop-shadow(0 0 16px rgba(57,255,136,.55))}100%{filter:drop-shadow(0 0 0 rgba(57,255,136,0))}}
+@media(prefers-reduced-motion:reduce){.logo .o81logo{animation:none!important;filter:none}}

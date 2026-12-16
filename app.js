@@ -2,6 +2,8 @@
    live ticks via the tunnel (live.json), candles + market context straight from Hyperliquid's public API (memes: GeckoTerminal).
    Every number shown comes from the desk's state or the public market API. No secrets in this file. */
 (() => {
+  // GB-120: "o81" monogram logo (short for olli81), inline SVG
+  const LOGO = `<svg class="o81logo" aria-hidden="true" focusable="false" viewBox="0 0 64 64"> <defs> <linearGradient id="o81g" x1="4" y1="58" x2="60" y2="6" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3ad1e6"/><stop offset=".48" stop-color="#4f7cff"/><stop offset="1" stop-color="#39ff88"/></linearGradient> <linearGradient id="o81b" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#141a22"/><stop offset="1" stop-color="#07090c"/></linearGradient> </defs> <rect x="1.5" y="1.5" width="61" height="61" rx="16" fill="url(#o81b)" stroke="url(#o81g)" stroke-width="2"/> <g fill="none" stroke="url(#o81g)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"> <circle cx="16.5" cy="34" r="9.3"/> <circle cx="35.2" cy="26.2" r="6.6"/> <circle cx="35.2" cy="41.2" r="8.2"/> <path d="M25.8 34c3.2 0 3.6-3.4 4.2-5.2"/> <path d="M46.6 26.2l5.2-4.2v27"/> <path d="M47.4 49h9"/> </g> </svg>`;
   const LS_KEY = "desk_data_path";
   const HL = "https://api.hyperliquid.xyz/info";
   const TF_MS = { "1m": 60e3, "5m": 300e3, "15m": 900e3, "1h": 3600e3, "4h": 14400e3, "1d": 86400e3 };
@@ -72,7 +74,7 @@
     return localStorage.getItem(LS_KEY);
   }
   function gate() {
-    $("#app").innerHTML = `<div class="gate"><div class="brand" style="justify-content:center"><span class="logo">o8</span>olli81 Trading Desk</div><h1>Zugang einrichten</h1>
+    $("#app").innerHTML = `<div class="gate"><div class="brand" style="justify-content:center"><span class="logo">${LOGO}</span>olli81 Trading Desk</div><h1>Zugang einrichten</h1>
       <p class="mut">Füge den Zugangscode aus dem Chat ein. Das ist nur einmal nötig.</p>
       <input id="dpIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Zugangscode"><button id="dpBtn">SPEICHERN</button></div>`;
     $("#dpBtn").onclick = () => { let v = ($("#dpIn").value || "").trim(); const m = v.match(/[#&?]d=([^&]+)/); if (m) v = decodeURIComponent(m[1]);
@@ -83,7 +85,7 @@
   function build() {
     $("#app").innerHTML = `
     <div class="hdr">
-      <div><div class="brand"><span class="logo">o8</span><span>olli81</span><span class="sub">Trading Desk</span></div></div>
+      <div><div class="brand"><span class="logo">${LOGO}</span><span>olli81</span><span class="sub">Trading Desk</span></div></div>
       <div class="clock num" id="clock">--:--:--<small>Europe/Berlin</small></div>
     </div>
     <div class="hrow">
@@ -409,6 +411,7 @@
     let s = 0; return ev.map(([t, dv]) => { s += dv; return [t, +s.toFixed(3)]; });
   }
   function stratSvg(list) {
+    // GB-120: each card is an inline <svg> built by curveCard (gradient line, area, bot head)
     for (const k in stratHover) delete stratHover[k];
     if (!list.some((a) => (a.curve || []).length)) return '<div class="mut" style="padding:12px 4px">Noch keine geschlossenen Paper-Trades.</div>';
     const tot = list.reduce((s, a) => s + Number(a.net || 0), 0), n = list.reduce((s, a) => s + (a.trades || 0), 0);
