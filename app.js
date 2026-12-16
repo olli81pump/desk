@@ -162,6 +162,19 @@
     series.oi = minis.oi.addHistogramSeries({ priceLineVisible: false });
     series.fu = minis.fu.addLineSeries({ color: "#3ad1e6", lineWidth: 2, priceLineVisible: false, priceFormat: { type: "price", precision: 4, minMove: 0.0001 } });
     setInterval(clock, 1000); clock(); setInterval(dayTick, 1000);
+    // GB-120 mobile: collapsible secondary sections (mini charts, OI/Funding/Risk); state remembered per device
+    document.querySelectorAll(".g3").forEach((g, gi) => {
+      const key = "desk_fold_" + gi; let folded = false; try { folded = localStorage.getItem(key) === "1"; } catch (e) {}
+      g.classList.toggle("folded", folded);
+      g.querySelectorAll(".card").forEach((c) => {
+        const h = c.querySelector(".mh"); if (!h) return;
+        const b = document.createElement("button"); b.type = "button"; b.className = "fold"; b.setAttribute("aria-label", "Ein-/ausklappen");
+        b.innerHTML = '<span class="fchev"></span>'; h.appendChild(b);
+        b.onclick = () => { const f = !g.classList.contains("folded"); g.classList.toggle("folded", f); try { localStorage.setItem(key, f ? "1" : "0"); } catch (e) {}
+          if (!f) setTimeout(() => window.dispatchEvent(new Event("resize")), 50); };
+      });
+    });
+    let rsz = 0; window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(layoutActivity, 150); });
     uiBuilt = true;
   }
   function clock() { $("#clock").innerHTML = new Date().toLocaleTimeString("de-DE", { timeZone: TZ, hour12: false }) + "<small>Europe/Berlin</small>"; }
@@ -495,14 +508,33 @@
     (d.trades || []).forEach((t) => items.push({ ts: t.ts, t }));
     (d.signals || []).filter((s) => s.verdict === "skip").forEach((s) => items.push({ ts: s.ts, s }));
     items.sort((a, b) => b.ts - a.ts);
-    const html = items.slice(0, 6).map((it) => {
+    const chips = items.slice(0, 14).map((it) => {
       const k = it.t ? `t${it.t.pos_id}${it.t.action}${it.ts}` : `s${it.ts}${it.s.agent}`; const fresh = !seenChips.has(k); seenChips.add(k);
       if (it.t) { const t = it.t, op = t.action === "open";
         return `<span class="chip ${op ? "" : t.pnl_usd >= 0 ? "g" : "r"}" style="${fresh ? "" : "animation:none"}" title="${esc(dt(t.ts))} · ${esc(t.reason || "")}">${coin(t.market, false, t)}<b class="${t.side === "long" ? "pos" : "neg"}">${op ? (t.side === "long" ? "Long" : "Short") : t.action === "partial" ? "TP1" : t.pnl_usd >= 0 ? "Closed" : "Stopped"}</b> ${esc(t.market)} ${op ? usd(t.size_usd) : `<span class="${cls(t.pnl_usd)}">${susd(t.pnl_usd)}</span>`} <span class="mut">${hm(t.ts)}</span></span>`; }
       const s = it.s;
       return `<span class="chip o" style="${fresh ? "" : "animation:none"}" title="${esc(dt(s.ts))}">${coin(s.market, false, s)}<b>Blocked</b> <span class="org">${esc(AG_NAME[s.agent] || s.agent)} ${esc(s.side)} ${esc(s.market)}: ${esc(String(s.reason).slice(0, 48))}</span> <span class="mut">${hm(s.ts)}</span></span>`;
-    }).join("");
-    $("#acts").innerHTML = html || `<span class="mut">Noch keine Aktivität: kein Signal, kein Trade, kein Block.</span>`;
+    });
+    const el = $("#acts");
+    if (!chips.length) { if (el.dataset.h !== "empty") { el.innerHTML = `<span class="mut">Noch keine Aktivität: kein Signal, kein Trade, kein Block.</span>`; el.dataset.h = "empty"; el.classList.remove("mq"); } return; }
+    // GB-120: auto-scrolling activity strip (seamless loop, slower than the bottom ticker), static when prefers-reduced-motion
+    const row = chips.join("");
+    const html = RM() ? row : `<div class="arun"><div class="agrp">${row}</div><div class="agrp" aria-hidden="true">${row}</div></div>`;
+    el.classList.toggle("mq", !RM());
+    if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; layoutActivity(); }
+  }
+  function layoutActivity() {
+    const el = $("#acts"), run = el && el.querySelector(".arun"), grp = el && el.querySelector(".agrp"); if (!run || !grp) return;
+    // repeat the chips inside each half until one half is at least as wide as the strip (no gaps in the loop)
+    if (!grp.dataset.base) grp.dataset.base = grp.innerHTML;
+    grp.innerHTML = grp.dataset.base;
+    const cw = el.clientWidth || 1; let guard = 0;
+    while (grp.scrollWidth < cw + 40 && guard++ < 8) grp.innerHTML += grp.dataset.base;
+    const dup = el.querySelectorAll(".agrp")[1]; if (dup) dup.innerHTML = grp.innerHTML;
+    // speed: about 40 % of the bottom ticker's px/s (ticker moves half its track in 40 s)
+    const tk = $("#ticker"); const tickSpeed = tk && tk.scrollWidth > 0 ? (tk.scrollWidth / 2) / 40 : 60;
+    const speed = Math.max(8, Math.min(30, tickSpeed * 0.4));
+    run.style.animationDuration = Math.max(20, grp.scrollWidth / speed).toFixed(1) + "s";
   }
 
   // ---------------------------------------------------------------- GB-120: modern animated daily session view (24h shift = Kalendertag, 00:00 Berlin)
@@ -757,6 +789,7 @@
       return `<span>${coin(m)} <b class="sdm ${openSide(m)}">${esc(m)}-USD</b> ${px(mk)} <span class="${cls(ch)}">${ch == null ? "" : (ch >= 0 ? "▲" : "▼") + Math.abs(ch).toFixed(2) + "%"}</span> <span class="mut">funding ${fu == null || isNaN(fu) ? "–" : Number(fu).toFixed(4) + "%"}</span></span>`; }).join("");
     const html = parts + parts + parts + parts;
     if ($("#ticker").dataset.h !== html) { $("#ticker").innerHTML = html; $("#ticker").dataset.h = html; }
+    layoutActivity();
   }
 
   async function loadState() {

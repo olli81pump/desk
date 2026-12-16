@@ -268,3 +268,72 @@ tbody tr:hover td{background:rgba(255,255,255,.025)}
   .spulse{opacity:0!important}
   .dvring .prg,.dnow,.lbar i{transition:none!important}
 }
+
+/* GB-120 auto-scrolling Activity strip */
+.acts.mq{overflow:hidden;flex-wrap:nowrap!important;-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
+.acts.mq .arun{display:flex;flex:none;width:max-content;animation:amq 60s linear infinite;will-change:transform}
+.acts.mq .agrp{display:flex;gap:8px;padding-right:8px;flex:none}
+.acts.mq:hover .arun,.acts.mq:active .arun,.acts.mq:focus-within .arun{animation-play-state:paused}
+@keyframes amq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media(max-width:560px){.act{flex-wrap:nowrap}.acts.mq{flex-wrap:nowrap}}
+@media(prefers-reduced-motion:reduce){.acts.mq .arun{animation:none!important}}
+
+/* GB-120 mobile / iPhone */
+.fold{display:none}
+html{background:var(--bg)}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+.tick{padding-bottom:env(safe-area-inset-bottom);height:calc(30px + env(safe-area-inset-bottom))}
+@media(max-width:760px){
+  body{font-size:14px;-webkit-text-size-adjust:100%}
+  #app{padding:6px 8px calc(46px + env(safe-area-inset-bottom))}
+  .brand{font-size:17px}.logo{width:28px;height:28px;font-size:12px}
+  .clock{font-size:17px}.clock small{font-size:11px}
+  /* compact key numbers at the top */
+  .hrow{grid-template-columns:1fr 1fr;gap:4px 12px;margin-top:4px;align-items:end}
+  .big .lbl,.eq .lbl,.stat span{font-size:11px}
+  .big b{font-size:22px}.eq b{font-size:20px}.eq .d{font-size:13px}
+  .stats{grid-column:1/3;gap:4px 14px;justify-content:flex-start}
+  .stat b{font-size:14px}
+  .prog{grid-column:1/3;text-align:left;min-width:0}.prog .t{font-size:13px}
+  .pills{gap:5px;margin:6px 0}.pill,.badge{font-size:12px;padding:3px 8px}
+  .act{margin:6px 0}
+  .card{padding:8px}
+  .g2,.g3,.gpos{gap:8px}
+  /* readable tables inside horizontal scroll containers, sticky first column */
+  table{font-size:14px}
+  th{font-size:12px;padding:6px 6px}
+  td{padding:8px 6px}
+  .tw{overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;max-width:100%}
+  .tw table th:first-child,.tw table td:first-child{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:1px 0 0 var(--line)}
+  .sb tr.you td:first-child{background:#1a0f0e}.sb tr.hot td:first-child{background:#1a130a}.sb tr.win td:first-child{background:#0d1a11}
+  .why,.mut,small{font-size:12px}
+  .lbl{font-size:12px}
+  .kv,.srcs,.shc,.stip,.slegs{font-size:13px}
+  .chip{font-size:13px;padding:6px 10px}
+  .st,.tag{font-size:12px}
+  /* tap targets >= 44px */
+  .tabs{gap:4px 6px;flex-wrap:wrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .tabs .t{min-height:44px;display:inline-flex;align-items:center;padding:0 8px;font-size:14px}
+  .btn{min-height:44px;min-width:44px;font-size:14px;padding:6px 12px}
+  .tfs .btn{padding:6px 9px}
+  .syms .btn{min-height:44px}
+  .gate input,.gate button{font-size:16px;min-height:46px}
+  a{min-height:24px}
+  /* collapsible secondary sections */
+  .fold{display:inline-grid;place-items:center;width:44px;height:44px;margin:-8px -6px -8px 4px;background:transparent;border:0;color:var(--mut);cursor:pointer}
+  .fchev{width:9px;height:9px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translate(-2px,-2px);transition:transform .25s}
+  .g3.folded .fchev{transform:rotate(-45deg)}
+  .g3.folded .card > :not(.mh){display:none}
+  .g3.folded .card{padding-bottom:4px}
+  .mh{min-height:36px}
+  .dayv{padding:8px}
+  .foot{font-size:12px}
+}
+@media(max-width:380px){.big b{font-size:20px}.eq b{font-size:18px}}
+@media(max-width:760px){
+  /* wide tables scroll sideways instead of squeezing columns (status text no longer breaks letter by letter) */
+  .tw table{width:max-content;min-width:100%}
+  .tw .st{white-space:nowrap;max-width:none}
+  .tw td .why{white-space:normal;min-width:180px}
+  .sb td{height:auto}
+}
