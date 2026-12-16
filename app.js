@@ -182,7 +182,7 @@
           if (!f) setTimeout(() => window.dispatchEvent(new Event("resize")), 50); };
       });
     });
-    let rsz = 0; window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(layoutActivity, 150); });
+    let rsz = 0; window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { layoutActivity(); layoutTicker(); }, 150); });
     uiBuilt = true;
   }
   function clock() { $("#clock").innerHTML = new Date().toLocaleTimeString("de-DE", { timeZone: TZ, hour12: false }) + "<small>Europe/Berlin</small>"; }
@@ -533,17 +533,22 @@
     if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; layoutActivity(); }
   }
   function layoutActivity() {
-    const el = $("#acts"), run = el && el.querySelector(".arun"), grp = el && el.querySelector(".agrp"); if (!run || !grp) return;
+    const el = $("#acts"), run = el && el.querySelector(".arun"), grp = el && el.querySelector(".agrp"); if (!run || !grp) { layoutTicker(); return; }
     // repeat the chips inside each half until one half is at least as wide as the strip (no gaps in the loop)
     if (!grp.dataset.base) grp.dataset.base = grp.innerHTML;
     grp.innerHTML = grp.dataset.base;
     const cw = el.clientWidth || 1; let guard = 0;
     while (grp.scrollWidth < cw + 40 && guard++ < 8) grp.innerHTML += grp.dataset.base;
     const dup = el.querySelectorAll(".agrp")[1]; if (dup) dup.innerHTML = grp.innerHTML;
-    // speed: about 40 % of the bottom ticker's px/s (ticker moves half its track in 40 s)
-    const tk = $("#ticker"); const tickSpeed = tk && tk.scrollWidth > 0 ? (tk.scrollWidth / 2) / 40 : 60;
-    const speed = Math.max(8, Math.min(30, tickSpeed * 0.4));
-    run.style.animationDuration = Math.max(20, grp.scrollWidth / speed).toFixed(1) + "s";
+    // GB-123: activity strip and bottom coin ticker scroll at the same constant speed (px/s), duration from content width
+    run.style.animationDuration = Math.max(20, grp.scrollWidth / MARQUEE_SPEED).toFixed(2) + "s";
+    layoutTicker();
+  }
+  const MARQUEE_SPEED = 30; // px per second for both marquees
+  function layoutTicker() {
+    const tk = $("#ticker"); if (!tk || !(tk.scrollWidth > 0)) return;
+    // the ticker track holds 4 copies; the loop moves half the track (-50 %), i.e. 2 copies
+    tk.style.animationDuration = (tk.scrollWidth / 2 / MARQUEE_SPEED).toFixed(2) + "s";
   }
 
   // ---------------------------------------------------------------- GB-120: modern animated daily session view (24h shift = Kalendertag, 00:00 Berlin)
@@ -807,7 +812,7 @@
       return `<span>${coin(m)} <b class="sdm ${openSide(m)}">${esc(m)}-USD</b> ${px(mk)} <span class="${cls(ch)}">${ch == null ? "" : (ch >= 0 ? "▲" : "▼") + Math.abs(ch).toFixed(2) + "%"}</span> <span class="mut">funding ${fu == null || isNaN(fu) ? "–" : Number(fu).toFixed(4) + "%"}</span></span>`; }).join("");
     const html = parts + parts + parts + parts;
     if ($("#ticker").dataset.h !== html) { $("#ticker").innerHTML = html; $("#ticker").dataset.h = html; }
-    layoutActivity();
+    layoutActivity(); layoutTicker();
   }
 
   async function loadState() {

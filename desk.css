@@ -368,3 +368,5 @@ td .coin,.tick .coin,.stab .coin{position:relative;top:-1.25px}
 .dleg i.k{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none}
 .dleg i.k.w{background:var(--grn)}.dleg i.k.l{background:var(--red)}.dleg i.k.o{background:var(--blu)}
 .ddot.o i{background:var(--blu)!important}
+/* GB-123: bottom coin ticker pauses on hover/touch like the activity strip */
+.tick:hover .in,.tick:active .in,.tick:focus-within .in{animation-play-state:paused}
