@@ -68,16 +68,22 @@
   function dataPath() {
     const h = (location.hash || "").replace(/^#/, "");
     let v = null;
-    if (h.startsWith("d=")) { const cut = h.search(/[&/]/); v = decodeURIComponent(cut === -1 ? h.slice(2) : h.slice(2, cut)); }
+    if (h.startsWith("d=") || h.startsWith("k=")) { const cut = h.search(/[&/]/); v = decodeURIComponent(cut === -1 ? h.slice(2) : h.slice(2, cut)); }
     v = v || new URLSearchParams(location.search).get("d");
     if (v && v.length >= 20) { localStorage.setItem(LS_KEY, v); if (location.hash) history.replaceState(null, "", location.pathname); return v; }
     return localStorage.getItem(LS_KEY);
   }
+  window.addEventListener("hashchange", () => {
+    const h = (location.hash || "").replace(/^#/, "");
+    if (!(h.startsWith("d=") || h.startsWith("k="))) return;
+    const before = localStorage.getItem(LS_KEY); const v = dataPath();
+    if (v && v !== before) location.reload();
+  });
   function gate() {
     $("#app").innerHTML = `<div class="gate"><div class="brand" style="justify-content:center"><span class="logo">${LOGO}</span>olli81 Trading Desk</div><h1>Zugang einrichten</h1>
       <p class="mut">Füge den Zugangscode aus dem Chat ein. Das ist nur einmal nötig.</p>
       <input id="dpIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Zugangscode"><button id="dpBtn">SPEICHERN</button></div>`;
-    $("#dpBtn").onclick = () => { let v = ($("#dpIn").value || "").trim(); const m = v.match(/[#&?]d=([^&]+)/); if (m) v = decodeURIComponent(m[1]);
+    $("#dpBtn").onclick = () => { let v = ($("#dpIn").value || "").trim(); const m = v.match(/[#&?][dk]=([^&]+)/); if (m) v = decodeURIComponent(m[1]);
       if (v.length < 20) return; localStorage.setItem(LS_KEY, v); location.reload(); };
   }
 
