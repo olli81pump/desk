@@ -309,9 +309,9 @@
     }
     list.forEach((a, i) => {
       const c = COLS[i % COLS.length]; const cv = a.curve || []; if (!cv.length) return;
-      let dpath = "M" + L + "," + Y(0).toFixed(1);
-      cv.forEach(([t, v]) => { dpath += " L" + X(t).toFixed(1) + "," + Y(0).toFixed(1) + " L" + X(t).toFixed(1) + "," + Y(v).toFixed(1); });
-      dpath += " L" + (W - R).toFixed(1) + "," + Y(cv[cv.length - 1][1]).toFixed(1);
+      let dpath = "M" + L + "," + Y(0).toFixed(1), prev = 0;
+      cv.forEach(([t, v]) => { dpath += " L" + X(t).toFixed(1) + "," + Y(prev).toFixed(1) + " L" + X(t).toFixed(1) + "," + Y(v).toFixed(1); prev = v; });
+      dpath += " L" + (W - R).toFixed(1) + "," + Y(prev).toFixed(1);
       g += '<path d="' + dpath + '" fill="none" stroke="' + c + '" stroke-width="2"/>';
       const last = cv[cv.length - 1];
       g += '<circle cx="' + (W - R).toFixed(1) + '" cy="' + Y(last[1]).toFixed(1) + '" r="3" fill="' + c + '"/>';
