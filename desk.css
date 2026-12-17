@@ -370,3 +370,7 @@ td .coin,.tick .coin,.stab .coin{position:relative;top:-1.25px}
 .ddot.o i{background:var(--blu)!important}
 /* GB-123: bottom coin ticker pauses on hover/touch like the activity strip */
 .tick:hover .in,.tick:active .in,.tick:focus-within .in{animation-play-state:paused}
+/* GB-124 AKTIEN PERP watch list chips */
+.apw{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;line-height:1.5}
+.apw .apc{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+@media (max-width:640px){.apw{gap:3px 8px;font-size:11px}}

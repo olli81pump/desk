@@ -7,13 +7,19 @@
   const LS_KEY = "desk_data_path";
   const HL = "https://api.hyperliquid.xyz/info";
   const TF_MS = { "1m": 60e3, "5m": 300e3, "15m": 900e3, "1h": 3600e3, "4h": 14400e3, "1d": 86400e3 };
-  const AG_NAME = { chief: "CHIEF", guard: "GUARD", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memes: "MEMES", memeperp: "MEME PERP" };
+  const AG_NAME = { chief: "CHIEF", guard: "GUARD", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memes: "MEMES", memeperp: "MEME PERP", aktienperp: "AKTIEN PERP" };
   const ngLine = (d) => { const g = d.news_guard; if (!g || !g.line) return "";
     return '<div class="why" style="margin:4px 4px 0">' + (g.macro_active ? '<b class="org">NEWS-Guard</b>: ' : "<b>NEWS-Guard</b>: ") + esc(g.line) + "</div>"; };
   const mpWatchLine = (d) => { const m = d.memeperp; if (!m || !(m.watch || []).length) return "";
     const f = (x) => x >= 1e9 ? (x / 1e9).toFixed(2) + "B" : (x / 1e6).toFixed(1) + "M";
     return '<div class="why" style="margin:8px 4px 0">MEME PERP Watchlist' + (m.auto ? " (Top " + esc(m.top_n) + " nach Open Interest" + (m.refreshed ? ", Stand " + hm(m.refreshed) : "") + ")" : " (feste Liste)") + ": " +
       m.watch.map((w) => "<b>" + esc(w.coin) + "</b> $" + f(w.oi_usd)).join(" · ") + ((m.open_only || []).length ? " · nur Verwaltung (offen): " + m.open_only.map(esc).join(", ") : "") + "</div>"; };
+  // GB-124: AKTIEN PERP watch list (top N HIP-3 stock perps by open interest, leverage per market)
+  const apWatchLine = (d) => { const m = d.aktienperp; if (!m || !m.enabled || !(m.watch || []).length) return "";
+    const f = (x) => x >= 1e9 ? (x / 1e9).toFixed(2) + "B" : (x / 1e6).toFixed(0) + "M";
+    return '<div class="why apw" style="margin:6px 4px 0">AKTIEN PERP Watchlist (Top ' + esc(m.top_n) + " nach Open Interest" + (m.refreshed ? ", Stand " + hm(m.refreshed) : "") + "): " +
+      m.watch.map((w) => '<span class="apc">' + coin(w.coin) + "<b>" + esc(w.sym) + "</b> $" + f(w.oi_usd) + ' <span class="mut">' + esc(w.lev) + "x</span></span>").join(" ") +
+      (m.weekend_block ? ' <span class="org">' + esc(m.weekend_block) + "</span>" : "") + (m.live ? "" : ' <span class="mut">· PAPER</span>') + "</div>"; };
   const COIN = { BTC: ["#f7931a", "₿"], ETH: ["#627eea", "Ξ"], SOL: ["#9945ff", "S"], XRP: ["#2a2f36", "X"], BNB: ["#f3ba2f", "B"], HYPE: ["#50d2c1", "H"], DOGE: ["#c2a633", "D"] };
   let state = null, tick = null, liveOrigin = localStorage.getItem("desk_live_origin") || "";
   let sel = localStorage.getItem("desk_sel") || "BTC", tf = localStorage.getItem("desk_tf") || "5m";
@@ -43,7 +49,7 @@
   const hue = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h} 45% 38%)`; };
   const coin = (m, big, o) => {
     const sym = String(m || "?"), meme = !!(o && typeof o === "object" && o.kind === "meme");
-    const c = COIN[sym] || [meme ? hue(sym) : "#3a3f47", sym.replace(/^k(?=[A-Z])/, "").slice(0, 1).toUpperCase()];
+    const c = COIN[sym] || [meme ? hue(sym) : "#3a3f47", sym.replace(/^[a-z0-9]+:/, "").replace(/^k(?=[A-Z])/, "").slice(0, 1).toUpperCase()];
     let src = "", base = "";
     const mi = meme ? coinImg(o) : "";
     if (mi) src = mi;
@@ -237,6 +243,12 @@
       const uni = (j[0] || {}).universe || [];
       uni.forEach((u, i) => { const c = (j[1] || [])[i] || {}; ctxs[u.name] = { mark: +c.markPx, prev: +c.prevDayPx, vol: +c.dayNtlVlm, funding: +c.funding * 100, oi: +c.openInterest, maxLev: u.maxLeverage }; });
     } catch (e) { /* keep last */ }
+    // GB-124: HIP-3 stock perps (xyz:NVDA ...) live on their own dex; fetch only when one is open/watched
+    for (const dex of [...new Set(perpsList().filter((m) => m.includes(":")).map((m) => m.split(":")[0]))]) {
+      try { const j = await hlPost({ type: "metaAndAssetCtxs", dex });
+        ((j[0] || {}).universe || []).forEach((u, i) => { const c = (j[1] || [])[i] || {}; ctxs[u.name] = { mark: +c.markPx, prev: +c.prevDayPx, vol: +c.dayNtlVlm, funding: +c.funding * 100, oi: +c.openInterest, maxLev: u.maxLeverage }; });
+      } catch (e) { /* keep last */ }
+    }
     const end = Date.now(), start = end - 300e3 * 30;
     await Promise.all(perpsList().map(async (m) => {
       try { const r = await hlPost({ type: "candleSnapshot", req: { coin: m, interval: "5m", startTime: start, endTime: end } });
@@ -328,7 +340,7 @@
 
   // ---------------------------------------------------------------- render
   // ---------------------------------------------------------------- GB-120: modern animated per-strategy equity curves with bot heads
-  const BOT_COL = { trend: "#3b82f6", news: "#ff9f0a", memes: "#d946ef", memeperp: "#3ad1e6", range: "#a78bfa", funding: "#f5c542", flush: "#ff7a1a", chief: "#e5e7eb", guard: "#94a3b8", all: "#eef0f3" };
+  const BOT_COL = { trend: "#3b82f6", news: "#ff9f0a", memes: "#d946ef", memeperp: "#3ad1e6", aktienperp: "#84cc16", range: "#a78bfa", funding: "#f5c542", flush: "#ff7a1a", chief: "#e5e7eb", guard: "#94a3b8", all: "#eef0f3" };
   const botCol = (a) => BOT_COL[a] || hue(a).replace("38%", "58%");
   // round robot head, one face per strategy; the ring is green/red with the curve
   function botHead(agent, ring, size) {
@@ -338,6 +350,7 @@
     else if (agent === "news") face = `<rect x="8.3" y="10.6" width="2.6" height="2.6" rx=".6" fill="${c}"/><rect x="13.1" y="10.6" width="2.6" height="2.6" rx=".6" fill="${c}"/><rect x="9.6" y="15" width="4.8" height="1.3" rx=".65" fill="${c}"/>`;
     else if (agent === "memes") face = `<circle cx="9.6" cy="12" r="1.5" fill="${c}"/><path d="M13.1 12.1 q1.3 -1.6 2.6 0" stroke="${c}" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M9.3 15 q2.7 2.6 5.4 0" stroke="${c}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`;
     else if (agent === "memeperp") face = `<path d="M8.2 11.2 l2.6 1 l-2.6 1z M15.8 11.2 l-2.6 1 l2.6 1z" fill="${c}"/><path d="M9.4 15.4 h5.2" stroke="${c}" stroke-width="1.3" stroke-linecap="round"/><path d="M10.4 15.4 v1.2 M13.6 15.4 v1.2" stroke="${c}" stroke-width="1"/>`;
+    else if (agent === "aktienperp") face = `<path d="M9.6 9.6 v5 M14.4 9.2 v5" stroke="${c}" stroke-width=".9" stroke-linecap="round"/><rect x="8.7" y="10.6" width="1.8" height="2.8" rx=".4" fill="${c}"/><rect x="13.5" y="10.1" width="1.8" height="2.8" rx=".4" fill="${c}"/><path d="M9.6 16.2 l1.6 -1 l1.4 .7 l1.9 -1.4" stroke="${c}" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
     else if (agent === "range") face = `<rect x="7.6" y="10.4" width="8.8" height="3.2" rx="1.6" fill="${c}" opacity=".9"/><circle cx="10" cy="12" r=".9" fill="${dk}"/><circle cx="14" cy="12" r=".9" fill="${dk}"/><path d="M10 15.6 h4" stroke="${c}" stroke-width="1.3" stroke-linecap="round"/>`;
     else if (agent === "funding") face = `<circle cx="9.7" cy="12" r="1.3" fill="${c}"/><circle cx="14.3" cy="12" r="1.3" fill="${c}"/><circle cx="12" cy="15.6" r="1.1" fill="none" stroke="${c}" stroke-width="1.1"/>`;
     else if (agent === "flush") face = `<path d="M8.3 11 l2.6 1.2 M15.7 11 l-2.6 1.2" stroke="${c}" stroke-width="1.4" stroke-linecap="round"/><circle cx="9.8" cy="12.8" r="1" fill="${c}"/><circle cx="14.2" cy="12.8" r="1" fill="${c}"/><path d="M9.8 15.8 l1.1 -1 l1.1 1 l1.1 -1 l1.1 1" stroke="${c}" stroke-width="1.1" fill="none" stroke-linecap="round"/>`;
@@ -660,7 +673,7 @@
         <td class="r num">${sesT.length}</td><td class="r num hide-m">${w}/${sesT.length - w}</td><td class="r num ${cls(earned)}">${susd(earned)}</td>
         <td><span class="st ${stc}" title="${esc(a.text)}">${esc(label)}${a.text ? " · " + esc(a.text) : ""}</span></td></tr>`);
     }
-    $("#sb").innerHTML = `<table class="sb">${head}${rows.join("")}</table>` + mpWatchLine(d) + ngLine(d);
+    $("#sb").innerHTML = `<table class="sb">${head}${rows.join("")}</table>` + mpWatchLine(d) + apWatchLine(d) + ngLine(d);
     const blk = (d.signals || []).filter((s) => s.ts >= s0 && s.verdict === "skip").length;
     $("#sbfoot").innerHTML = `<span><b>${st.length}</b> trades · <b class="org">${blk}</b> blocked · <b>${d.risk.stopped || d.risk.halted ? 1 : 0}</b> stopped · <b>${pos.length}</b> open</span><span>${top ? `Top earner <b>${esc(AG_NAME[top[0]] || top[0])}</b> <span class="${cls(top[1])}">${susd(top[1])}</span>` : "Top earner: noch keiner"}</span>`;
   }
