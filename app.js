@@ -126,6 +126,7 @@
     morphKids(el, t.content);
     return true;
   };
+  const hue = (s) => { let h = 0; const t = String(s || ""); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) % 360; return "hsl(" + h + ",55%,38%)"; };
   const coin = (m, big, o) => {
     const sym = String(m || "?"), meme = !!(o && typeof o === "object" && o.kind === "meme");
     const c = COIN[sym] || [meme ? hue(sym) : "#3a3f47", sym.replace(/^[a-z0-9]+:/, "").replace(/^k(?=[A-Z])/, "").slice(0, 1).toUpperCase()];
