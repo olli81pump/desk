@@ -15,7 +15,26 @@
     return '<div class="why" style="margin:8px 4px 0">MEME PERP Watchlist' + (m.auto ? " (Top " + esc(m.top_n) + " nach Open Interest" + (m.refreshed ? ", Stand " + hm(m.refreshed) : "") + ")" : " (feste Liste)") + ": " +
       m.watch.map((w) => "<b>" + esc(w.coin) + "</b> $" + f(w.oi_usd)).join(" · ") + ((m.open_only || []).length ? " · nur Verwaltung (offen): " + m.open_only.map(esc).join(", ") : "") + "</div>"; };
   // GB-124: AKTIEN PERP watch list (top N HIP-3 stock perps by open interest, leverage per market)
-  const apWatchLine = (d) => { const m = d.aktienperp; if (!m || !m.enabled || !(m.watch || []).length) return "";
+  // GB-131: MEMES SNIFF watch list (Solana Pump.fun + FOMO coins, clickable into chart)
+  const msWatchLine = (d) => { const m = d.memessniff; if (!m || !m.enabled || !(m.top || []).length) return "";
+    return '<div class="why msw" style="margin:6px 4px 0">MEMES SNIFF Top (Solana · Pump.fun+FOMO' + (m.ts ? ", Stand " + hm(m.ts) : "") + "): " +
+      m.top.slice(0, 6).map((w) => {
+        const s = w.mint ? ' data-s="' + esc(w.mint) + '" style="cursor:pointer;text-decoration:underline dotted"' : "";
+        return "<b" + s + ">" + esc(w.symbol) + '</b> <span class="mut">' + esc(w.posts_1h || 0) + "p · $" + nf((w.mc || 0) / 1e3, 0) + "k</span>";
+      }).join(" · ") + "</div>"; };
+  // GB-131: lookup any Solana meme coin (open position, closed trade, or MEMES SNIFF top candidate) for chart rendering
+  function memeInfo(mint) {
+    if (!mint) return null;
+    const d = D() || {};
+    const op = positions().find((p) => p.kind === "meme" && p.mint === mint);
+    if (op) return { mint: op.mint, market: op.market, pair: op.pair, mark: op.mark, agent: op.agent, side: op.side, pos: op };
+    const sn = ((d.memessniff || {}).top || []).find((x) => x.mint === mint && x.pair);
+    if (sn) return { mint: sn.mint, market: sn.symbol, pair: sn.pair, mark: sn.price, vol1: sn.vol1, mc: sn.mc, agent: "memessniff" };
+    const cl = (d.closed_list || []).find((c) => c.kind === "meme" && c.mint === mint && c.pair);
+    if (cl) return { mint: cl.mint, market: cl.market, pair: cl.pair, mark: cl.exit, agent: cl.agent };
+    return null;
+  }
+    const apWatchLine = (d) => { const m = d.aktienperp; if (!m || !m.enabled || !(m.watch || []).length) return "";
     const f = (x) => x >= 1e9 ? (x / 1e9).toFixed(2) + "B" : (x / 1e6).toFixed(0) + "M";
     return '<div class="why apw" style="margin:6px 4px 0">AKTIEN PERP Watchlist (Top ' + esc(m.top_n) + " nach Open Interest" + (m.refreshed ? ", Stand " + hm(m.refreshed) : "") + "): " +
       m.watch.map((w) => '<span class="apc">' + coin(w.coin) + "<b>" + esc(w.sym) + "</b> $" + f(w.oi_usd) + ' <span class="mut">' + esc(w.lev) + "x</span></span>").join(" ") +
@@ -341,7 +360,7 @@
     const my = ++loadSeq;
     try {
       let cs = [];
-      const pm = positions().find((p) => p.kind === "meme" && p.mint === sel);
+      const pm = memeInfo(sel);
       if (pm) {
         if (!pm.pair) return;
         const map = { "1m": ["minute", 1], "5m": ["minute", 5], "15m": ["minute", 15], "1h": ["hour", 1], "4h": ["hour", 4], "1d": ["day", 1] }[tf];
@@ -376,7 +395,7 @@
       $("#rsil").textContent = `RSI 14 close ${lr == null ? "–" : lr.toFixed(1)}`;
       // 1H change from these candles
       const back = cs.find((c) => c.time >= L.time - 3600);
-      if (back && !pm) { const ch = (L.close - back.open) / back.open * 100; const b = $("#bxc"); b.className = "box " + (ch >= 0 ? "up" : "dn"); b.querySelector("b").innerHTML = `${ch >= 0 ? "▲" : "▼"}${Math.abs(ch).toFixed(2)}%`; }
+      if (back) { const ch = (L.close - back.open) / back.open * 100; const b = $("#bxc"); b.className = "box " + (ch >= 0 ? "up" : "dn"); b.querySelector("b").innerHTML = `${ch >= 0 ? "▲" : "▼"}${Math.abs(ch).toFixed(2)}%`; }
       drawMarks();
       if (fit) { const n = cs.length; chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 90), to: n + 4 }); }
     } catch (e) { /* keep last chart */ }
@@ -744,14 +763,18 @@
         <td class="r num">${sesT.length}</td><td class="r num hide-m">${w}/${sesT.length - w}</td><td class="r num ${cls(earned)}">${susd(earned)}</td>
         <td><span class="st ${stc}" title="${esc(a.text)}">${esc(label)}${a.text ? " · " + esc(a.text) : ""}</span></td></tr>`);
     }
-    setHTML($("#sb"), `<table class="sb">${head}${rows.join("")}</table>` + mpWatchLine(d) + apWatchLine(d) + ngLine(d));
+    setHTML($("#sb"), `<table class="sb">${head}${rows.join("")}</table>` + mpWatchLine(d) + apWatchLine(d) + msWatchLine(d) + ngLine(d));
+    $("#sb").onclick = (e) => { const el = e.target.closest("[data-s]"); if (!el) return; sel = el.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     const blk = (d.signals || []).filter((s) => s.ts >= s0 && s.verdict === "skip").length;
     $("#sbfoot").innerHTML = `<span><b>${st.length}</b> trades · <b class="org">${blk}</b> blocked · <b>${d.risk.stopped || d.risk.halted ? 1 : 0}</b> stopped · <b>${pos.length}</b> open</span><span>${top ? `Top earner <b>${esc(AG_NAME[top[0]] || top[0])}</b> <span class="${cls(top[1])}">${susd(top[1])}</span>` : "Top earner: noch keiner"}</span>`;
   }
 
   function renderChartHead(d, pos) {
     const items = perpsList().map((m) => ({ k: m, label: m }));
-    pos.filter((p) => p.kind === "meme").forEach((p) => items.push({ k: p.mint, label: "🐸 " + p.market, meme: p }));
+    const seenM = new Set();
+    pos.filter((p) => p.kind === "meme").forEach((p) => { seenM.add(p.mint); items.push({ k: p.mint, label: (p.agent === "memessniff" ? "🔍 " : "🐸 ") + p.market, meme: memeInfo(p.mint) || p }); });
+    ((d.memessniff || {}).top || []).filter((x) => x.mint && x.pair && !seenM.has(x.mint)).slice(0, 5).forEach((x) => { seenM.add(x.mint); items.push({ k: x.mint, label: "🔍 " + x.symbol, meme: memeInfo(x.mint) }); });
+    (d.closed_list || []).filter((c) => c.kind === "meme" && c.mint && c.pair && !seenM.has(c.mint)).slice(0, 4).forEach((c) => { seenM.add(c.mint); items.push({ k: c.mint, label: (c.agent === "memessniff" ? "🔍 " : "🐸 ") + c.market, meme: memeInfo(c.mint) }); });
     if (!items.find((i) => i.k === sel) && items.length) sel = items[0].k;
     $("#syms").innerHTML = items.map((i) => `<button class="btn ${i.k === sel ? "on" : ""}" data-s="${esc(i.k)}"><span class="sdm ${i.meme ? sdCls(i.meme.side) : openSide(i.k)}">${esc(i.label)}</span></button>`).join("");
     const it = items.find((i) => i.k === sel) || {}; const m = it.meme ? it.meme.market : sel; const c = ctxs[sel] || {};
@@ -759,9 +782,10 @@
     setHTML($("#symh"), `${coin(m, true)}<span class="sdm ${p ? sdCls(p.side) : ""}">${esc(m)}-USD</span>${it.meme ? "" : `<span class="lev">max ${esc(d.risk.max_lev)}x</span>`}`);
     const mk = it.meme ? it.meme.mark : markOf(sel);
     const bxp=$("#bxp b"); if (bxp && !bxp.id) bxp.id = "bxpb"; tween(bxp, mk, px); flash("#bxp", mk);
-    $("#bxv b").textContent = c.vol ? "$" + (c.vol >= 1e9 ? nf(c.vol / 1e9, 2) + "B" : nf(c.vol / 1e6, 1) + "M") : "–";
+    const mv = it.meme && it.meme.vol1 ? it.meme.vol1 : c.vol;
+    $("#bxv b").textContent = mv ? "$" + (mv >= 1e9 ? nf(mv / 1e9, 2) + "B" : mv >= 1e6 ? nf(mv / 1e6, 1) + "M" : nf(mv / 1e3, 0) + "k") : "–";
     const fu = (d.funding || {})[sel] != null ? d.funding[sel] : c.funding;
-    $("#bxf b").textContent = fu == null || isNaN(fu) ? "–" : Number(fu).toFixed(4) + "%";
+    $("#bxf b").textContent = it.meme && it.meme.mc ? "MC $" + (it.meme.mc >= 1e6 ? nf(it.meme.mc / 1e6, 1) + "M" : nf(it.meme.mc / 1e3, 0) + "k") : (fu == null || isNaN(fu) ? "–" : Number(fu).toFixed(4) + "%");
     $("#posline").innerHTML = p ? `<span class="mut">Position</span> <span class="tag ${p.side}">${p.side === "long" ? "Long" : "Short"} ${esc(p.lev || 1)}x</span> <span class="tag ${esc(p.mode)}">${esc(p.mode)}</span> <b>${usd(p.size_usd)}</b>
       <span class="${cls(p.pnl_usd)}">${susd(p.pnl_usd)} ${p.roe != null ? "(" + sp(p.roe) + ")" : ""}</span> <span class="mut">Stop</span> <span class="neg">${px(p.stop)}</span>${p.tp1 ? ` <span class="mut">TP1</span> <span class="pos">${px(p.tp1)}</span>` : ""}
       <span style="margin-left:auto" class="mut">Liq. ${p.liq ? (p.mode === "LIVE" ? "" : "≈") + px(p.liq) : "–"}</span>`
@@ -778,10 +802,12 @@
           <td class="r num ${cls(ch)}">${sp(ch)}</td><td class="r num mut">${fu == null || isNaN(fu) ? "–" : Number(fu).toFixed(4) + "%"}</td></tr>`; }).join("")}</table>`);
       $("#perps").onclick = (e) => { const tr = e.target.closest("[data-s]"); if (!tr) return; sel = tr.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     } else if (tabR === "tokens") {
-      const mp = (d.positions || []).filter((p) => p.kind === "meme"), mw = d.memes_watch || [];
-      setHTML($("#perps"), (mp.length || mw.length) ? `<table><tr><th>Token</th><th>Status</th><th class="r">PnL</th></tr>${mp.map((p) => `<tr><td>${coin(p.market, false, Object.assign({ kind: "meme" }, p))} <b class="sdm ${sdCls(p.side)}">${esc(p.market)}</b></td><td><span class="tag ${esc(p.mode)}">${esc(p.mode)}</span> open</td><td class="r num ${cls(p.pnl_usd)}">${susd(p.pnl_usd)}</td></tr>`).join("")}
+      const mp = (d.positions || []).filter((p) => p.kind === "meme"), sn = ((d.memessniff || {}).top || []).filter((x) => x.mint && x.pair), mw = d.memes_watch || [];
+      setHTML($("#perps"), (mp.length || sn.length || mw.length) ? `<table><tr><th>Token</th><th>Status</th><th class="r">PnL / 1h Vol</th></tr>${mp.map((p) => `<tr data-s="${esc(p.mint)}" style="cursor:pointer;${p.mint === sel ? "background:#141619" : ""}"><td>${coin(p.market, false, Object.assign({ kind: "meme" }, p))} <b class="sdm ${sdCls(p.side)}">${esc(p.market)}</b></td><td><span class="tag ${esc(p.mode)}">${esc(p.mode)}</span> ${esc(AG_NAME[p.agent] || p.agent)}</td><td class="r num ${cls(p.pnl_usd)}">${susd(p.pnl_usd)}</td></tr>`).join("")}
+        ${sn.map((w) => `<tr data-s="${esc(w.mint)}" style="cursor:pointer;${w.mint === sel ? "background:#141619" : ""}"><td>🔍 <b>${esc(w.symbol)}</b></td><td class="mut">${esc(w.posts_1h || 0)}p · $${nf((w.mc || 0) / 1e3, 0)}k</td><td class="r num mut">$${nf((w.vol1 || 0) / 1e3, 0)}k</td></tr>`).join("")}
         ${mw.map((w) => `<tr><td>${esc(w.name || "–")}</td><td class="mut">${esc(w.status)}</td><td></td></tr>`).join("")}</table>`
         : `<div class="empty">Keine Meme-Tokens im Blick. Waiting room ${esc(d.watch.room)} · Dip-Watch ${esc(d.watch.dip_watch)}.</div>`);
+      $("#perps").onclick = (e) => { const tr = e.target.closest("[data-s]"); if (!tr) return; sel = tr.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     } else {
       const rg = d.regimes || {};
       setHTML($("#perps"), `<table><tr><th>Market</th><th>Regime</th><th class="r">7d</th><th class="r">EMA gap</th><th class="r">7d width</th></tr>${Object.keys(rg).map((m) => `<tr><td>${coin(m)} <b class="sdm ${openSide(m)}">${esc(m)}</b></td><td>${esc(rg[m].regime)}</td>
@@ -849,7 +875,7 @@
   function renderPositions(d, pos, eqLive, openPnl, r) {
     let h = "";
     if (tabPos === "pos") {
-      h = pos.length ? `<table><tr><th>Coin</th><th></th><th>Agent</th><th class="r">Size</th><th class="r">Entry</th><th class="r">Mark</th><th class="r">Stop</th><th class="r">TP1</th><th class="r">Liq. price</th><th class="r">PnL (ROE %)</th><th></th></tr>${pos.map((p) => `<tr>
+      h = pos.length ? `<table><tr><th>Coin</th><th></th><th>Agent</th><th class="r">Size</th><th class="r">Entry</th><th class="r">Mark</th><th class="r">Stop</th><th class="r">TP1</th><th class="r">Liq. price</th><th class="r">PnL (ROE %)</th><th></th></tr>${pos.map((p) => `<tr data-s="${esc(p.kind === "meme" ? p.mint : p.market)}" style="cursor:pointer">
         <td>${coin(p.market, false, p)} <b class="sdm ${sdCls(p.side)}">${esc(p.market)}</b></td><td><span class="tag ${p.side}">${p.side === "long" ? "Long" : "Short"} ${esc(p.lev || 1)}x</span> <span class="tag ${esc(p.mode)}">${esc(p.mode)}</span></td><td class="mut">${esc(AG_NAME[p.agent] || p.agent)}</td>
         <td class="r num">${usd(p.size_usd)}</td><td class="r num">${px(p.entry)}</td><td class="r num">${px(p.mark)}</td><td class="r num neg">${px(p.stop)}</td><td class="r num pos">${p.tp1 ? px(p.tp1) + (p.tp1_done ? " ✓" : "") : "–"}</td>
         <td class="r num org">${p.liq ? (p.mode === "LIVE" ? "" : "≈") + px(p.liq) : "–"}</td><td class="r num ${cls(p.pnl_usd)}">${susd(p.pnl_usd)} ${p.roe != null ? "(" + sp(p.roe, 1) + ")" : ""}</td>
@@ -857,7 +883,7 @@
         : `<div class="empty">Keine offenen Positionen.</div>`;
     } else if (tabPos === "hist") {
       const cl = d.closed_list || [];
-      h = cl.length ? `<table><tr><th>Closed</th><th>Coin</th><th>Agent</th><th class="r">Entry</th><th class="r">Exit</th><th class="r">Size</th><th class="r">R</th><th>Rule</th><th class="r">PnL</th></tr>${cl.map((c) => `<tr>
+      h = cl.length ? `<table><tr><th>Closed</th><th>Coin</th><th>Agent</th><th class="r">Entry</th><th class="r">Exit</th><th class="r">Size</th><th class="r">R</th><th>Rule</th><th class="r">PnL</th></tr>${cl.map((c) => `<tr data-s="${esc(c.kind === "meme" ? (c.mint || "") : c.market)}" style="cursor:pointer">
         <td class="num">${dt(c.closed_at)}</td><td>${coin(c.market, false, c)} <b class="${c.side === "long" ? "pos" : "neg"}">${c.side === "long" ? "Long" : "Short"}</b> ${esc(c.market)} ${esc(c.lev || 1)}x <span class="tag ${esc(c.mode)}">${esc(c.mode)}</span></td>
         <td class="mut">${esc(AG_NAME[c.agent] || c.agent)}</td><td class="r num">${px(c.entry)}</td><td class="r num">${px(c.exit)}</td><td class="r num">${usd(c.size_usd)}</td><td class="r num ${cls(c.r_mult)}">${c.r_mult == null ? "–" : Number(c.r_mult).toFixed(2) + "R"}</td>
         <td class="why">${esc(c.reason)}</td><td class="r num ${cls(c.pnl_usd)}">${susd(c.pnl_usd)}</td></tr>`).join("")}</table>` : `<div class="empty">Saubere Historie: noch kein geschlossener Trade.</div>`;
@@ -877,6 +903,7 @@
       h = ev.length ? `<table><tr><th>Zeit</th><th>Art</th><th>Text</th></tr>${ev.map((e) => `<tr><td class="num">${dt(e.ts)}</td><td class="mut">${esc(e.kind)}</td><td style="white-space:normal">${esc(e.text)}</td></tr>`).join("")}</table>` : `<div class="empty">Keine Ereignisse in den letzten 48 h.</div>`;
     }
     setHTML($("#ptable"), h);
+    $("#ptable").onclick = (e) => { if (e.target.closest("a")) return; const tr = e.target.closest("[data-s]"); if (!tr || !tr.dataset.s) return; sel = tr.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     $("#pcount").textContent = `${pos.length} open`;
     const margin = pos.filter((p) => p.kind === "perp").reduce((a, p) => a + (p.size_usd || 0) / (p.lev || 1), 0);
     $("#pfoot").innerHTML = `<span>Account equity <b>${usd(eqLive)}</b></span><span>Margin used <b>${r.perps_cash ? Math.round(100 * margin / r.perps_cash) : 0}%</b></span><span>Unrealized <b class="${cls(openPnl)}">${susd(openPnl)}</b></span>`;
