@@ -62,7 +62,12 @@
   // Coin logos (GB-120): Hyperliquid's public coin SVGs (free, no key). kPEPE/kBONK/... (1000x perps) use the base coin's logo.
   // Memes use their own token image when the desk data carries one. If an image fails, the colored letter circle underneath shows.
   const HL_ICON = "https://app.hyperliquid.xyz/coins/";
-  const coinImg = (o) => { if (!o || typeof o !== "object") return ""; const u = o.image || o.image_url || o.logo || o.icon; return typeof u === "string" && /^https:\/\//i.test(u) ? u : ""; };
+  const coinImg = (o) => { if (!o || typeof o !== "object") return ""; const u = o.image || o.image_url || o.imageUrl || o.logo || o.icon; return typeof u === "string" && /^https:\/\//i.test(u) ? u : ""; };
+  // GB-132: meme logo registry (MEMES SNIFF positions, closed trades, shift board, tokens) keyed by mint / market
+  const LOGOS = new Map();
+  const logoReg = (d) => { const add = (x) => { const u = coinImg(x); if (!u || !x || x.kind === "perp") return; if (x.mint) LOGOS.set(x.mint, u); if (x.market) LOGOS.set(x.market, u); if (x.symbol) LOGOS.set(x.symbol, u); };
+    (d.positions || []).forEach(add); (d.closed_list || []).forEach(add); ((d.memessniff || {}).top || []).forEach((x) => add(Object.assign({ kind: "meme" }, x)));
+    Object.values(d.timeline || {}).forEach((a) => ((a && a.trades) || []).forEach(add)); };
   // GB-125: icon cache. Each icon URL is loaded once (shared across all places it appears); URLs that really failed are
   // remembered so later renders show the letter fallback right away instead of retrying (and flashing) on every refresh.
   const ICON_OK = new Set(), ICON_BAD = new Set(), ICON_WAIT = new Map();
@@ -128,10 +133,11 @@
   };
   const hue = (s) => { let h = 0; const t = String(s || ""); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) % 360; return "hsl(" + h + ",55%,38%)"; };
   const coin = (m, big, o) => {
-    const sym = String(m || "?"), meme = !!(o && typeof o === "object" && o.kind === "meme");
+    const sym = String(m || "?"), lgo = (o && typeof o === "object" && o.kind === "perp") ? "" : (LOGOS.get(sym) || (o && o.mint && LOGOS.get(o.mint)) || "");
+    const meme = !!(o && typeof o === "object" && o.kind === "meme") || !!lgo;
     const c = COIN[sym] || [meme ? hue(sym) : "#3a3f47", sym.replace(/^[a-z0-9]+:/, "").replace(/^k(?=[A-Z])/, "").slice(0, 1).toUpperCase()];
     let src = "", base = "";
-    const mi = meme ? coinImg(o) : "";
+    const mi = meme ? (coinImg(o) || lgo) : "";
     if (mi) src = mi;
     else if (!meme && /^[A-Za-z0-9:_.-]+$/.test(sym)) {
       const k = /^k[A-Z]/.test(sym) ? sym.slice(1) : sym;
@@ -576,6 +582,7 @@
   function render() {
     if (!state) return;
     if (!uiBuilt) build();
+    try { logoReg(D() || {}); } catch (e) { /* logos are cosmetic */ }
     const d = D(), r = d.risk || {}, mode = (tick && tick.mode) || d.mode;
     const pos = positions();
     const openPnl = pos.reduce((a, p) => a + (p.pnl_usd || 0), 0);
@@ -780,7 +787,7 @@
     $("#syms").innerHTML = items.map((i) => `<button class="btn ${i.k === sel ? "on" : ""}" data-s="${esc(i.k)}"><span class="sdm ${i.meme ? sdCls(i.meme.side) : openSide(i.k)}">${esc(i.label)}</span></button>`).join("");
     const it = items.find((i) => i.k === sel) || {}; const m = it.meme ? it.meme.market : sel; const c = ctxs[sel] || {};
     const p = pos.find((x) => (x.kind === "meme" ? x.mint : x.market) === sel);
-    setHTML($("#symh"), `${coin(m, true)}<span class="sdm ${p ? sdCls(p.side) : ""}">${esc(m)}-USD</span>${it.meme ? "" : `<span class="lev">max ${esc(d.risk.max_lev)}x</span>`}`);
+    setHTML($("#symh"), `${coin(m, true, it.meme ? Object.assign({ kind: "meme" }, it.meme.pos || it.meme) : undefined)}<span class="sdm ${p ? sdCls(p.side) : ""}">${esc(m)}-USD</span>${it.meme ? "" : `<span class="lev">max ${esc(d.risk.max_lev)}x</span>`}`);
     const mk = it.meme ? it.meme.mark : markOf(sel);
     const bxp=$("#bxp b"); if (bxp && !bxp.id) bxp.id = "bxpb"; tween(bxp, mk, px); flash("#bxp", mk);
     const mv = it.meme && it.meme.vol1 ? it.meme.vol1 : c.vol;
@@ -805,7 +812,7 @@
     } else if (tabR === "tokens") {
       const mp = (d.positions || []).filter((p) => p.kind === "meme"), sn = ((d.memessniff || {}).top || []).filter((x) => x.mint && x.pair), mw = d.memes_watch || [];
       setHTML($("#perps"), (mp.length || sn.length || mw.length) ? `<table><tr><th>Token</th><th>Status</th><th class="r">PnL / 1h Vol</th></tr>${mp.map((p) => `<tr data-s="${esc(p.mint)}" style="cursor:pointer;${p.mint === sel ? "background:#141619" : ""}"><td>${coin(p.market, false, Object.assign({ kind: "meme" }, p))} <b class="sdm ${sdCls(p.side)}">${esc(p.market)}</b></td><td><span class="tag ${esc(p.mode)}">${esc(p.mode)}</span> ${esc(AG_NAME[p.agent] || p.agent)}</td><td class="r num ${cls(p.pnl_usd)}">${susd(p.pnl_usd)}</td></tr>`).join("")}
-        ${sn.map((w) => `<tr data-s="${esc(w.mint)}" style="cursor:pointer;${w.mint === sel ? "background:#141619" : ""}"><td>🔍 <b>${esc(w.symbol)}</b></td><td class="mut">${esc(w.posts_1h || 0)}p · $${nf((w.mc || 0) / 1e3, 0)}k</td><td class="r num mut">$${nf((w.vol1 || 0) / 1e3, 0)}k</td></tr>`).join("")}
+        ${sn.map((w) => `<tr data-s="${esc(w.mint)}" style="cursor:pointer;${w.mint === sel ? "background:#141619" : ""}"><td>🔍 ${coin(w.symbol, false, Object.assign({ kind: "meme" }, w))} <b>${esc(w.symbol)}</b></td><td class="mut">${esc(w.posts_1h || 0)}p · $${nf((w.mc || 0) / 1e3, 0)}k</td><td class="r num mut">$${nf((w.vol1 || 0) / 1e3, 0)}k</td></tr>`).join("")}
         ${mw.map((w) => `<tr><td>${esc(w.name || "–")}</td><td class="mut">${esc(w.status)}</td><td></td></tr>`).join("")}</table>`
         : `<div class="empty">Keine Meme-Tokens im Blick. Waiting room ${esc(d.watch.room)} · Dip-Watch ${esc(d.watch.dip_watch)}.</div>`);
       $("#perps").onclick = (e) => { const tr = e.target.closest("[data-s]"); if (!tr) return; sel = tr.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
@@ -869,7 +876,7 @@
     $("#risk").innerHTML = rows.map(([a, b]) => `<span>${esc(a)}</span><b>${b}</b>`).join("");
     const bad = (d.sources || []).filter((s) => !s.ok && !s.info);
     $("#riskst").innerHTML = r.killed ? `<span class="neg">KILL</span>` : r.halted ? `<span class="neg">Halt</span>` : r.stopped ? `<span class="org">STOP</span>` : `<span class="pos">ok</span>`;
-    $("#sources").innerHTML = (d.sources || []).map((s) => `<span class="pill ${s.ok ? "ok" : s.info ? "warn" : "bad"}">${esc(s.name)} ${s.ok ? "ok" : s.info ? "gedrosselt (nur Info)" : "Störung"}</span>`).join("") || `<span class="mut">Datenquellen: –</span>`;
+    $("#sources").innerHTML = (d.sources || []).map((s) => `<span class="pill ${s.ok ? "ok" : s.info || s.status === "degraded" ? "warn" : "bad"}">${esc(s.name)} ${s.ok ? "OK" : s.info ? "gedrosselt (nur Info)" : s.status === "degraded" ? "Degraded" : "Fail"}</span>`).join("") || `<span class="mut">Datenquellen: –</span>`;
     if (bad.length) $("#sources").insertAdjacentHTML("afterbegin", `<span class="pill bad">${bad.length} Quelle(n) gestört</span>`);
   }
 
