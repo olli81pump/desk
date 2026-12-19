@@ -7,7 +7,7 @@
   const LS_KEY = "desk_data_path";
   const HL = "https://api.hyperliquid.xyz/info";
   const TF_MS = { "1m": 60e3, "5m": 300e3, "15m": 900e3, "1h": 3600e3, "4h": 14400e3, "1d": 86400e3 };
-  const AG_NAME = { chief: "CHIEF", guard: "GUARD", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memes: "MEMES", memeperp: "MEME PERP", aktienperp: "AKTIEN PERP" };
+  const AG_NAME = { chief: "CHIEF", guard: "GUARD", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memes: "MEMES", memeperp: "MEME PERP", aktienperp: "AKTIEN PERP", memessniff: "MEMES SNIFF" };
   const ngLine = (d) => { const g = d.news_guard; if (!g || !g.line) return "";
     return '<div class="why" style="margin:4px 4px 0">' + (g.macro_active ? '<b class="org">NEWS-Guard</b>: ' : "<b>NEWS-Guard</b>: ") + esc(g.line) + "</div>"; };
   const mpWatchLine = (d) => { const m = d.memeperp; if (!m || !(m.watch || []).length) return "";
@@ -405,7 +405,7 @@
 
   // ---------------------------------------------------------------- render
   // ---------------------------------------------------------------- GB-120: modern animated per-strategy equity curves with bot heads
-  const BOT_COL = { trend: "#3b82f6", news: "#ff9f0a", memes: "#d946ef", memeperp: "#3ad1e6", aktienperp: "#84cc16", range: "#a78bfa", funding: "#f5c542", flush: "#ff7a1a", chief: "#e5e7eb", guard: "#94a3b8", all: "#eef0f3" };
+  const BOT_COL = { trend: "#3b82f6", news: "#ff9f0a", memes: "#d946ef", memeperp: "#3ad1e6", aktienperp: "#84cc16", memessniff: "#22c55e", range: "#a78bfa", funding: "#f5c542", flush: "#ff7a1a", chief: "#e5e7eb", guard: "#94a3b8", all: "#eef0f3" };
   const botCol = (a) => BOT_COL[a] || hue(a).replace("38%", "58%");
   // round robot head, one face per strategy; the ring is green/red with the curve
   function botHead(agent, ring, size) {
@@ -415,6 +415,7 @@
     else if (agent === "news") face = `<rect x="8.3" y="10.6" width="2.6" height="2.6" rx=".6" fill="${c}"/><rect x="13.1" y="10.6" width="2.6" height="2.6" rx=".6" fill="${c}"/><rect x="9.6" y="15" width="4.8" height="1.3" rx=".65" fill="${c}"/>`;
     else if (agent === "memes") face = `<circle cx="9.6" cy="12" r="1.5" fill="${c}"/><path d="M13.1 12.1 q1.3 -1.6 2.6 0" stroke="${c}" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M9.3 15 q2.7 2.6 5.4 0" stroke="${c}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`;
     else if (agent === "memeperp") face = `<path d="M8.2 11.2 l2.6 1 l-2.6 1z M15.8 11.2 l-2.6 1 l2.6 1z" fill="${c}"/><path d="M9.4 15.4 h5.2" stroke="${c}" stroke-width="1.3" stroke-linecap="round"/><path d="M10.4 15.4 v1.2 M13.6 15.4 v1.2" stroke="${c}" stroke-width="1"/>`;
+    else if (agent === "memessniff") face = `<circle cx="11.2" cy="12.2" r="2.3" stroke="${c}" stroke-width="1.3" fill="none"/><path d="M13 14 l2.4 2.3" stroke="${c}" stroke-width="1.4" stroke-linecap="round"/><circle cx="11.2" cy="12.2" r=".7" fill="${c}"/>`;
     else if (agent === "aktienperp") face = `<path d="M9.6 9.6 v5 M14.4 9.2 v5" stroke="${c}" stroke-width=".9" stroke-linecap="round"/><rect x="8.7" y="10.6" width="1.8" height="2.8" rx=".4" fill="${c}"/><rect x="13.5" y="10.1" width="1.8" height="2.8" rx=".4" fill="${c}"/><path d="M9.6 16.2 l1.6 -1 l1.4 .7 l1.9 -1.4" stroke="${c}" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
     else if (agent === "range") face = `<rect x="7.6" y="10.4" width="8.8" height="3.2" rx="1.6" fill="${c}" opacity=".9"/><circle cx="10" cy="12" r=".9" fill="${dk}"/><circle cx="14" cy="12" r=".9" fill="${dk}"/><path d="M10 15.6 h4" stroke="${c}" stroke-width="1.3" stroke-linecap="round"/>`;
     else if (agent === "funding") face = `<circle cx="9.7" cy="12" r="1.3" fill="${c}"/><circle cx="14.3" cy="12" r="1.3" fill="${c}"/><circle cx="12" cy="15.6" r="1.1" fill="none" stroke="${c}" stroke-width="1.1"/>`;
