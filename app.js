@@ -49,7 +49,11 @@
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? "" : s).replace(/savip/gi, "olli81").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const nf = (x, d) => Number(x).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
-  const px = (x) => x == null || isNaN(x) ? "–" : Math.abs(x) >= 1000 ? nf(x, Math.abs(x) >= 10000 ? 0 : 1) : Math.abs(x) >= 1 ? nf(x, 3) : Number(x).toPrecision(4);
+  // GB-133: tiny meme prices -> significant digits, never 0.00
+  const pxDec = (x) => { const a = Math.abs(+x); if (!a || !isFinite(a) || a >= 0.01) return 0; return Math.min(12, Math.max(6, Math.ceil(-Math.log10(a)) + 3)); };
+  const pxSig = (x) => { const a = Math.abs(+x); if (!isFinite(+x)) return "–"; if (a === 0) return "0"; if (a < 0.01) return Number(x).toFixed(pxDec(x)); return null; };
+  const chartFmt = (ref) => { const dd = pxDec(ref); return dd ? { type: "custom", minMove: Math.pow(10, -dd), formatter: (v) => pxSig(v) } : { type: "price", precision: Math.abs(ref) >= 1000 ? 1 : Math.abs(ref) >= 1 ? 3 : 4, minMove: Math.abs(ref) >= 1000 ? 0.1 : Math.abs(ref) >= 1 ? 0.001 : 0.0001 }; };
+  const px = (x) => x == null || isNaN(x) ? "–" : Math.abs(x) > 0 && Math.abs(x) < 0.01 ? pxSig(x) : Math.abs(x) >= 1000 ? nf(x, Math.abs(x) >= 10000 ? 0 : 1) : Math.abs(x) >= 1 ? nf(x, 3) : Number(x).toPrecision(4);
   const usd = (x, d = 2) => x == null || isNaN(x) ? "–" : (x < 0 ? "-$" : "$") + nf(Math.abs(x), d);
   const susd = (x, d = 2) => x == null || isNaN(x) ? "–" : (x >= 0 ? "+$" : "-$") + nf(Math.abs(x), d);
   const sp = (x, d = 2) => x == null || isNaN(x) ? "–" : (x >= 0 ? "+" : "") + Number(x).toFixed(d) + "%";
@@ -381,6 +385,7 @@
       }
       if (my !== loadSeq || !cs.length) return;
       lastCandles = cs;
+      { const pf = chartFmt(cs[cs.length - 1].close); ["c", "e8", "e21", "e20", "e50", "bbu", "bbl", "vw"].forEach((k) => series[k] && series[k].applyOptions({ priceFormat: pf })); }
       series.c.setData(cs.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
       series.vol.setData(cs.map((c) => ({ time: c.time, value: c.v, color: c.close >= c.open ? "rgba(47,212,107,.35)" : "rgba(255,106,42,.35)" })));
       const cl = cs.map((c) => c.close), T = cs.map((c) => c.time);
