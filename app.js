@@ -72,7 +72,7 @@
   const coinImg = (o) => { if (!o || typeof o !== "object") return ""; const u = o.image || o.image_url || o.imageUrl || o.logo || o.icon; return typeof u === "string" && /^https:\/\//i.test(u) ? u : ""; };
   // GB-132: meme logo registry (MEMES SNIFF positions, closed trades, shift board, tokens) keyed by mint / market
   const LOGOS = new Map();
-  const logoReg = (d) => { const add = (x) => { const u = coinImg(x); if (!u || !x || x.kind === "perp") return; if (x.mint) LOGOS.set(x.mint, u); if (x.market) LOGOS.set(x.market, u); if (x.symbol) LOGOS.set(x.symbol, u); };
+  const logoReg = (d) => { const add = (x) => { const u = coinImg(x); if (!u || !x || x.kind !== "meme") return; if (x.mint) LOGOS.set(x.mint, u); if (x.market) LOGOS.set(x.market, u); if (x.symbol) LOGOS.set(x.symbol, u); };
     (d.positions || []).forEach(add); (d.closed_list || []).forEach(add); ((d.memessniff || {}).top || []).forEach((x) => add(Object.assign({ kind: "meme" }, x)));
     Object.values(d.timeline || {}).forEach((a) => ((a && a.trades) || []).forEach(add)); };
   // GB-125: icon cache. Each icon URL is loaded once (shared across all places it appears); URLs that really failed are
@@ -140,7 +140,7 @@
   };
   const hue = (s) => { let h = 0; const t = String(s || ""); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) % 360; return "hsl(" + h + ",55%,38%)"; };
   const coin = (m, big, o) => {
-    const sym = String(m || "?"), lgo = (o && typeof o === "object" && o.kind === "perp") ? "" : (LOGOS.get(sym) || (o && o.mint && LOGOS.get(o.mint)) || "");
+    const sym = String(m || "?"), lgo = (o && typeof o === "object" && o.kind !== "meme") ? "" : (LOGOS.get(sym) || (o && o.mint && LOGOS.get(o.mint)) || "");
     const meme = !!(o && typeof o === "object" && o.kind === "meme") || !!lgo;
     const c = COIN[sym] || [meme ? hue(sym) : "#3a3f47", sym.replace(/^[a-z0-9]+:/, "").replace(/^k(?=[A-Z])/, "").slice(0, 1).toUpperCase()];
     let src = "", base = "";
@@ -308,11 +308,11 @@
   function positions() {
     const d = D(); if (!d) return [];
     return (d.positions || []).map((p0) => { const p = Object.assign({}, p0); const lv = tick && (tick.positions || []).find((x) => x.id === p.id);
-      if (lv && lv.mark) { p.mark = lv.mark; p.pnl_usd = lv.pnl_usd_live; } else if (p.kind === "perp" && ctxs[p.market]) { p.mark = ctxs[p.market].mark; const q = p.size_usd / p.entry; p.pnl_usd = (p0.pnl_usd || 0) + q * (p.mark - (p0.mark || p.entry)) * (p.side === "long" ? 1 : -1); }
+      if (lv && lv.mark) { p.mark = lv.mark; p.pnl_usd = lv.pnl_usd_live; } else if (p.kind !== "meme" && ctxs[p.market]) { p.mark = ctxs[p.market].mark; const q = p.size_usd / p.entry; p.pnl_usd = (p0.pnl_usd || 0) + q * (p.mark - (p0.mark || p.entry)) * (p.side === "long" ? 1 : -1); }
       p.roe = p.size_usd && p.lev ? p.pnl_usd / (p.size_usd / p.lev) * 100 : null; return p; });
   }
   function markOf(m) { return (tick && tick.marks && tick.marks[m]) || (ctxs[m] && ctxs[m].mark) || ((D() || {}).marks || {})[m]; }
-  function perpsList() { const d = D(); if (!d) return []; return [...new Set([...Object.keys((d.watch || {}).perps || {}), ...(d.positions || []).filter((p) => p.kind === "perp").map((p) => p.market)])]; }
+  function perpsList() { const d = D(); if (!d) return []; return [...new Set([...Object.keys((d.watch || {}).perps || {}), ...(d.positions || []).filter((p) => p.kind !== "meme").map((p) => p.market)])]; }
   function sessionTrades() { const d = D(); if (!d) return []; const s0 = d.session_start_ts || 0;
     return (d.closed_list || []).filter((c) => c.closed_at >= s0).sort((a, b) => a.closed_at - b.closed_at); }
   const RM = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -895,7 +895,7 @@
         <td>${coin(p.market, false, p)} <b class="sdm ${sdCls(p.side)}">${esc(p.market)}</b></td><td><span class="tag ${p.side}">${p.side === "long" ? "Long" : "Short"} ${esc(p.lev || 1)}x</span> <span class="tag ${esc(p.mode)}">${esc(p.mode)}</span></td><td class="mut">${esc(AG_NAME[p.agent] || p.agent)}</td>
         <td class="r num">${usd(p.size_usd)}</td><td class="r num">${px(p.entry)}</td><td class="r num">${px(p.mark)}</td><td class="r num neg">${px(p.stop)}</td><td class="r num pos">${p.tp1 ? px(p.tp1) + (p.tp1_done ? " ✓" : "") : "–"}</td>
         <td class="r num org">${p.liq ? (p.mode === "LIVE" ? "" : "≈") + px(p.liq) : "–"}</td><td class="r num ${cls(p.pnl_usd)}">${susd(p.pnl_usd)} ${p.roe != null ? "(" + sp(p.roe, 1) + ")" : ""}</td>
-        <td><a class="mut" target="_blank" rel="noopener" href="${p.kind === "perp" ? hlUrl(p.market) : "https://dexscreener.com/solana/" + encodeURIComponent(p.mint || "")}">↗</a></td></tr>`).join("")}</table>`
+        <td><a class="mut" target="_blank" rel="noopener" href="${p.kind !== "meme" ? hlUrl(p.market) : "https://dexscreener.com/solana/" + encodeURIComponent(p.mint || "")}">↗</a></td></tr>`).join("")}</table>`
         : `<div class="empty">Keine offenen Positionen.</div>`;
     } else if (tabPos === "hist") {
       const cl = d.closed_list || [];
