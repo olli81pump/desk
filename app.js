@@ -7,7 +7,7 @@
   const LS_KEY = "desk_data_path";
   const HL = "https://api.hyperliquid.xyz/info";
   const TF_MS = { "1m": 60e3, "5m": 300e3, "15m": 900e3, "1h": 3600e3, "4h": 14400e3, "1d": 86400e3 };
-  const AG_NAME = { chief: "CHIEF", guard: "GUARD", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memeperp: "MEME PERP", aktienperp: "AKTIEN PERP", memessniff: "MEMES SNIFF" };
+  const AG_NAME = { chief: "CHIEF", guard: "GUARD", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memeperp: "MEME PERP", aktienperp: "AKTIEN PERP", memessniff: "MEMES SNIFF", hip3new: "HIP-3 NEW" };
   const ngLine = (d) => { const g = d.news_guard; if (!g || !g.line) return "";
     return '<div class="why" style="margin:4px 4px 0">' + (g.macro_active ? '<b class="org">NEWS-Guard</b>: ' : "<b>NEWS-Guard</b>: ") + esc(g.line) + "</div>"; };
   const mpWatchLine = (d) => { const m = d.memeperp; if (!m || !(m.watch || []).length) return "";
@@ -16,6 +16,9 @@
       m.watch.map((w) => "<b>" + esc(w.coin) + "</b> $" + f(w.oi_usd)).join(" · ") + ((m.open_only || []).length ? " · nur Verwaltung (offen): " + m.open_only.map(esc).join(", ") : "") + "</div>"; };
   // GB-124: AKTIEN PERP watch list (top N HIP-3 stock perps by open interest, leverage per market)
   // GB-131: MEMES SNIFF watch list (Solana Pump.fun + FOMO coins, clickable into chart)
+  const hnWatchLine = (d) => { const h = d.hip3new; if (!h || !h.enabled || !(h.watch || []).length) return "";
+    const items = h.watch.slice(0, 10).map((w) => "<b>" + esc(w.sym) + "</b> " + (w.vol >= 1e6 ? "$" + (w.vol / 1e6).toFixed(1) + "M" : "$" + Math.round(w.vol / 1e3) + "k") + " " + esc(w.max_lev) + "x").join(" · ");
+    return '<div class="why" style="margin:4px 4px 0"><b>HIP-3 NEW</b> (' + esc(h.count || h.watch.length) + " xyz-Märkte): " + items + "</div>"; };
   const msWatchLine = (d) => { const m = d.memessniff; if (!m || !m.enabled || !(m.top || []).length) return "";
     return '<div class="why msw" style="margin:6px 4px 0">MEMES SNIFF Top (Solana · Pump.fun+FOMO' + (m.ts ? ", Stand " + hm(m.ts) : "") + "): " +
       m.top.slice(0, 6).map((w) => {
@@ -436,7 +439,7 @@
 
   // ---------------------------------------------------------------- render
   // ---------------------------------------------------------------- GB-120: modern animated per-strategy equity curves with bot heads
-  const BOT_COL = { trend: "#3b82f6", news: "#ff9f0a", memeperp: "#3ad1e6", aktienperp: "#84cc16", memessniff: "#22c55e", range: "#a78bfa", funding: "#f5c542", flush: "#ff7a1a", chief: "#e5e7eb", guard: "#94a3b8", all: "#eef0f3" };
+  const BOT_COL = { trend: "#3b82f6", news: "#ff9f0a", memeperp: "#3ad1e6", aktienperp: "#84cc16", memessniff: "#22c55e", hip3new: "#f43f5e", range: "#a78bfa", funding: "#f5c542", flush: "#ff7a1a", chief: "#e5e7eb", guard: "#94a3b8", all: "#eef0f3" };
   const botCol = (a) => BOT_COL[a] || hue(a).replace("38%", "58%");
   // round robot head, one face per strategy; the ring is green/red with the curve
   function botHead(agent, ring, size) {
@@ -446,6 +449,7 @@
     else if (agent === "news") face = `<rect x="8.3" y="10.6" width="2.6" height="2.6" rx=".6" fill="${c}"/><rect x="13.1" y="10.6" width="2.6" height="2.6" rx=".6" fill="${c}"/><rect x="9.6" y="15" width="4.8" height="1.3" rx=".65" fill="${c}"/>`;
     else if (agent === "memeperp") face = `<path d="M8.2 11.2 l2.6 1 l-2.6 1z M15.8 11.2 l-2.6 1 l2.6 1z" fill="${c}"/><path d="M9.4 15.4 h5.2" stroke="${c}" stroke-width="1.3" stroke-linecap="round"/><path d="M10.4 15.4 v1.2 M13.6 15.4 v1.2" stroke="${c}" stroke-width="1"/>`;
     else if (agent === "memessniff") face = `<circle cx="11.2" cy="12.2" r="2.3" stroke="${c}" stroke-width="1.3" fill="none"/><path d="M13 14 l2.4 2.3" stroke="${c}" stroke-width="1.4" stroke-linecap="round"/><circle cx="11.2" cy="12.2" r=".7" fill="${c}"/>`;
+    else if (agent === "hip3new") face = `<polygon points="12,9.8 14.4,12.2 12,14.6 9.6,12.2" fill="${c}"/><path d="M9.4 15.8 h5.2" stroke="${c}" stroke-width="1.3" stroke-linecap="round"/>`;
     else if (agent === "aktienperp") face = `<path d="M9.6 9.6 v5 M14.4 9.2 v5" stroke="${c}" stroke-width=".9" stroke-linecap="round"/><rect x="8.7" y="10.6" width="1.8" height="2.8" rx=".4" fill="${c}"/><rect x="13.5" y="10.1" width="1.8" height="2.8" rx=".4" fill="${c}"/><path d="M9.6 16.2 l1.6 -1 l1.4 .7 l1.9 -1.4" stroke="${c}" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
     else if (agent === "range") face = `<rect x="7.6" y="10.4" width="8.8" height="3.2" rx="1.6" fill="${c}" opacity=".9"/><circle cx="10" cy="12" r=".9" fill="${dk}"/><circle cx="14" cy="12" r=".9" fill="${dk}"/><path d="M10 15.6 h4" stroke="${c}" stroke-width="1.3" stroke-linecap="round"/>`;
     else if (agent === "funding") face = `<circle cx="9.7" cy="12" r="1.3" fill="${c}"/><circle cx="14.3" cy="12" r="1.3" fill="${c}"/><circle cx="12" cy="15.6" r="1.1" fill="none" stroke="${c}" stroke-width="1.1"/>`;
@@ -562,7 +566,8 @@
   }
   function renderStrategies(d) {
     const el = $("#strat"); if (!el) return;
-    const st = d.strategies || {}; const list = st.list || [];
+    const st = d.strategies || {}; const list = (st.list || []).slice();
+    if (d.hip3new && d.hip3new.enabled && !list.some((a) => a.agent === "hip3new")) list.push({ agent: "hip3new", label: "HIP-3 NEW", trades: 0, win_rate: null, avg_r: null, net: 0, fees: 0, best: null, worst: null, curve: [[Math.floor(d.ts || Date.now() / 1000), 0]] });
     const rr = (x) => (x >= 0 ? "+" : "") + Number(x || 0).toFixed(2);
     const tr = (x) => x ? coin(x.market, false, x) + ' ' + esc(x.market) + ' <span class="' + cls(x.pnl) + '">' + susd(x.pnl) + '</span> <span class="mut">' + rr(x.r) + "R</span>" : "–";
     const rows = list.map((a) => "<tr><td><span class=\"sbadge sm\">" + botHead(a.agent, Number(a.net || 0) >= 0 ? "#2fd46b" : "#ff4d3d", 20) + "</span> <b>" + esc(a.label || a.agent) + '</b></td><td class="r">' + a.trades + '</td><td class="r">' + (a.win_rate == null ? "–" : a.win_rate + "%") + "</td>" +
@@ -589,7 +594,7 @@
     const d = D(), r = d.risk || {}, mode = (tick && tick.mode) || d.mode;
     const pos = positions();
     const openPnl = pos.reduce((a, p) => a + (p.pnl_usd || 0), 0);
-    const realizedEq = (r.perps_cash || 0) + (r.meme_cash || 0);
+    const realizedEq = (r.perps_cash || 0) + (r.meme_cash || 0) + (r.hip3_cash || 0);
     const eqLive = realizedEq + openPnl;
     const s0 = d.session_start_ts, s1 = d.session_end_ts, now = Date.now() / 1000;
     const startCash = (r.session_start_cash || 0) + ((d.risk || {}).meme_cash != null ? 0 : 0);
@@ -614,6 +619,7 @@
       `<span class="pill">${esc(d.profile)}${d.shadow ? " · Schatten: " + esc(d.shadow) : ""}</span>`,
       `<span class="pill ${d.schedule.inside ? "ok" : "warn"}">${esc(d.schedule.text)}</span>`,
       `<span class="pill ${age < 180 ? "ok" : age < 900 ? "warn" : "bad"}">Stand ${hms(d.ts)} (${age < 120 ? age + " s" : Math.round(age / 60) + " min"})${tick && now - tick.ts < 15 ? " · <span class=\"ldot\"></span>live" : ""}</span>`];
+    if (r.hip3_cash != null) { const hOpen = pos.filter((p) => p.kind === "hip3").reduce((a, p) => a + (p.pnl_usd || 0), 0); pills.push('<span class="pill">HIP-3 Cash <b>' + usd((r.hip3_cash || 0) + hOpen) + "</b></span>"); }
     if (r.red && r.red.red) pills.push(`<span class="pill bad">RED: ${esc((r.red.why || []).join(", "))} · halbes Risiko</span>`);
     if (r.halted) pills.push(`<span class="pill bad">Halt: ${esc(r.halted)}</span>`); if (r.stopped) pills.push(`<span class="pill warn">STOP</span>`); if (r.killed) pills.push(`<span class="pill bad">KILL</span>`);
     $("#pills").innerHTML = pills.join("");
@@ -774,7 +780,7 @@
         <td class="r num">${sesT.length}</td><td class="r num hide-m">${w}/${sesT.length - w}</td><td class="r num ${cls(earned)}">${susd(earned)}</td>
         <td><span class="st ${stc}" title="${esc(a.text)}">${esc(label)}${a.text ? " · " + esc(a.text) : ""}</span></td></tr>`);
     }
-    setHTML($("#sb"), `<table class="sb">${head}${rows.join("")}</table>` + mpWatchLine(d) + apWatchLine(d) + msWatchLine(d) + ngLine(d));
+    setHTML($("#sb"), `<table class="sb">${head}${rows.join("")}</table>` + mpWatchLine(d) + apWatchLine(d) + hnWatchLine(d) + msWatchLine(d) + ngLine(d));
     $("#sb").onclick = (e) => { const el = e.target.closest("[data-s]"); if (!el) return; sel = el.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     const blk = (d.signals || []).filter((s) => s.ts >= s0 && s.verdict === "skip").length;
     $("#sbfoot").innerHTML = `<span><b>${st.length}</b> trades · <b class="org">${blk}</b> blocked · <b>${d.risk.stopped || d.risk.halted ? 1 : 0}</b> stopped · <b>${pos.length}</b> open</span><span>${top ? `Top earner <b>${esc(AG_NAME[top[0]] || top[0])}</b> <span class="${cls(top[1])}">${susd(top[1])}</span>` : "Top earner: noch keiner"}</span>`;
@@ -840,7 +846,7 @@
 
   function renderMinis(d, r) {
     const curve = d.curve || [];
-    const base = (r.perps_cash || 0) + (r.meme_cash || 0) - (r.total_pnl || 0);
+    const base = (r.perps_cash || 0) + (r.meme_cash || 0) + (r.hip3_cash || 0) - (r.total_pnl || 0);
     $("#eqfrom").textContent = `from ${usd(base)}`;
     if (curve.length) {
       const pts = []; let last = 0; curve.forEach(([t, v]) => { if (t > last) { pts.push({ time: t, value: base + v }); last = t; } });
@@ -871,7 +877,7 @@
   }
 
   function renderRisk(d, r) {
-    const rows = [["Perps-Cash", usd(r.perps_cash)], ["Meme-Cash", usd(r.meme_cash)], ["Session start", `${usd(r.session_start_cash)} · ${esc(r.session || "–")}`],
+    const rows = [["Perps-Cash", usd(r.perps_cash)], ["Meme-Cash", usd(r.meme_cash)], ["HIP-3 Cash", usd(r.hip3_cash)], ["Session start", `${usd(r.session_start_cash)} · ${esc(r.session || "–")}`],
       ["Session-Stop (R6)", usd(r.session_stop_usd)], ["Risiko/Trade", `${usd(r.risk_usd)} (${esc(r.risk_pct)}%)`], ["Max Hebel · Positionen", `${esc(r.max_lev)}x · ${esc(r.max_perps)} Perps + ${esc(r.max_memes)} Memes`],
       ["Entries · Serie", `${esc(r.entries)}/${esc(r.max_entries)} · ${esc(r.streak)}`], ["Gesamt · Max-DD", `<span class="${cls(r.total_pnl)}">${susd(r.total_pnl)}</span> · ${usd(r.max_dd)}`],
       ["Fear & Greed", esc(r.fng == null ? "–" : r.fng)]];
