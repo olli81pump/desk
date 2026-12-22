@@ -7,7 +7,7 @@
   const LS_KEY = "desk_data_path";
   const HL = "https://api.hyperliquid.xyz/info";
   const TF_MS = { "1m": 60e3, "5m": 300e3, "15m": 900e3, "1h": 3600e3, "4h": 14400e3, "1d": 86400e3 };
-  const AG_NAME = { chief: "CHIEF", guard: "GUARD", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memes: "MEMES", memeperp: "MEME PERP", aktienperp: "AKTIEN PERP", memessniff: "MEMES SNIFF" };
+  const AG_NAME = { chief: "CHIEF", guard: "GUARD", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memeperp: "MEME PERP", aktienperp: "AKTIEN PERP", memessniff: "MEMES SNIFF" };
   const ngLine = (d) => { const g = d.news_guard; if (!g || !g.line) return "";
     return '<div class="why" style="margin:4px 4px 0">' + (g.macro_active ? '<b class="org">NEWS-Guard</b>: ' : "<b>NEWS-Guard</b>: ") + esc(g.line) + "</div>"; };
   const mpWatchLine = (d) => { const m = d.memeperp; if (!m || !(m.watch || []).length) return "";
@@ -436,7 +436,7 @@
 
   // ---------------------------------------------------------------- render
   // ---------------------------------------------------------------- GB-120: modern animated per-strategy equity curves with bot heads
-  const BOT_COL = { trend: "#3b82f6", news: "#ff9f0a", memes: "#d946ef", memeperp: "#3ad1e6", aktienperp: "#84cc16", memessniff: "#22c55e", range: "#a78bfa", funding: "#f5c542", flush: "#ff7a1a", chief: "#e5e7eb", guard: "#94a3b8", all: "#eef0f3" };
+  const BOT_COL = { trend: "#3b82f6", news: "#ff9f0a", memeperp: "#3ad1e6", aktienperp: "#84cc16", memessniff: "#22c55e", range: "#a78bfa", funding: "#f5c542", flush: "#ff7a1a", chief: "#e5e7eb", guard: "#94a3b8", all: "#eef0f3" };
   const botCol = (a) => BOT_COL[a] || hue(a).replace("38%", "58%");
   // round robot head, one face per strategy; the ring is green/red with the curve
   function botHead(agent, ring, size) {
@@ -444,7 +444,6 @@
     let face = "";
     if (agent === "trend") face = `<path d="M8.6 14.2 L11 12.4 L12.6 13.6 L15.6 10.2" stroke="${c}" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.6 10.1 h2.1 v2.1" stroke="${c}" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
     else if (agent === "news") face = `<rect x="8.3" y="10.6" width="2.6" height="2.6" rx=".6" fill="${c}"/><rect x="13.1" y="10.6" width="2.6" height="2.6" rx=".6" fill="${c}"/><rect x="9.6" y="15" width="4.8" height="1.3" rx=".65" fill="${c}"/>`;
-    else if (agent === "memes") face = `<circle cx="9.6" cy="12" r="1.5" fill="${c}"/><path d="M13.1 12.1 q1.3 -1.6 2.6 0" stroke="${c}" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M9.3 15 q2.7 2.6 5.4 0" stroke="${c}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`;
     else if (agent === "memeperp") face = `<path d="M8.2 11.2 l2.6 1 l-2.6 1z M15.8 11.2 l-2.6 1 l2.6 1z" fill="${c}"/><path d="M9.4 15.4 h5.2" stroke="${c}" stroke-width="1.3" stroke-linecap="round"/><path d="M10.4 15.4 v1.2 M13.6 15.4 v1.2" stroke="${c}" stroke-width="1"/>`;
     else if (agent === "memessniff") face = `<circle cx="11.2" cy="12.2" r="2.3" stroke="${c}" stroke-width="1.3" fill="none"/><path d="M13 14 l2.4 2.3" stroke="${c}" stroke-width="1.4" stroke-linecap="round"/><circle cx="11.2" cy="12.2" r=".7" fill="${c}"/>`;
     else if (agent === "aktienperp") face = `<path d="M9.6 9.6 v5 M14.4 9.2 v5" stroke="${c}" stroke-width=".9" stroke-linecap="round"/><rect x="8.7" y="10.6" width="1.8" height="2.8" rx=".4" fill="${c}"/><rect x="13.5" y="10.1" width="1.8" height="2.8" rx=".4" fill="${c}"/><path d="M9.6 16.2 l1.6 -1 l1.4 .7 l1.9 -1.4" stroke="${c}" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -453,8 +452,7 @@
     else if (agent === "flush") face = `<path d="M8.3 11 l2.6 1.2 M15.7 11 l-2.6 1.2" stroke="${c}" stroke-width="1.4" stroke-linecap="round"/><circle cx="9.8" cy="12.8" r="1" fill="${c}"/><circle cx="14.2" cy="12.8" r="1" fill="${c}"/><path d="M9.8 15.8 l1.1 -1 l1.1 1 l1.1 -1 l1.1 1" stroke="${c}" stroke-width="1.1" fill="none" stroke-linecap="round"/>`;
     else if (agent === "all") face = `<circle cx="9.7" cy="12" r="1.3" fill="${c}"/><circle cx="14.3" cy="12" r="1.3" fill="${c}"/><path d="M9.4 15 q2.6 2 5.2 0" stroke="${c}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`;
     else face = `<circle cx="9.7" cy="12" r="1.3" fill="${c}"/><circle cx="14.3" cy="12" r="1.3" fill="${c}"/><path d="M10 15.5 h4" stroke="${c}" stroke-width="1.3" stroke-linecap="round"/>`;
-    const ant = agent === "memes" ? `<path d="M12 5.2 q-2.4 -1 -3.2 -3 M12 5.2 q2.4 -1 3.2 -3" stroke="${c}" stroke-width="1.1" fill="none" stroke-linecap="round"/>`
-      : `<line x1="12" y1="5.2" x2="12" y2="2.6" stroke="${c}" stroke-width="1.2" stroke-linecap="round"/><circle cx="12" cy="2" r="1.3" fill="${c}"/>`;
+    const ant = `<line x1="12" y1="5.2" x2="12" y2="2.6" stroke="${c}" stroke-width="1.2" stroke-linecap="round"/><circle cx="12" cy="2" r="1.3" fill="${c}"/>`;
     return `<svg class="bot" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">` +
       `<circle cx="12" cy="12.4" r="10.6" fill="${ring}" opacity=".16"/><circle cx="12" cy="12.4" r="10.6" fill="none" stroke="${ring}" stroke-width="1.3" opacity=".9"/>` +
       ant + `<rect x="3.2" y="10.4" width="2" height="4.2" rx="1" fill="${c}"/><rect x="18.8" y="10.4" width="2" height="4.2" rx="1" fill="${c}"/>` +
@@ -815,11 +813,10 @@
           <td class="r num ${cls(ch)}">${sp(ch)}</td><td class="r num mut">${fu == null || isNaN(fu) ? "–" : Number(fu).toFixed(4) + "%"}</td></tr>`; }).join("")}</table>`);
       $("#perps").onclick = (e) => { const tr = e.target.closest("[data-s]"); if (!tr) return; sel = tr.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     } else if (tabR === "tokens") {
-      const mp = (d.positions || []).filter((p) => p.kind === "meme"), sn = ((d.memessniff || {}).top || []).filter((x) => x.mint && x.pair), mw = d.memes_watch || [];
-      setHTML($("#perps"), (mp.length || sn.length || mw.length) ? `<table><tr><th>Token</th><th>Status</th><th class="r">PnL / 1h Vol</th></tr>${mp.map((p) => `<tr data-s="${esc(p.mint)}" style="cursor:pointer;${p.mint === sel ? "background:#141619" : ""}"><td>${coin(p.market, false, Object.assign({ kind: "meme" }, p))} <b class="sdm ${sdCls(p.side)}">${esc(p.market)}</b></td><td><span class="tag ${esc(p.mode)}">${esc(p.mode)}</span> ${esc(AG_NAME[p.agent] || p.agent)}</td><td class="r num ${cls(p.pnl_usd)}">${susd(p.pnl_usd)}</td></tr>`).join("")}
-        ${sn.map((w) => `<tr data-s="${esc(w.mint)}" style="cursor:pointer;${w.mint === sel ? "background:#141619" : ""}"><td>🔍 ${coin(w.symbol, false, Object.assign({ kind: "meme" }, w))} <b>${esc(w.symbol)}</b></td><td class="mut">${esc(w.posts_1h || 0)}p · $${nf((w.mc || 0) / 1e3, 0)}k</td><td class="r num mut">$${nf((w.vol1 || 0) / 1e3, 0)}k</td></tr>`).join("")}
-        ${mw.map((w) => `<tr><td>${esc(w.name || "–")}</td><td class="mut">${esc(w.status)}</td><td></td></tr>`).join("")}</table>`
-        : `<div class="empty">Keine Meme-Tokens im Blick. Waiting room ${esc(d.watch.room)} · Dip-Watch ${esc(d.watch.dip_watch)}.</div>`);
+      const mp = (d.positions || []).filter((p) => p.kind === "meme"), sn = ((d.memessniff || {}).top || []).filter((x) => x.mint && x.pair);
+      setHTML($("#perps"), (mp.length || sn.length) ? `<table><tr><th>Token</th><th>Status</th><th class="r">PnL / 1h Vol</th></tr>${mp.map((p) => `<tr data-s="${esc(p.mint)}" style="cursor:pointer;${p.mint === sel ? "background:#141619" : ""}"><td>${coin(p.market, false, Object.assign({ kind: "meme" }, p))} <b class="sdm ${sdCls(p.side)}">${esc(p.market)}</b></td><td><span class="tag ${esc(p.mode)}">${esc(p.mode)}</span> ${esc(AG_NAME[p.agent] || p.agent)}</td><td class="r num ${cls(p.pnl_usd)}">${susd(p.pnl_usd)}</td></tr>`).join("")}
+        ${sn.map((w) => `<tr data-s="${esc(w.mint)}" style="cursor:pointer;${w.mint === sel ? "background:#141619" : ""}"><td>🔍 ${coin(w.symbol, false, Object.assign({ kind: "meme" }, w))} <b>${esc(w.symbol)}</b></td><td class="mut">${esc(w.posts_1h || 0)}p · $${nf((w.mc || 0) / 1e3, 0)}k</td><td class="r num mut">$${nf((w.vol1 || 0) / 1e3, 0)}k</td></tr>`).join("")}</table>`
+        : `<div class="empty">Keine Meme-Tokens im Blick. MEMES SNIFF scannt Solana.</div>`);
       $("#perps").onclick = (e) => { const tr = e.target.closest("[data-s]"); if (!tr) return; sel = tr.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     } else {
       const rg = d.regimes || {};
@@ -877,7 +874,7 @@
     const rows = [["Perps-Cash", usd(r.perps_cash)], ["Meme-Cash", usd(r.meme_cash)], ["Session start", `${usd(r.session_start_cash)} · ${esc(r.session || "–")}`],
       ["Session-Stop (R6)", usd(r.session_stop_usd)], ["Risiko/Trade", `${usd(r.risk_usd)} (${esc(r.risk_pct)}%)`], ["Max Hebel · Positionen", `${esc(r.max_lev)}x · ${esc(r.max_perps)} Perps + ${esc(r.max_memes)} Memes`],
       ["Entries · Serie", `${esc(r.entries)}/${esc(r.max_entries)} · ${esc(r.streak)}`], ["Gesamt · Max-DD", `<span class="${cls(r.total_pnl)}">${susd(r.total_pnl)}</span> · ${usd(r.max_dd)}`],
-      ["Fear & Greed", esc(r.fng == null ? "–" : r.fng)], ["Waiting room · Dip-Watch", `${esc(d.watch.room)} · ${esc(d.watch.dip_watch)}`]];
+      ["Fear & Greed", esc(r.fng == null ? "–" : r.fng)]];
     $("#risk").innerHTML = rows.map(([a, b]) => `<span>${esc(a)}</span><b>${b}</b>`).join("");
     const bad = (d.sources || []).filter((s) => !s.ok && !s.info);
     $("#riskst").innerHTML = r.killed ? `<span class="neg">KILL</span>` : r.halted ? `<span class="neg">Halt</span>` : r.stopped ? `<span class="org">STOP</span>` : `<span class="pos">ok</span>`;
