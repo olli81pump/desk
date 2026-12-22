@@ -374,3 +374,12 @@ td .coin,.tick .coin,.stab .coin{position:relative;top:-1.25px}
 .apw{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;line-height:1.5}
 .apw .apc{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 @media (max-width:640px){.apw{gap:3px 8px;font-size:11px}}
+
+/* GB-146 coin icons centered with text */
+.cw{display:inline-flex;align-items:center;gap:6px;vertical-align:middle;line-height:1.2}
+.coin{display:inline-flex!important;align-items:center;justify-content:center;flex-shrink:0;vertical-align:middle!important;margin:0 4px 0 0;line-height:1}
+.cw .coin{margin:0}
+.coin .cl{display:block;line-height:1;text-align:center}
+td{vertical-align:middle}
+.chip,.apc{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}
+svg.bot,.bot svg,.bh{vertical-align:middle}

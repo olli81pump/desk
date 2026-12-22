@@ -17,13 +17,13 @@
   // GB-124: AKTIEN PERP watch list (top N HIP-3 stock perps by open interest, leverage per market)
   // GB-131: MEMES SNIFF watch list (Solana Pump.fun + FOMO coins, clickable into chart)
   const hnWatchLine = (d) => { const h = d.hip3new; if (!h || !h.enabled || !(h.watch || []).length) return "";
-    const items = h.watch.slice(0, 10).map((w) => "<b>" + esc(w.sym) + "</b> " + (w.vol >= 1e6 ? "$" + (w.vol / 1e6).toFixed(1) + "M" : "$" + Math.round(w.vol / 1e3) + "k") + " " + esc(w.max_lev) + "x").join(" · ");
+    const items = h.watch.slice(0, 10).map((w) => '<span class="cw">' + coin(w.sym, false, { kind: "perp" }) + "<b>" + esc(w.sym) + "</b></span> " + (w.vol >= 1e6 ? "$" + (w.vol / 1e6).toFixed(1) + "M" : "$" + Math.round(w.vol / 1e3) + "k") + " " + esc(w.max_lev) + "x").join(" · ");
     return '<div class="why" style="margin:4px 4px 0"><b>HIP-3 NEW</b> (' + esc(h.count || h.watch.length) + " xyz-Märkte): " + items + "</div>"; };
   const msWatchLine = (d) => { const m = d.memessniff; if (!m || !m.enabled || !(m.top || []).length) return "";
     return '<div class="why msw" style="margin:6px 4px 0">MEMES SNIFF Top (Solana · Pump.fun+FOMO' + (m.ts ? ", Stand " + hm(m.ts) : "") + "): " +
       m.top.slice(0, 6).map((w) => {
         const s = w.mint ? ' data-s="' + esc(w.mint) + '" style="cursor:pointer;text-decoration:underline dotted"' : "";
-        return "<b" + s + ">" + esc(w.symbol) + '</b> <span class="mut">' + esc(w.posts_1h || 0) + "p · $" + nf((w.mc || 0) / 1e3, 0) + "k</span>";
+        return '<span class="cw">' + coin(w.symbol, false, Object.assign({ kind: "meme" }, w)) + "<b" + s + ">" + esc(w.symbol) + '</b></span> <span class="mut">' + esc(w.posts_1h || 0) + "p · $" + nf((w.mc || 0) / 1e3, 0) + "k</span>";
       }).join(" · ") + "</div>"; };
   // GB-131: lookup any Solana meme coin (open position, closed trade, or MEMES SNIFF top candidate) for chart rendering
   function memeInfo(mint) {
@@ -836,7 +836,7 @@
     $("#wire").innerHTML = items.length ? items.map((w) => {
       const k = w.kind + (w.title || w.market) + w.ts; const fresh = !seenWire.has(k); seenWire.add(k);
       if (w.kind === "move") return `<div class="wi" style="${fresh ? "" : "animation:none"}"><div class="h"><span>${hm(w.ts)} · <span class="src">hl tape</span></span><span class="st">tape · info only</span></div>
-        <div class="x num">${esc(w.market)} <span class="${cls(w.ch)}">${sp(w.ch, 1)}</span> in 5m${w.volx ? " · vol " + w.volx.toFixed(1) + "x" : ""}</div></div>`;
+        <div class="x num"><span class="cw">${coin(w.market, false, w)}${esc(w.market)}</span> <span class="${cls(w.ch)}">${sp(w.ch, 1)}</span> in 5m${w.volx ? " · vol " + w.volx.toFixed(1) + "x" : ""}</div></div>`;
       const stc = w.status === "signal" ? "executing" : w.status === "pending" ? "analyzing" : w.status === "blocked" ? "blocked" : "";
       return `<div class="wi" style="${fresh ? "" : "animation:none"}"><div class="h"><span>${w.ts ? hm(w.ts) : "–"} · <span class="src">${esc(w.source)}</span>${w.seen && w.ts ? ` · age ${Math.max(0, Math.round((w.seen - w.ts) / 60))}m` : ""}</span>
         <span class="st ${stc}">${w.status === "seen" ? "seen at start" : esc(w.status)}${w.lane ? " · " + esc(w.lane) : ""}${w.market ? " " + esc(w.side || "") + " " + esc(w.market) : ""}</span></div>
@@ -931,7 +931,7 @@
     const w = st.filter((c) => c.pnl_usd > 0).length;
     $("#wl").innerHTML = `<span class="pos">${w}W</span> / <span class="neg">${st.length - w}L</span>`;
     const best = st.slice().sort((a, b) => (b.r_mult || 0) - (a.r_mult || 0))[0];
-    $("#gfoot").innerHTML = best ? `<span>best <b>${esc(best.market)} ${Number(best.r_mult || 0).toFixed(2)}R</b></span><span>${(d.positions || []).length} open</span>` : `<span>Diese Nacht noch kein Trade</span>`;
+    $("#gfoot").innerHTML = best ? `<span class="cw">best ${coin(best.market, false, best)}<b>${esc(best.market)} ${Number(best.r_mult || 0).toFixed(2)}R</b></span><span>${(d.positions || []).length} open</span>` : `<span>Diese Nacht noch kein Trade</span>`;
   }
 
   function renderTicker() {
