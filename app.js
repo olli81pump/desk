@@ -792,7 +792,7 @@
       sx: Math.round(kb.sx), sy: Math.round(kb.sy),
       px: Math.round(kb.px), py: Math.round(kb.py),
       tipX: Math.round(kb.tipX), tipY: Math.round(kb.tipY),
-      swX: Math.round(kb.swX), picks: kb.picks.slice(), lookX: +kb.lookX.toFixed(2), lookY: +kb.lookY.toFixed(2), eyeDxPx: +(kb.lookX * 60 * (kb.w < 520 ? 74 : 88) / 360).toFixed(1), eyeDyPx: +(kb.lookY * 52 * (kb.w < 520 ? 74 : 88) / 360).toFixed(1),
+      armIdx: kb.armIdx, armLog: (kb.armLog || []).slice(), swX: Math.round(kb.swX), picks: kb.picks.slice(), lookX: +kb.lookX.toFixed(2), lookY: +kb.lookY.toFixed(2), eyeDxPx: +(kb.lookX * 60 * (kb.w < 520 ? 74 : 88) / 360).toFixed(1), eyeDyPx: +(kb.lookY * 52 * (kb.w < 520 ? 74 : 88) / 360).toFixed(1),
     });
 
     kb.lastT = performance.now();
@@ -840,9 +840,9 @@
   function kbShowcasePos(mood) {
     const w = kb.w, mob = w < 520;
     const hx = w * 0.5 + kb.swX, hy = (mob ? 44 : 50) + kb.swY;
-    if (mood === "win")  return { x: Math.max(44, hx - (mob ? 72 : 92)), y: hy + (mob ? 2 : 0) };
-    if (mood === "loss") return { x: Math.min(w - 44, hx + (mob ? 72 : 92)), y: hy + (mob ? 2 : 0) };
-    return { x: Math.max(44, hx - (mob ? 70 : 88)), y: hy + (mob ? 4 : 8) };
+    const left = kb.armIdx < 4;
+    const dx = mob ? 72 : 92;
+    return { x: left ? Math.max(30, hx - dx) : Math.min(w - 30, hx + dx), y: hy + (mob ? 2 : 4) };
   }
 
   function kbSetGhost(key, on) {
@@ -917,8 +917,15 @@
   }
 
   function kbArmFor(it, sx) {
-    const rel = (sx - (kb.w * 0.5 + kb.swX)) / Math.max(1, kb.w * 0.5);
-    return Math.max(0, Math.min(7, Math.round(3.5 + rel * 4.2)));
+    if (!kb.armBag || !kb.armBag.length) {
+      const b = [0, 1, 2, 3, 4, 5, 6, 7];
+      for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = b[i]; b[i] = b[j]; b[j] = t; }
+      if (b[0] === kb.lastArm) b.push(b.shift());
+      kb.armBag = b;
+    }
+    const a = kb.armBag.shift();
+    kb.lastArm = a; kb.armLog = (kb.armLog || []).concat(a).slice(-16);
+    return a;
   }
 
   function kbEye(dtMs, sec) {
@@ -1012,8 +1019,8 @@
         kb.cur = nxt; kb.sx = sp.x; kb.sy = sp.y;
         kb.lastKey = nxt.key; kb.lastMood = nxt.mood; kb.lastCoin = nxt.coin;
         kb.picks.push(nxt.agent + ":" + nxt.coin); if (kb.picks.length > 12) kb.picks.shift();
-        const sh = kbShowcasePos(nxt.mood); kb.px = sh.x; kb.py = sh.y;
         kb.armIdx = kbArmFor(nxt, sp.x);
+        const sh = kbShowcasePos(nxt.mood); kb.px = sh.x; kb.py = sh.y;
         kb.phase = "REACH"; kb.phaseT = 0;
         kbFocusRow();
       }
