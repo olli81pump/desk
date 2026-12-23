@@ -781,10 +781,10 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=112" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=112" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=112" alt="" decoding="async">' +
-          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=112" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=113" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=113" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=113" alt="" decoding="async">' +
+          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=113" alt="" decoding="async">' +
           '<svg class="kb-eyes" viewBox="0 0 360 360" aria-hidden="true"><defs>' +
             '<radialGradient id="kbEyeG" cx="45%" cy="38%" r="70%"><stop offset="0" stop-color="#2a3442"/><stop offset=".55" stop-color="#07090d"/><stop offset="1" stop-color="#000"/></radialGradient>' +
             '<clipPath id="kbFace"><circle cx="180" cy="178" r="146"/></clipPath></defs>' +
@@ -877,6 +877,13 @@
     kb.queue = out;
     const keys = new Set(out.map((x) => x.key));
     kb.bag = kb.bag.filter((x) => keys.has(x.key)).map((x) => out.find((o) => o.key === x.key));
+    // GB-154: newly added coins join the current round (shuffled) instead of waiting for a full reshuffle
+    if (kb.bag.length) {
+      const inBag = new Set(kb.bag.map((x) => x.key));
+      const add = out.filter((x) => !inBag.has(x.key) && x.key !== kb.lastKey);
+      for (let i = add.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = add[i]; add[i] = add[j]; add[j] = t; }
+      kb.bag = kb.bag.concat(add);
+    }
   }
 
   function kbSocketPos(key) {
@@ -969,9 +976,7 @@
     }
     kb.lastNear = false;
     if (!kb.bag.length) {
-      const b = kb.queue.slice();
-      for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = b[i]; b[i] = b[j]; b[j] = t; }
-      kb.bag = b;
+      kb.bag = kbInterleave(kb.queue);
     }
     let j = kb.bag.findIndex((x) => x.key !== kb.lastKey && x.coin !== kb.lastCoin);
     if (j < 0) j = kb.bag.findIndex((x) => x.key !== kb.lastKey);
@@ -1045,7 +1050,7 @@
         kb.px = sh.x; kb.py = sh.y; kb.tipX = sh.x; kb.tipY = sh.y;
         kb.armIdx = kbArmFor(kb.cur, kb.sx);
         kb.phase = "HOLD"; kbSetHeadMood(kb.cur.mood); kbSetGhost(kb.cur.key, true);
-        if (car) { setHTML(car, kb.cur.market ? coin(kb.cur.market, true, null) : kbAv(kb.cur)); car.className = "kb-carried show m-" + kb.cur.mood; car.style.transform = "translate3d(" + (kb.px - 14) + "px," + (kb.py - 14) + "px,0) scale(" + holdSc + ")"; }
+        if (car) { setHTML(car, kb.cur.market ? coin(kb.cur.market, true, kb.cur.meme || null) : kbAv(kb.cur)); car.className = "kb-carried show m-" + kb.cur.mood; car.style.transform = "translate3d(" + (kb.px - 14) + "px," + (kb.py - 14) + "px,0) scale(" + holdSc + ")"; }
         kbUpdateReadout(true);
       }
       return;
@@ -1096,7 +1101,7 @@
         kb.phase = "GRAB"; kb.phaseT = 0;
         kbSetGhost(kb.cur.key, true);
         if (car) {
-          setHTML(car, kb.cur.market ? coin(kb.cur.market, true, null) : kbAv(kb.cur));
+          setHTML(car, kb.cur.market ? coin(kb.cur.market, true, kb.cur.meme || null) : kbAv(kb.cur));
           car.className = "kb-carried show m-" + kb.cur.mood;
           car.style.transform = "translate3d(" + (kb.sx - 14) + "px," + (kb.sy - 14) + "px,0) scale(1)";
         }
@@ -1311,18 +1316,68 @@
     const market = agent === "aktienperp" || agent === "hip3new" ? "xyz:" + sym : sym;
     return { coin: sym, market, detail: m[2] };
   }
+
+  // GB-154: shuffle coins inside each strategy, then deal strategies round-robin so neighbours differ
+  function kbInterleave(list) {
+    const by = new Map();
+    list.forEach((x) => { const a = by.get(x.agent) || []; a.push(x); by.set(x.agent, a); });
+    const groups = [...by.values()].map((g) => { for (let i = g.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = g[i]; g[i] = g[j]; g[j] = t; } return g; });
+    for (let i = groups.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = groups[i]; groups[i] = groups[j]; groups[j] = t; }
+    const out = []; let left = list.length;
+    while (left > 0) { for (const g of groups) { const x = g.shift(); if (x) { out.push(x); left--; } } }
+    return out;
+  }
+  const kbUsdK = (v) => { const n = Number(v); if (!isFinite(n) || n <= 0) return "–"; return "$" + (n >= 1e9 ? (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(0) + "k" : n.toFixed(0)); };
+  // GB-154: full watchlists of all active strategies
+  function kbWatchItems(d, pos) {
+    const avs = {}; (d.agent_view || []).forEach((a) => { avs[a.agent] = a; });
+    const SKIP = new Set(["off", "blocked", "off shift"]);
+    const active = (ag) => { const a = avs[ag]; if (!a) return false; const stt = String(a.status || "").toLowerCase(); if (SKIP.has(stt)) return false; if (stt === "idle" && /wochenende|weekend|session|pause|außerhalb/i.test(String(a.text || ""))) return false; return true; };
+    const nm = (ag) => AG_NAME[ag] || String(ag || "").toUpperCase();
+    const openOf = (ag) => new Set((pos || []).filter((p) => p.agent === ag).map((p) => p.market));
+    const avCoin = (ag) => { const a = avs[ag]; const w = a ? kbWatchCoin(ag, a.text) : null; return w; };
+    const mk = (ag, market, coin, text, extra) => Object.assign({ key: "wl:" + ag + ":" + market, agent: ag, name: nm(ag), mood: "open", label: "WATCHING", coin, market, text, pnl: 0, trades: 0 }, extra || {});
+    const out = [];
+    // core perp agents: each watched perp once, dealt round-robin across the active core agents
+    const core = ["trend", "range", "funding", "flush"].filter(active);
+    if (core.length) {
+      const perps = Object.keys(((d.watch || {}).perps) || {});
+      const openAny = new Set((pos || []).map((p) => p.market));
+      const own = {}; core.forEach((ag) => { const w = avCoin(ag); if (w) own[ag] = w; });
+      const used = new Set();
+      perps.filter((m) => !openAny.has(m)).forEach((m, i) => {
+        let ag = core[i % core.length];
+        const owner = core.find((c) => own[c] && own[c].market === m && !used.has(c));
+        if (owner) ag = owner;
+        let text;
+        if (own[ag] && own[ag].market === m) text = own[ag].detail;
+        else {
+          const rg = ((d.regimes || {})[m] || {}).regime; const fu = (d.funding || {})[m];
+          text = (rg ? rg : "Regime –") + (fu != null && isFinite(Number(fu)) ? " · Funding " + (Number(fu) >= 0 ? "+" : "") + Number(fu).toFixed(4) + "%/h" : "");
+        }
+        out.push(mk(ag, m, m, text));
+      });
+    }
+    const listW = (ag, arr, fn) => { if (!active(ag)) return; const op = openOf(ag); (arr || []).forEach((w) => { const it = fn(w); if (it && !op.has(it.market)) out.push(it); }); };
+    listW("memeperp", (d.memeperp || {}).watch, (w) => { if (!w || !w.coin) return null; const av = avCoin("memeperp");
+      return mk("memeperp", w.coin, w.coin, av && av.market === w.coin ? av.detail : "OI " + kbUsdK(w.oi_usd) + (w.vol ? " · 24h-Vol " + kbUsdK(w.vol) : "")); });
+    listW("aktienperp", (d.aktienperp || {}).watch, (w) => { if (!w || !(w.coin || w.sym)) return null; const m = w.coin || "xyz:" + w.sym, c = w.sym || String(m).replace(/^xyz:/, ""); const av = avCoin("aktienperp");
+      return mk("aktienperp", m, c, av && av.market === m ? av.detail : "OI " + kbUsdK(w.oi_usd) + (w.lev ? " · " + w.lev + "x" : "")); });
+    listW("hip3new", (d.hip3new || {}).watch, (w) => { if (!w || !(w.coin || w.sym)) return null; const m = w.coin || "xyz:" + w.sym, c = w.sym || String(m).replace(/^xyz:/, ""); const av = avCoin("hip3new");
+      return mk("hip3new", m, c, av && av.market === m ? av.detail : "24h-Vol " + kbUsdK(w.vol) + (w.max_lev ? " · max " + w.max_lev + "x" : "")); });
+    if (active("memessniff")) {
+      const top = ((d.memessniff || {}).top) || []; const have = new Set();
+      top.forEach((w) => { if (!w || !w.symbol) return; have.add(String(w.symbol).toLowerCase());
+        out.push(mk("memessniff", w.symbol, w.symbol, (w.posts_1h || 0) + "p · MC " + kbUsdK(w.mc) + (w.vol1 ? " · 1h-Vol " + kbUsdK(w.vol1) : ""), { meme: Object.assign({ kind: "meme", market: w.symbol }, w) })); });
+      const av = avCoin("memessniff");
+      if (av && !have.has(av.coin.toLowerCase())) out.push(mk("memessniff", av.coin, av.coin, av.detail, { meme: { kind: "meme", market: av.coin } }));
+    }
+    return out;
+  }
   function renderKraken(d, pos, st, s0) {
     const el = $("#kbot"); if (!el) return;
     if (!kb.inited) kbBuild(el);
-    const av = (d.agent_view || []).filter((a) => String(a.status || "").toLowerCase() === "watching");
-    let items = av.map((a) => {
-      const w = kbWatchCoin(a.agent, a.text);
-      const name = AG_NAME[a.agent] || String(a.agent || "").toUpperCase();
-      return { key: "ag:" + a.agent, agent: a.agent, name, mood: "open", label: "WATCHING",
-        coin: w ? w.coin : "", market: w ? w.market : "", text: w ? w.detail : String(a.text || ""), pnl: 0, trades: 0 };
-    });
-    const withCoin = items.filter((x) => x.coin);
-    if (withCoin.length) items = withCoin;
+    let items = kbWatchItems(d, pos);
     // pre-execution: fresh rule-approved setups (signals verdict "go", not stale) whose market is not open yet
     const fmtP = (v) => { const n = Number(v); return !isFinite(n) ? "–" : n >= 100 ? n.toFixed(2) : n >= 1 ? n.toFixed(3) : n.toPrecision(3); };
     const seenSig = new Set();
