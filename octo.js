@@ -752,7 +752,7 @@
       return true;
     });
 
-    // v115: explicit asymmetric S-curve control points per arm, routed to visual targets without covering labels
+    // v115: asymmetric S-curves in chord coordinates [along 0..1, perpendicular px]; tips routed to visual targets clear of labels
     const tipXY = [
       targets[0], targets[1], targets[2],
       relEdge(disc, br, "bl", -4) || targets[3],
@@ -760,22 +760,23 @@
       rel("odVaultCv", 0.46, 0.34)
     ];
     const CTRL = [
-      [[-0.10, 0.95], [-0.18, 0.55]],   // 0 bubble tank: up-left, bows left then into open water
-      [[0.95, 0.10], [0.55, 0.96]],     // 1 chart: out right, then along bottom of chart card to last candle
-      [[-0.55, 0.30], [0.25, 1.55]],    // 2 scanner: leaves left, dips below the CLEAN stamp to viewfinder bottom
-      [[0.55, 0.55], [0.72, 1.35]],     // 3 exit: stays below the title, arrives at lower-left dome rim
-      [[-0.55, 0.75], [-0.10, 1.25]],   // 4 sonar: down-left, curves to outer bottom-right rim
-      [[0.50, -0.10], [0.80, 0.45]],    // 5 throttle: right, gentle S to slider knob
-      [[-0.62, 0.62], [-0.05, 0.70]],   // 6 coin race: down-left S to leader coin chip
-      [[0.95, 0.30], [1.10, 0.72]]      // 7 vault: right then down into open pit, clear of +$ numbers
+      [[0.30, 46], [0.70, -34]],    // 0 bubble tank: up-left S into open water
+      [[0.62, 120], [0.86, 70]],    // 1 chart: sweep right, run along bottom of chart card to last candle
+      [[0.36, -34], [0.74, -62]],   // 2 scanner: bow low under the CLEAN stamp to viewfinder bottom
+      [[0.36, 40], [0.74, 64]],     // 3 exit: bow low under the title to lower-left dome rim
+      [[0.34, 44], [0.72, -30]],    // 4 sonar: down-left S to outer bottom-right rim
+      [[0.34, -38], [0.72, 30]],    // 5 throttle: silky S to slider knob
+      [[0.22, 96], [0.58, 78]],     // 6 coin race: bulge left into arena, down to leader coin chip
+      [[0.30, -96], [0.66, -104]]   // 7 vault: bulge right, drop into open pit clear of +$ numbers
     ];
     const paths = tipXY.map((tg, i) => {
       const tx = tg[0] + Math.cos(st.sec * 1.2 + i) * 2.2, ty = tg[1] + Math.sin(st.sec * 1.5 + i) * 2.2;
       const dx = tx - hx, dy = ty - hy, len = Math.hypot(dx, dy) || 1;
-      const x0 = hx + dx / len * headR * 0.55, y0 = hy + dy / len * headR * 0.55;
+      const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+      const x0 = hx + ux * headR * 0.55, y0 = hy + uy * headR * 0.55;
       const c = CTRL[i];
-      const c1x = hx + dx * c[0][0] + dy * c[0][1], c1y = hy + dy * c[0][0] - dx * c[0][1];
-      const c2x = tx - (dx * c[1][0] + dy * c[1][1]), c2y = ty - (dy * c[1][0] - dx * c[1][1]);
+      const c1x = hx + ux * len * c[0][0] + nx * c[0][1], c1y = hy + uy * len * c[0][0] + ny * c[0][1];
+      const c2x = hx + ux * len * c[1][0] + nx * c[1][1], c2y = hy + uy * len * c[1][0] + ny * c[1][1];
       const cvv = [x0, y0, c1x, c1y, c2x, c2y, tx, ty];
       return { cv: cvv, pts: armSamples(cvv, i, st.sec, 3.0) };
     });
