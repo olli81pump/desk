@@ -525,6 +525,10 @@
     g += `<g clip-path="url(#${id}c)"><path class="sarea" d="${area}" fill="url(#${id}a)"/></g>`;
     g += `<path class="slineglow" d="${dpath}" pathLength="1" fill="none" stroke="${col}" stroke-opacity=".35" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`;
     g += `<path class="sline" d="${dpath}" pathLength="1" fill="none" stroke="url(#${id}s)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" filter="url(#${id}g)"/>`;
+    const cR = big ? 9 : 8, cms = [];
+    for (let k = 1; k < pts.length; k++) if (pts[k][2]) cms.push({ x: X(pts[k][0]), y: (Y(pts[k - 1][1]) + Y(pts[k][1])) / 2, o: pts[k][2] });
+    g = g.replace("</defs>", '<clipPath id="' + id + 'k" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>');
+    g += cmSvg(id, cmCluster(cms, 2 * cR + 4), cR);
     const ey = Y(cv[cv.length - 1][1]), bs = big ? 30 : 26;
     g += `<line class="shx" y1="${T - 6}" y2="${H - B}" stroke="#5a5f68" stroke-dasharray="2 3" visibility="hidden"/><circle class="shd" r="4" fill="${col}" stroke="#0c0d0f" stroke-width="2" visibility="hidden"/>`;
     const hov = pts.map((p, k) => [+X(p[0]).toFixed(1), +Y(p[1]).toFixed(1), p[0], p[1], k]);
@@ -535,11 +539,70 @@
       `<div class="sbot" style="left:${(ex / W * 100).toFixed(2)}%;top:${(ey / H * 100).toFixed(2)}%;width:${bs}px;height:${bs}px;animation-delay:${Math.min(i, 8) * 90 + 1100}ms"><div class="sbob" style="animation-delay:${(i * 0.37).toFixed(2)}s">${botHead(a.agent, col, bs)}</div></div>` +
       `<div class="stip" hidden></div></div></div>`;
   }
+
+  // GB-152: traded coins sit centred ON the capital curves (midpoint of each realized PnL step)
+  function cmIndex(d) {
+    const by = new Map(), loose = [];
+    const put = (t, o) => { const a = by.get(t) || []; a.push(o); by.set(t, a); };
+    (d.closed_list || []).forEach((c) => { const t = Math.floor(Number(c.closed_at) || 0); if (t) put(t, { t, market: c.market, agent: c.agent || "", side: c.side, pnl: Number(c.pnl_usd || 0), kind: c.kind, mint: c.mint, image: c.logo || "" }); });
+    (d.trades || []).forEach((x) => { if (x.action !== "close") return; const t = Math.floor(Number(x.ts) || 0); if (t) loose.push({ t, market: x.market, agent: "", side: x.side, pnl: Number(x.pnl_usd || 0), kind: x.kind, mint: x.mint }); });
+    return { by, loose };
+  }
+  function cmFind(ci, agent, t) {
+    const a = ci.by.get(t) || ci.by.get(t - 1) || ci.by.get(t + 1);
+    if (a && a.length) return a.find((o) => !agent || agent === "all" || o.agent === agent) || (agent && agent !== "all" ? null : a[0]);
+    let best = null, bd = 2;
+    ci.loose.forEach((o) => { const dd = Math.abs(o.t - t); if (dd <= bd) { bd = dd; best = o; } });
+    return best ? Object.assign({}, best, { agent: agent && agent !== "all" ? agent : best.agent }) : null;
+  }
+  function cmSrc(o) {
+    const sym = String((o && o.market) || "?");
+    const lgo = (o && o.kind && o.kind !== "meme") ? "" : (LOGOS.get(sym) || (o && o.mint && LOGOS.get(o.mint)) || "");
+    const meme = !!(o && o.kind === "meme") || !!lgo;
+    const c = COIN[sym] || [meme ? hue(sym) : "#2a3140", sym.replace(/^[a-z0-9]+:/, "").replace(/^k(?=[A-Z])/, "").slice(0, 1).toUpperCase()];
+    let src = meme ? (coinImg(o) || lgo) : "";
+    if (!src && /^[A-Za-z0-9:_.-]+$/.test(sym)) { const k = /^k[A-Z]/.test(sym) ? sym.slice(1) : sym; src = HL_ICON + encodeURIComponent(k.includes(":") && ICON_BAD.has(HL_ICON + encodeURIComponent(k) + ".svg") ? k.split(":").pop() : k) + ".svg"; }
+    if (src && ICON_BAD.has(src)) src = "";
+    return { src, bg: c[0], glyph: String(c[1] || "?").slice(0, 2) };
+  }
+  const cmCol = (o) => !o ? "#3ad1e6" : o.pnl > 0.005 ? "#2fd46b" : o.pnl < -0.005 ? "#ff4d3d" : "#3ad1e6";
+  const cmTip = (o, n) => o ? (o.market + (o.agent ? " · " + o.agent : "") + (o.side ? " · " + String(o.side).toUpperCase() : "") + " · " + susd(o.pnl) + " · " + dt(o.t) + " CET" + (n > 1 ? " (+" + (n - 1) + " weitere)" : "")) : "";
+  // cluster markers closer than minDx so logos never stack into a blob; the newest trade keeps its exact on-line spot
+  function cmCluster(ms, minDx) {
+    const out = []; ms.slice().sort((a, b) => a.x - b.x).forEach((m) => {
+      const g = out[out.length - 1];
+      if (g && m.x - g.x0 < minDx) { g.n += 1; if (m.o.t >= g.m.o.t) g.m = m; } else out.push({ x0: m.x, m, n: 1 });
+    });
+    return out.map((g) => Object.assign({}, g.m, { n: g.n }));
+  }
+  function cmSvg(id, ms, R) {
+    return '<g class="cmarks">' + ms.map((m, k) => {
+      const s = cmSrc(m.o), col = cmCol(m.o);
+      return '<g class="cmk" data-x="' + m.x.toFixed(2) + '" data-y="' + m.y.toFixed(2) + '" transform="translate(' + m.x.toFixed(2) + "," + m.y.toFixed(2) + ')"><title>' + esc(cmTip(m.o, m.n)) + "</title>" +
+        '<circle r="' + (R + 1.8).toFixed(1) + '" fill="#0c0d0f" stroke="' + col + '" stroke-width="1.7"/><circle r="' + R + '" fill="' + s.bg + '"/>' +
+        '<text y="' + (R * 0.36).toFixed(1) + '" text-anchor="middle" font-size="' + (R * 1.05).toFixed(1) + '" font-weight="700" fill="#fff">' + esc(s.glyph) + "</text>" +
+        (s.src ? '<image class="cmi" href="' + esc(s.src) + '" x="' + (-R) + '" y="' + (-R) + '" width="' + 2 * R + '" height="' + 2 * R + '" clip-path="url(#' + id + 'k)" preserveAspectRatio="xMidYMid slice" onerror="this.remove()"/>' : "") +
+        (m.n > 1 ? '<g transform="translate(' + (R * 0.95).toFixed(1) + "," + (-R * 0.95).toFixed(1) + ')"><rect x="-1" y="-6" width="' + (String(m.n - 1).length * 5.5 + 9) + '" height="11" rx="5.5" fill="#15171b" stroke="#3a3f47" stroke-width=".8"/><text x="' + (String(m.n - 1).length * 2.75 + 3.5) + '" y="2.6" text-anchor="middle" font-size="8" font-weight="700" fill="#cfd3da">+' + (m.n - 1) + "</text></g>" : "") + "</g>";
+    }).join("") + "</g>";
+  }
+  let EQM = { d: null, ci: null };
+  function eqMarksDraw() {
+    const box = $("#m_eq"); if (!box || !minis.eq || !series.eq) return;
+    let ov = box.querySelector(".eqmk"); if (!ov) { ov = document.createElement("div"); ov.className = "eqmk"; box.appendChild(ov); }
+    const d = EQM.d, curve = (d && d.curve) || []; if (!curve.length) { ov.innerHTML = ""; return; }
+    const r = d.risk || {}; const base = (r.perps_cash || 0) + (r.meme_cash || 0) + (r.hip3_cash || 0) - (r.total_pnl || 0);
+    const ms = []; let last = 0;
+    curve.forEach(([t, v]) => { if (t <= last) return; last = t; const x = minis.eq.timeScale().timeToCoordinate(t), y = series.eq.priceToCoordinate(base + v); const o = cmFind(EQM.ci, "", t); if (o && x != null && y != null && isFinite(x) && isFinite(y)) ms.push({ x, y, o }); });
+    const R = innerWidth < 760 ? 6.5 : 7.5;
+    ov.innerHTML = cmCluster(ms, 2 * R + 3).map((m) => { const s = cmSrc(m.o);
+      return '<span class="eqm" data-x="' + m.x.toFixed(2) + '" data-y="' + m.y.toFixed(2) + '" title="' + esc(cmTip(m.o, m.n)) + '" style="left:' + m.x.toFixed(2) + "px;top:" + m.y.toFixed(2) + "px;width:" + 2 * R + "px;height:" + 2 * R + "px;border-color:" + cmCol(m.o) + ";background:" + s.bg + '"><b>' + esc(s.glyph) + "</b>" +
+        (s.src ? '<img src="' + esc(s.src) + '" alt="" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + (m.n > 1 ? "<i>+" + (m.n - 1) + "</i>" : "") + "</span>"; }).join("");
+  }
   function combinedCurve(list) {
     const ev = [];
-    list.forEach((a) => { let prev = 0; (a.curve || []).forEach(([t, v]) => { ev.push([t, v - prev]); prev = v; }); });
+    list.forEach((a) => { let prev = 0; (a.curve || []).forEach(([t, v, o]) => { ev.push([t, v - prev, o]); prev = v; }); });
     ev.sort((x, y) => x[0] - y[0]);
-    let s = 0; return ev.map(([t, dv]) => { s += dv; return [t, +s.toFixed(3)]; });
+    let s = 0; return ev.map(([t, dv, o]) => { s += dv; return o ? [t, +s.toFixed(3), o] : [t, +s.toFixed(3)]; });
   }
   function stratSvg(list) {
     // GB-120: each card is an inline <svg> built by curveCard (gradient line, area, bot head)
@@ -595,6 +658,7 @@
     const src = sh.sr;
     const srb = card("S/R-Filter", src, src ? "<div>" + src.hits + " Treffer · " + src.done + " ausgewertet · " + src.open + " offen</div>" +
       [["skip", "skip"], ["tp_front", "tp_front"], ["exit_at_level", "exit_at_level"]].map(([k, l]) => "<div>" + l + ': <b class="' + cls(src[k]) + '">' + sr(src[k]) + "</b>" + (src.action === k ? ' <span class="org">← gewählt</span>' : "") + "</div>").join("") : '<div class="mut">–</div>');
+    const ci = cmIndex(d); list.forEach((a) => { a.curve = (a.curve || []).map((p) => (p && p.length >= 2 && !p[2] && (a.trades || 0) > 0) ? [p[0], p[1], cmFind(ci, a.agent, Math.floor(p[0]))].filter((x) => x != null) : p); });
     const html = '<div class="schart">' + stratSvg(list) + '</div><div class="tw">' + table + "</div>" +
       '<div class="shs"><div class="lbl" style="width:100%">Schatten-Auswertung (shadow = nur mitgerechnet, verändert keine Position) · wie /locks</div>' + prot("Gewinn-Lock", sh.lock) + prot("Schock-Exit", sh.shock) + srb + "</div>";
     bindStratTips();
@@ -725,10 +789,10 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=107" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=107" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=107" alt="" decoding="async">' +
-          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=107" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=108" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=108" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=108" alt="" decoding="async">' +
+          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=108" alt="" decoding="async">' +
           '<svg class="kb-eyes" viewBox="0 0 360 360" aria-hidden="true"><defs>' +
             '<radialGradient id="kbEyeG" cx="45%" cy="38%" r="70%"><stop offset="0" stop-color="#2a3442"/><stop offset=".55" stop-color="#07090d"/><stop offset="1" stop-color="#000"/></radialGradient>' +
             '<clipPath id="kbFace"><circle cx="180" cy="178" r="146"/></clipPath></defs>' +
@@ -1467,6 +1531,8 @@
     if (curve.length) {
       const pts = []; let last = 0; curve.forEach(([t, v]) => { if (t > last) { pts.push({ time: t, value: base + v }); last = t; } });
       series.eq.setData(pts); minis.eq.timeScale().fitContent();
+      EQM = { d, ci: cmIndex(d) }; if (!EQM.bound) { EQM.bound = 1; minis.eq.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(eqMarksDraw)); addEventListener("resize", () => requestAnimationFrame(eqMarksDraw)); }
+      requestAnimationFrame(() => requestAnimationFrame(eqMarksDraw));
       let peak = base, mdd = 0; const dd = pts.map((p) => { peak = Math.max(peak, p.value); const x = (p.value - peak) / peak * 100; mdd = Math.min(mdd, x); return { time: p.time, value: x }; });
       series.dd.setData(dd); minis.dd.timeScale().fitContent(); $("#ddmax").innerHTML = `<span class="mut">max</span> <span class="neg">${mdd.toFixed(1)}%</span>`;
       let prev = 0; const bars = []; last = 0; curve.forEach(([t, v]) => { if (t > last) { bars.push({ time: t, value: v - prev, color: v - prev >= 0 ? "#2fd46b" : "#ff4d3d" }); last = t; } prev = v; });

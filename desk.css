@@ -658,3 +658,10 @@ tr.kb-row-focus.m-loss>td:first-child{box-shadow:inset 2px 0 0 #f43f5e}
 .kb-carried.m-near{border-color:#fbbf24!important;box-shadow:0 0 16px rgba(245,158,11,.5),0 6px 14px rgba(0,0,0,.6)!important}
 tr.kb-row-focus.m-near>td{background:rgba(245,158,11,.08)}
 tr.kb-row-focus.m-near>td:first-child{box-shadow:inset 2px 0 0 #f59e0b}
+
+/* GB-152: coin markers centred on the capital curves */
+.ssvg{overflow:visible}.cmk{pointer-events:auto}.cmk .cmi{image-rendering:auto}
+#m_eq{position:relative}.eqmk{position:absolute;inset:0;pointer-events:none;z-index:3}
+.eqm{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:1.6px solid #3ad1e6;box-shadow:0 0 0 1.6px #0c0d0f;display:flex;align-items:center;justify-content:center;overflow:visible;pointer-events:auto;box-sizing:content-box}
+.eqm b{font-size:8px;line-height:1;color:#fff}.eqm img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}
+.eqm i{position:absolute;right:-9px;top:-8px;font:700 7.5px/1 system-ui;font-style:normal;color:#cfd3da;background:#15171b;border:.8px solid #3a3f47;border-radius:6px;padding:1.5px 3px}
