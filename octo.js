@@ -752,18 +752,32 @@
       return true;
     });
 
-    // Per-arm asymmetric S-curve bows (px, sign = side of straight chord)
-    const BOW = [[34, -26], [-40, 30], [46, -18], [-44, 22], [-30, 34], [36, -30], [58, -34], [-52, 38]];
-    const paths = targets.map((tg, i) => {
-      const tx = tg[0] + Math.cos(st.sec * 1.2 + i) * 2.5, ty = tg[1] + Math.sin(st.sec * 1.5 + i) * 2.5;
+    // v115: explicit asymmetric S-curve control points per arm, routed to visual targets without covering labels
+    const tipXY = [
+      targets[0], targets[1], targets[2],
+      relEdge(disc, br, "bl", -4) || targets[3],
+      targets[4], targets[5], targets[6],
+      rel("odVaultCv", 0.46, 0.34)
+    ];
+    const CTRL = [
+      [[-0.10, 0.95], [-0.18, 0.55]],   // 0 bubble tank: up-left, bows left then into open water
+      [[0.95, 0.10], [0.55, 0.96]],     // 1 chart: out right, then along bottom of chart card to last candle
+      [[-0.55, 0.30], [0.25, 1.55]],    // 2 scanner: leaves left, dips below the CLEAN stamp to viewfinder bottom
+      [[0.55, 0.55], [0.72, 1.35]],     // 3 exit: stays below the title, arrives at lower-left dome rim
+      [[-0.55, 0.75], [-0.10, 1.25]],   // 4 sonar: down-left, curves to outer bottom-right rim
+      [[0.50, -0.10], [0.80, 0.45]],    // 5 throttle: right, gentle S to slider knob
+      [[-0.62, 0.62], [-0.05, 0.70]],   // 6 coin race: down-left S to leader coin chip
+      [[0.95, 0.30], [1.10, 0.72]]      // 7 vault: right then down into open pit, clear of +$ numbers
+    ];
+    const paths = tipXY.map((tg, i) => {
+      const tx = tg[0] + Math.cos(st.sec * 1.2 + i) * 2.2, ty = tg[1] + Math.sin(st.sec * 1.5 + i) * 2.2;
       const dx = tx - hx, dy = ty - hy, len = Math.hypot(dx, dy) || 1;
-      const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
-      // roots anchor radially at headRadius*0.55 behind the sphere
-      const x0 = hx + ux * headR * 0.55, y0 = hy + uy * headR * 0.55;
-      const b1 = BOW[i][0], b2 = BOW[i][1];
-      const c1x = hx + ux * len * 0.36 + nx * b1, c1y = hy + uy * len * 0.36 + ny * b1;
-      const c2x = hx + ux * len * 0.72 + nx * b2, c2y = hy + uy * len * 0.72 + ny * b2;
-      return { cv: [x0, y0, c1x, c1y, c2x, c2y, tx, ty], pts: armSamples([x0, y0, c1x, c1y, c2x, c2y, tx, ty], i, st.sec, 3.4) };
+      const x0 = hx + dx / len * headR * 0.55, y0 = hy + dy / len * headR * 0.55;
+      const c = CTRL[i];
+      const c1x = hx + dx * c[0][0] + dy * c[0][1], c1y = hy + dy * c[0][0] - dx * c[0][1];
+      const c2x = tx - (dx * c[1][0] + dy * c[1][1]), c2y = ty - (dy * c[1][0] - dx * c[1][1]);
+      const cvv = [x0, y0, c1x, c1y, c2x, c2y, tx, ty];
+      return { cv: cvv, pts: armSamples(cvv, i, st.sec, 3.0) };
     });
     // draw back arms first (top arms), lower arms later; all behind the head (head DOM sits above canvas)
     paths.forEach((p, i) => drawTentacle(g, p.pts, 1));
