@@ -528,7 +528,7 @@
     const cR = big ? 9 : 8, cms = [];
     for (let k = 1; k < pts.length; k++) if (pts[k][2]) cms.push({ x: X(pts[k][0]), y: (Y(pts[k - 1][1]) + Y(pts[k][1])) / 2, o: pts[k][2] });
     g = g.replace("</defs>", '<clipPath id="' + id + 'k" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>');
-    g += cmSvg(id, cmCluster(cms, 2 * cR + 4), cR);
+    g += cmSvg(id, cmCluster(cms, big ? 26 : 2 * cR + 6), cR);
     const ey = Y(cv[cv.length - 1][1]), bs = big ? 30 : 26;
     g += `<line class="shx" y1="${T - 6}" y2="${H - B}" stroke="#5a5f68" stroke-dasharray="2 3" visibility="hidden"/><circle class="shd" r="4" fill="${col}" stroke="#0c0d0f" stroke-width="2" visibility="hidden"/>`;
     const hov = pts.map((p, k) => [+X(p[0]).toFixed(1), +Y(p[1]).toFixed(1), p[0], p[1], k]);
@@ -579,10 +579,12 @@
     return '<g class="cmarks">' + ms.map((m, k) => {
       const s = cmSrc(m.o), col = cmCol(m.o);
       return '<g class="cmk" data-x="' + m.x.toFixed(2) + '" data-y="' + m.y.toFixed(2) + '" transform="translate(' + m.x.toFixed(2) + "," + m.y.toFixed(2) + ')"><title>' + esc(cmTip(m.o, m.n)) + "</title>" +
-        '<circle r="' + (R + 1.8).toFixed(1) + '" fill="#0c0d0f" stroke="' + col + '" stroke-width="1.7"/><circle r="' + R + '" fill="' + s.bg + '"/>' +
+        '<circle r="' + (R + 1.8).toFixed(1) + '" fill="#0c0d0f" stroke="' + col + '" stroke-width="1.7"/><circle class="cmb" r="' + R + '" fill="' + (s.src ? "#e9ecf1" : s.bg) + '" data-bg="' + s.bg + '"/>' +
         '<text y="' + (R * 0.36).toFixed(1) + '" text-anchor="middle" font-size="' + (R * 1.05).toFixed(1) + '" font-weight="700" fill="#fff">' + esc(s.glyph) + "</text>" +
-        (s.src ? '<image class="cmi" href="' + esc(s.src) + '" x="' + (-R) + '" y="' + (-R) + '" width="' + 2 * R + '" height="' + 2 * R + '" clip-path="url(#' + id + 'k)" preserveAspectRatio="xMidYMid slice" onerror="this.remove()"/>' : "") +
-        (m.n > 1 ? '<g transform="translate(' + (R * 0.95).toFixed(1) + "," + (-R * 0.95).toFixed(1) + ')"><rect x="-1" y="-6" width="' + (String(m.n - 1).length * 5.5 + 9) + '" height="11" rx="5.5" fill="#15171b" stroke="#3a3f47" stroke-width=".8"/><text x="' + (String(m.n - 1).length * 2.75 + 3.5) + '" y="2.6" text-anchor="middle" font-size="8" font-weight="700" fill="#cfd3da">+' + (m.n - 1) + "</text></g>" : "") + "</g>";
+        (s.src ? '<image class="cmi" href="' + esc(s.src) + '" x="' + (-R) + '" y="' + (-R) + '" width="' + 2 * R + '" height="' + 2 * R + '" clip-path="url(#' + id + 'k)" preserveAspectRatio="xMidYMid slice" onerror="var c=this.parentNode.querySelector(\'.cmb\');if(c)c.setAttribute(\'fill\',c.dataset.bg);this.remove()"/>' : "") +
+"</g>";
+    }).join("") + '</g><g class="cmbadges">' + ms.map((m) => {
+      return (m.n > 1 ? '<g class="cmbadge" transform="translate(' + (m.x + R * 0.95).toFixed(2) + "," + (m.y - R * 0.95).toFixed(2) + ')"><rect x="-1" y="-6" width="' + (String(m.n - 1).length * 5.5 + 9) + '" height="11" rx="5.5" fill="#15171b" stroke="#3a3f47" stroke-width=".8"/><text x="' + (String(m.n - 1).length * 2.75 + 3.5) + '" y="2.6" text-anchor="middle" font-size="8" font-weight="700" fill="#cfd3da">+' + (m.n - 1) + "</text></g>" : "");
     }).join("") + "</g>";
   }
   const EQM = { d: null, ci: null, bound: 0 };
@@ -593,10 +595,10 @@
     const r = d.risk || {}; const base = (r.perps_cash || 0) + (r.meme_cash || 0) + (r.hip3_cash || 0) - (r.total_pnl || 0);
     const ms = []; let last = 0;
     curve.forEach(([t, v]) => { if (t <= last) return; last = t; const x = minis.eq.timeScale().timeToCoordinate(t), y = series.eq.priceToCoordinate(base + v); const o = cmFind(EQM.ci, "", t); if (o && x != null && y != null && isFinite(x) && isFinite(y)) ms.push({ x, y, o }); });
-    const R = innerWidth < 760 ? 6.5 : 7.5;
-    ov.innerHTML = cmCluster(ms, 2 * R + 3).map((m) => { const s = cmSrc(m.o);
-      return '<span class="eqm" data-x="' + m.x.toFixed(2) + '" data-y="' + m.y.toFixed(2) + '" title="' + esc(cmTip(m.o, m.n)) + '" style="left:' + m.x.toFixed(2) + "px;top:" + m.y.toFixed(2) + "px;width:" + 2 * R + "px;height:" + 2 * R + "px;border-color:" + cmCol(m.o) + ";background:" + s.bg + '"><b>' + esc(s.glyph) + "</b>" +
-        (s.src ? '<img src="' + esc(s.src) + '" alt="" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + (m.n > 1 ? "<i>+" + (m.n - 1) + "</i>" : "") + "</span>"; }).join("");
+    const R = 7, axW = (minis.eq.priceScale("right").width() || 0), plotW = box.clientWidth - axW - R - 1;
+    ov.innerHTML = cmCluster(ms.filter((m) => m.x >= R && m.x <= plotW), 22).map((m) => { const s = cmSrc(m.o);
+      return '<span class="eqm" data-x="' + m.x.toFixed(2) + '" data-y="' + m.y.toFixed(2) + '" title="' + esc(cmTip(m.o, m.n)) + '" style="left:' + m.x.toFixed(2) + "px;top:" + m.y.toFixed(2) + "px;width:" + 2 * R + "px;height:" + 2 * R + "px;border-color:" + cmCol(m.o) + ";background:" + (s.src ? "#e9ecf1" : s.bg) + '" data-bg="' + s.bg + '"><b>' + esc(s.glyph) + "</b>" +
+        (s.src ? '<img src="' + esc(s.src) + '" alt="" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.style.background=this.parentNode.dataset.bg;this.remove()">' : "") + "</span>"; }).join("");
   }
   function combinedCurve(list) {
     const ev = [];
@@ -789,10 +791,10 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=108" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=108" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=108" alt="" decoding="async">' +
-          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=108" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=109" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=109" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=109" alt="" decoding="async">' +
+          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=109" alt="" decoding="async">' +
           '<svg class="kb-eyes" viewBox="0 0 360 360" aria-hidden="true"><defs>' +
             '<radialGradient id="kbEyeG" cx="45%" cy="38%" r="70%"><stop offset="0" stop-color="#2a3442"/><stop offset=".55" stop-color="#07090d"/><stop offset="1" stop-color="#000"/></radialGradient>' +
             '<clipPath id="kbFace"><circle cx="180" cy="178" r="146"/></clipPath></defs>' +
