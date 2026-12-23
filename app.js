@@ -725,20 +725,20 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=102" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=102" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=102" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=103" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=103" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=103" alt="" decoding="async">' +
         '</div>' +
       '</div>' +
       '<div class="kb-trays">' +
         '<div class="kb-tray kb-tray-all" id="kb-box">' +
-          '<div class="kb-th kb-th-all"><span class="kb-all-t">Coins</span><b class="kb-tn num" id="kb-an">0</b>' +
+          '<div class="kb-th kb-th-all"><span class="kb-all-t">Agenten</span><b class="kb-tn num" id="kb-an">0</b>' +
             '<span class="kb-cnts">' +
-              '<button type="button" class="kb-cnt" data-kbmood="win" title="Gewinn"><span class="kb-dot w"></span><b class="num" id="kb-wn">0</b></button>' +
-              '<button type="button" class="kb-cnt" data-kbmood="open" title="Offen"><span class="kb-dot o"></span><b class="num" id="kb-on">0</b></button>' +
-              '<button type="button" class="kb-cnt" data-kbmood="loss" title="Verlust"><span class="kb-dot l"></span><b class="num" id="kb-ln">0</b></button>' +
+              '<button type="button" class="kb-cnt" data-kbmood="win" title="Executing"><span class="kb-dot w"></span><b class="num" id="kb-wn">0</b></button>' +
+              '<button type="button" class="kb-cnt" data-kbmood="open" title="Watching / Analyzing"><span class="kb-dot o"></span><b class="num" id="kb-on">0</b></button>' +
+              '<button type="button" class="kb-cnt" data-kbmood="loss" title="Blocked / Off"><span class="kb-dot l"></span><b class="num" id="kb-ln">0</b></button>' +
             '</span>' +
-            '<span class="kb-vault" id="kb-vault" title="Gewinn-Vault">VAULT</span>' +
+            '<span class="kb-vault" id="kb-vault" title="Live-Scan">LIVE</span>' +
           '</div>' +
           '<div class="kb-slots" id="kb-all"></div>' +
         '</div>' +
@@ -759,7 +759,8 @@
     }
 
     el.addEventListener("click", (ev) => {
-      const chip = ev.target && ev.target.closest ? ev.target.closest("[data-kcoin]") : null;
+      const wrap = ev.target && ev.target.closest ? ev.target.closest(".kb-aslot") : null;
+      const chip = ev.target && ev.target.closest ? (ev.target.closest("[data-kcoin]") || (wrap && wrap.querySelector("[data-kcoin]"))) : null;
       if (chip) {
         kb.prioKey = chip.dataset.kcoin;
         if (kb.phase === "HOLD") { kb.phase = "RETURN"; kb.phaseT = 0; }
@@ -862,12 +863,12 @@
     if (!show || !kb.cur) { ro.classList.remove("show"); return; }
     const it = kb.cur;
     const mEl = $("#kb-rmood"), sEl = $("#kb-rsym"), pEl = $("#kb-rpnl"), subEl = $("#kb-rsub");
-    if (mEl) { mEl.textContent = KB_MOOD_TXT[it.mood] || "Hoffnungsvoll"; mEl.className = "kb-ro-mood m-" + it.mood; }
-    if (sEl) sEl.textContent = String(it.market || "?").replace(/^xyz:/, "");
-    if (pEl) { pEl.textContent = susd(it.pnl); pEl.className = "kb-ro-pnl num " + cls(it.pnl); }
-    if (subEl) subEl.textContent = (AG_NAME[it.agent] || String(it.agent || "").toUpperCase()) + (it.side ? " · " + String(it.side).toUpperCase() : "") + (it.mood === "open" ? " · OFFEN" : "");
+    if (mEl) { mEl.textContent = it.label; mEl.className = "kb-ro-mood m-" + it.mood; }
+    if (sEl) sEl.textContent = it.name;
+    if (pEl) { pEl.textContent = it.pnl ? susd(it.pnl) : it.trades ? it.trades + " Trades" : ""; pEl.className = "kb-ro-pnl num " + (it.pnl ? cls(it.pnl) : "mut"); }
+    if (subEl) { subEl.textContent = it.text || it.label; subEl.title = it.text || ""; }
     const mob = kb.w < 520;
-    const roW = ro.offsetWidth || 186;
+    const roW = ro.offsetWidth || 250;
     if (mob) {
       ro.style.left = Math.max(8, Math.round((kb.w - roW) * 0.5)) + "px";
       ro.style.top = "92px";
@@ -921,7 +922,7 @@
         kb.px = sh.x; kb.py = sh.y; kb.tipX = sh.x; kb.tipY = sh.y;
         kb.armIdx = kbArmFor(kb.cur, kb.sx);
         kb.phase = "HOLD"; kbSetHeadMood(kb.cur.mood); kbSetGhost(kb.cur.key, true);
-        if (car) { setHTML(car, coin(kb.cur.market, true, kb.cur.o)); car.className = "kb-carried show m-" + kb.cur.mood; car.style.transform = "translate3d(" + (kb.px - 14) + "px," + (kb.py - 14) + "px,0) scale(" + holdSc + ")"; }
+        if (car) { setHTML(car, kbAv(kb.cur)); car.className = "kb-carried show m-" + kb.cur.mood; car.style.transform = "translate3d(" + (kb.px - 14) + "px," + (kb.py - 14) + "px,0) scale(" + holdSc + ")"; }
         kbUpdateReadout(true);
       }
       return;
@@ -961,6 +962,7 @@
         const sh = kbShowcasePos(nxt.mood); kb.px = sh.x; kb.py = sh.y;
         kb.armIdx = kbArmFor(nxt, sp.x);
         kb.phase = "REACH"; kb.phaseT = 0;
+        kbFocusRow();
       }
     } else if (kb.phase === "REACH") {
       const sp = kbSocketPos(kb.cur.key); if (sp) { kb.sx = sp.x; kb.sy = sp.y; }
@@ -971,7 +973,7 @@
         kb.phase = "GRAB"; kb.phaseT = 0;
         kbSetGhost(kb.cur.key, true);
         if (car) {
-          setHTML(car, coin(kb.cur.market, true, kb.cur.o));
+          setHTML(car, kbAv(kb.cur));
           car.className = "kb-carried show m-" + kb.cur.mood;
           car.style.transform = "translate3d(" + (kb.sx - 14) + "px," + (kb.sy - 14) + "px,0) scale(1)";
         }
@@ -1016,6 +1018,7 @@
         if (car) car.classList.remove("show");
         kbSetGhost(kb.cur.key, false);
         kbPulsePlaced(kb.cur.key, kb.cur.mood);
+        kb.focusOff = true; kbFocusRow();
       }
     } else if (kb.phase === "PLACE") {
       kb.tipX = kb.sx; kb.tipY = kb.sy;
@@ -1023,7 +1026,7 @@
     } else if (kb.phase === "RETRACT") {
       kb.headTilt = kbLerp(kb.headTilt, 0, 0.12);
       kb.headShift = kbLerp(kb.headShift, 0, 0.12);
-      if (u >= 1) { kb.phase = "IDLE"; kb.phaseT = 0; kb.cur = null; }
+      if (u >= 1) { kb.phase = "IDLE"; kb.phaseT = 0; kb.cur = null; kb.focusOff = false; }
     }
 
     const bust = $("#kb-bust");
@@ -1246,63 +1249,57 @@
     }
   }
 
-  function renderKraken(d, pos, st) {
+  function kbAv(it) {
+    return '<span class="kb-av m-' + it.mood + '">' + esc(it.name.slice(0, 1)) + "</span>";
+  }
+  function kbFocusRow() {
+    const tb = $("#sb"); if (!tb) return;
+    for (const r of tb.querySelectorAll("tr.kb-row-focus")) r.classList.remove("kb-row-focus", "m-win", "m-open", "m-loss");
+    if (!kb.cur || kb.focusOff || kb.phase === "IDLE" || kb.phase === "PLACE" || kb.phase === "RETRACT") return;
+    const r = tb.querySelector('tr[data-agent="' + CSS.escape(kb.cur.agent) + '"]');
+    if (r) r.classList.add("kb-row-focus", "m-" + kb.cur.mood);
+  }
+  function kbAgentMood(status, text) {
+    const s = String(status || "").toLowerCase(), t = String(text || "").toLowerCase();
+    if (/block|stop|error|halt|paus|kill|^off/.test(s) || /\b(error|stopped|halted)\b/.test(t)) return "loss";
+    if (/execut|manag|guard|enter|hold/.test(s)) return "win";
+    return "open";
+  }
+  function renderKraken(d, pos, st, s0) {
     const el = $("#kbot"); if (!el) return;
     if (!kb.inited) kbBuild(el);
-    const wins = st.filter((c) => c.pnl_usd > 0).slice().sort((a, b) => (b.closed_at || 0) - (a.closed_at || 0));
-    const losses = st.filter((c) => !(c.pnl_usd > 0)).slice().sort((a, b) => (b.closed_at || 0) - (a.closed_at || 0));
-    const opens = (pos || []).slice().sort((a, b) => (b.opened_at || 0) - (a.opened_at || 0));
-    const winSum = wins.reduce((a, c) => a + Number(c.pnl_usd || 0), 0);
-    const lossSum = losses.reduce((a, c) => a + Number(c.pnl_usd || 0), 0);
-    const openSum = opens.reduce((a, p) => a + Number(p.pnl_usd || 0), 0);
-
+    const tl = d.timeline || {}, av = d.agent_view || [];
+    const LBL = { watching: "Watching", analyzing: "Analyzing", executing: "Executing", blocked: "Blocked", idle: "Idle", off: "Off", "off shift": "Off shift" };
+    const items = av.map((a) => {
+      const t = tl[a.agent] || { trades: [] };
+      const sesT = (t.trades || []).filter((x) => x.c && x.c >= (s0 || 0));
+      const pnl = sesT.reduce((s, x) => s + (x.pnl || 0), 0);
+      const mood = kbAgentMood(a.status, a.text);
+      const name = AG_NAME[a.agent] || String(a.agent || "").toUpperCase();
+      return { key: "ag:" + a.agent, agent: a.agent, name, mood, label: String(LBL[a.status] || a.status || "").toUpperCase(), text: String(a.text || ""), pnl: Math.round(pnl * 100) / 100, trades: sesT.length };
+    });
+    kb.data.win = items.filter((x) => x.mood === "win");
+    kb.data.open = items.filter((x) => x.mood === "open");
+    kb.data.loss = items.filter((x) => x.mood === "loss");
     const setT = (id, v) => { const n = $(id); if (n && n.textContent !== v) n.textContent = v; };
-    setT("#kb-wn", String(wins.length));
-    setT("#kb-ws", wins.length ? susd(winSum) : "$0.00");
-    setT("#kb-ln", String(losses.length));
-    setT("#kb-ls", losses.length ? susd(lossSum) : "$0.00");
-    setT("#kb-on", String(opens.length));
-    const os = $("#kb-os");
-    if (os) {
-      const ov = opens.length ? susd(openSum) : "Wartet";
-      if (os.textContent !== ov) os.textContent = ov;
-      os.className = "kb-tv num " + (opens.length ? cls(openSum) : "mut");
-    }
-
-    const mapList = (arr, mood) => arr.map((x, idx) => ({
-      key: mood + ":" + (x.id || idx) + ":" + (x.mint || x.market || idx),
-      mood, market: x.market, mint: x.mint || "", pnl: Number(x.pnl_usd || 0),
-      agent: x.agent || "", side: x.side || "", o: x,
-    }));
-    kb.data.win = mapList(wins, "win");
-    kb.data.open = mapList(opens, "open");
-    kb.data.loss = mapList(losses, "loss");
-
+    setT("#kb-an", String(items.length));
+    setT("#kb-wn", String(kb.data.win.length));
+    setT("#kb-on", String(kb.data.open.length));
+    setT("#kb-ln", String(kb.data.loss.length));
     const curKey = kb.cur && (kb.phase === "GRAB" || kb.phase === "LIFT" || kb.phase === "HOLD" || kb.phase === "RETURN") ? kb.cur.key : "";
-    const renderSlots = (list, m) => list.length
-      ? list.map((it) => '<button type="button" class="kb-slot m-' + m + (it.key === curKey ? " ghost" : "") + '" data-kcoin="' + esc(it.key) + '" title="' + esc(it.market) + " " + susd(it.pnl) + '">' + coin(it.market, false, it.o) + "</button>").join("")
+    const html = items.length ? items.map((it) =>
+      '<div class="kb-aslot"><button type="button" class="kb-slot m-' + it.mood + (it.key === curKey ? " ghost" : "") + '" data-kcoin="' + esc(it.key) + '" title="' + esc(it.name + " · " + it.label + (it.text ? " · " + it.text : "")) + '" aria-label="' + esc(it.name + " " + it.label) + '">' + kbAv(it) + "</button>" +
+      '<span class="kb-alab">' + esc(it.name) + (it.pnl ? ' <i class="' + cls(it.pnl) + '">' + susd(it.pnl) + "</i>" : "") + "</span></div>").join("")
       : '<span class="mut kb-empty">–</span>';
-
-    const allHtml = kb.data.win.length + kb.data.open.length + kb.data.loss.length
-      ? [["win", kb.data.win], ["open", kb.data.open], ["loss", kb.data.loss]].map(([m, l]) => l.length ? renderSlots(l, m) : "").join("")
-      : '<span class="mut kb-empty">–</span>';
-    setHTML($("#kb-all"), allHtml);
-    setT("#kb-an", String(kb.data.win.length + kb.data.open.length + kb.data.loss.length));
-
+    const box = $("#kb-all");
+    if (box && box.dataset.h !== html) { setHTML(box, html); box.dataset.h = html; }
     if (kb.cur) {
-      const fresh = (kb.data[kb.cur.mood] || []).find((x) => x.key === kb.cur.key);
-      if (fresh) { kb.cur.pnl = fresh.pnl; if (kb.phase === "HOLD") kbUpdateReadout(true); }
+      const fresh = items.find((x) => x.key === kb.cur.key);
+      if (fresh) { Object.assign(kb.cur, fresh); if (kb.phase === "HOLD") kbUpdateReadout(true); }
     }
     kbRebuildQueue();
-
-    const openIds = opens.map((p) => p.id || p.market).join(",");
-    if (kb.prevCounts && !kb.lockMood) {
-      if (wins.length > kb.prevCounts.w && kb.data.win[0]) kb.prioKey = kb.data.win[0].key;
-      else if (losses.length > kb.prevCounts.l && kb.data.loss[0]) kb.prioKey = kb.data.loss[0].key;
-      else if (openIds !== kb.prevCounts.o && kb.data.open[0]) kb.prioKey = kb.data.open[0].key;
-    }
-    kb.prevCounts = { w: wins.length, l: losses.length, o: openIds };
   }
+
 
   // ---------------------------------------------------------------- GB-120: daily session view (00:00 Berlin)
   let dayRing = null;
@@ -1360,7 +1357,7 @@
     const n = $("#daynow"); if (n) n.style.left = (frac * 100).toFixed(2) + "%";
   }
   function renderBoard(d, pos, st, s0, s1, now) {
-    renderKraken(d, pos, st);
+    renderKraken(d, pos, st, s0);
     renderDay(d, st, s0, s1, now);
     const tl = d.timeline || {}, av = d.agent_view || [], inside = d.schedule.inside;
     const span = Math.max(1, s1 - s0), xp = (ts) => Math.max(0, Math.min(100, (ts - s0) / span * 100));
@@ -1401,13 +1398,14 @@
       const mine = pos.find((p) => p.agent === a.agent);
       const stc = a.status === "off shift" ? "offshift" : a.status;
       const label = { watching: "Watching", analyzing: "Analyzing", executing: "Executing", blocked: "Blocked", idle: "Idle", off: "Off", "off shift": "Off shift" }[a.status] || a.status;
-      rows.push(`<tr class="${a.status === "blocked" ? "hot" : mine ? "win" : ""}"><td><span class="ag"><span class="av">${esc((AG_NAME[a.agent] || a.agent).slice(0, 1))}</span>${esc(AG_NAME[a.agent] || a.agent)}</span></td>
+      rows.push(`<tr data-agent="${esc(a.agent)}" class="${a.status === "blocked" ? "hot" : mine ? "win" : ""}"><td><span class="ag"><span class="av">${esc((AG_NAME[a.agent] || a.agent).slice(0, 1))}</span>${esc(AG_NAME[a.agent] || a.agent)}</span></td>
         <td class="hide-m num">${a.enabled ? hms(s0) : "–"}</td><td class="num">${a.enabled ? onShift : "–"}</td><td class="hide-m"><div class="tl">${marks}${nowMark}</div></td>
         <td class="hide-m">${mine && mine.kind === "perp" ? sparkSvg(spark[mine.market]) : btcSpark}</td>
         <td class="r num">${sesT.length}</td><td class="r num hide-m">${w}/${sesT.length - w}</td><td class="r num ${cls(earned)}">${susd(earned)}</td>
         <td><span class="st ${stc}" title="${esc(a.text)}">${esc(label)}${a.text ? " · " + esc(a.text) : ""}</span></td></tr>`);
     }
     setHTML($("#sb"), `<table class="sb">${head}${rows.join("")}</table>` + mpWatchLine(d) + apWatchLine(d) + hnWatchLine(d) + msWatchLine(d) + ngLine(d));
+    kbFocusRow();
     $("#sb").onclick = (e) => { const el = e.target.closest("[data-s]"); if (!el) return; sel = el.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     const blk = (d.signals || []).filter((s) => s.ts >= s0 && s.verdict === "skip").length;
     $("#sbfoot").innerHTML = `<span><b>${st.length}</b> trades · <b class="org">${blk}</b> blocked · <b>${d.risk.stopped || d.risk.halted ? 1 : 0}</b> stopped · <b>${pos.length}</b> open</span><span>${top ? `Top earner <b>${esc(AG_NAME[top[0]] || top[0])}</b> <span class="${cls(top[1])}">${susd(top[1])}</span>` : "Top earner: noch keiner"}</span>`;
