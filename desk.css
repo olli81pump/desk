@@ -661,3 +661,6 @@ tr.kb-row-focus.m-near>td:first-child{box-shadow:inset 2px 0 0 #f59e0b}
 
 /* GB-152: coin markers centred on the capital curves */
 .ssvg{overflow:visible}.cmk{pointer-events:auto}.cmk .cmi{image-rendering:auto}
+
+/* GB-153 v112: never show the brief green/red flash on the top money area */
+.hrow .flash-g,.hrow .flash-r,#payroll.flash-g,#payroll.flash-r,#stats.flash-g,#stats.flash-r,#eqlive.flash-g,#eqlive.flash-r,#daypnl.flash-g,#daypnl.flash-r,#dayv .flash-g,#dayv .flash-r{animation:none!important;background:transparent!important}

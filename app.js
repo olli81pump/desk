@@ -338,7 +338,8 @@
     const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(from + (to - from) * e); el._tw = k < 1 ? requestAnimationFrame(step) : 0; };
     el._tw = requestAnimationFrame(step);
   }
-  function flash(id, v) { const el = $(id); if (!el) return; if (lastVals[id] != null && v != null && v !== lastVals[id]) { el.classList.remove("flash-g", "flash-r"); void el.offsetWidth; el.classList.add(v > lastVals[id] ? "flash-g" : "flash-r"); } lastVals[id] = v; }
+  const FLASH_TOP = new Set(["#payroll", "#stats", "#eqlive", "#eqd", "#daypnl", "#dayv"]);
+  function flash(id, v) { if (FLASH_TOP.has(id)) return; /* GB-153 v112 */ const el = $(id); if (!el) return; if (lastVals[id] != null && v != null && v !== lastVals[id]) { el.classList.remove("flash-g", "flash-r"); void el.offsetWidth; el.classList.add(v > lastVals[id] ? "flash-g" : "flash-r"); } lastVals[id] = v; }
   function sparkSvg(cs, w = 100, h = 18) {
     if (!cs || cs.length < 2) return `<svg class="spark"></svg>`;
     const v = cs.map((c) => c.close), lo = Math.min(...v), hi = Math.max(...v), r = hi - lo || 1;
@@ -672,9 +673,9 @@
     const heads = (d.wire || []).filter((w) => (w.seen || w.ts) >= s0).length;
     // header
     tween($("#payroll"), realizedEq, usd); /* GB-153: no green/red flash at the top */
-    tween($("#eqlive"), eqLive, usd); $("#eqd").innerHTML = `<span class="${cls(openPnl)}">${susd(openPnl)}</span>`;
+    tween($("#eqlive"), eqLive, usd); setHTML($("#eqd"), `<span class="${cls(openPnl)}">${susd(openPnl)}</span>`;
     const nightPnl = r.session_pnl;
-    $("#stats").innerHTML = [["24/7 P&L", `<span class="${cls(nightPnl)}">${susd(nightPnl)}</span>`], ["Win rate", st.length ? Math.round(100 * wins / st.length) + "%" : "–"],
+    setHTML($("#stats"), [["24/7 P&L", `<span class="${cls(nightPnl)}">${susd(nightPnl)}</span>`], ["Win rate", st.length ? Math.round(100 * wins / st.length) + "%" : "–"],
       ["Trades", st.length], ["Open", `<span class="${pos.length ? "org" : ""}">${pos.length}</span>`], ["Blocked", `<span class="${blocked ? "neg" : ""}">${blocked}</span>`], ["Headlines", heads]]
       .map(([a, b]) => `<div class="stat"><span>${a}</span><b class="num">${b}</b></div>`).join("");
     /* GB-153: top stats row no longer flashes green/red */
@@ -689,7 +690,7 @@
     
     if (r.red && r.red.red) pills.push(`<span class="pill bad">RED: ${esc((r.red.why || []).join(", "))} · halbes Risiko</span>`);
     if (r.halted) pills.push(`<span class="pill bad">Halt: ${esc(r.halted)}</span>`); if (r.stopped) pills.push(`<span class="pill warn">STOP</span>`); if (r.killed) pills.push(`<span class="pill bad">KILL</span>`);
-    $("#pills").innerHTML = pills.join("");
+    setHTML($("#pills"), pills.join(""));
     renderActivity(d); renderBoard(d, pos, st, s0, s1, now); renderChartHead(d, pos); renderRight(d); renderMinis(d, r); renderRisk(d, r); renderPositions(d, pos, eqLive, openPnl, r); renderGrid(st, d); renderStrategies(d); renderTicker();
     drawMarks();
   }
@@ -780,10 +781,10 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=111" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=111" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=111" alt="" decoding="async">' +
-          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=111" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=112" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=112" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=112" alt="" decoding="async">' +
+          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=112" alt="" decoding="async">' +
           '<svg class="kb-eyes" viewBox="0 0 360 360" aria-hidden="true"><defs>' +
             '<radialGradient id="kbEyeG" cx="45%" cy="38%" r="70%"><stop offset="0" stop-color="#2a3442"/><stop offset=".55" stop-color="#07090d"/><stop offset="1" stop-color="#000"/></radialGradient>' +
             '<clipPath id="kbFace"><circle cx="180" cy="178" r="146"/></clipPath></defs>' +
