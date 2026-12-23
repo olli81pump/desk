@@ -1,4 +1,4 @@
-/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=116) */
+/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=117) */
 (function () {
   "use strict";
   const HL_ICON = "https://app.hyperliquid.xyz/coins/";
@@ -73,7 +73,9 @@
     bubbles: [], pops: [], vaultCoins: [], vaultKey: "", pills: [], comets: [],
     scanIdx: 0, scanT: 0, nextPillT: 0.4, nextPopT: 1.5, nextCometT: 2.2, nextDropT: 2.8,
     blinkAt: 2.6, blinkT: -1, eyeReact: 0, chartTip: { x: 0.85, y: 0.45 }, exitPulse: 0, lastCloseId: null,
-    radarAng: 0, view: null, fs: false, viewBound: false
+    radarAng: 0, view: null, fs: false, viewBound: false,
+    bulges: [], nextBulgeT: 0.5, lookArm: 0, gx: 0, gy: 0, strainAt: 6.5, strainT: -1, breathAt: 14, breathT: -1,
+    beh: {}, fx: [], fallers: [], raceHi: null, thumbOff: 0, squash: 0, lastScanIdx: -1, motion: null, tips: []
   };
 
   const DESIGN_W = 760;
@@ -197,7 +199,7 @@
             "</div>" +
             '<div class="od-arena" id="odArena">' +
               '<div class="od-head-wrap" id="odHeadWrap"><div class="od-head-aura"></div>' +
-                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=116" alt="" decoding="async">' +
+                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=117" alt="" decoding="async">' +
                 '<svg class="od-eyes" viewBox="0 0 360 360" aria-hidden="true">' +
                   '<g id="odEyeL" transform="translate(148,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
                   '<g id="odEyeR" transform="translate(212,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
@@ -657,6 +659,16 @@
       }
     }
     cs.forEach((c) => drawToken(g, c.x * w, c.y * h, c.r, c.info, c.pnl >= 0 ? "#22e58b" : "#ff4769"));
+    // v117: coins dropped by Arm 7 fall and splash onto the pile
+    st.fallers = (st.fallers || []).filter((c) => {
+      c.life -= dt; if (c.life <= 0) return false;
+      c.vy += 1.8 * dt; c.y += c.vy * dt;
+      const floor = 1 - 34 / h;
+      if (c.y > floor) { c.y = floor; c.vy = -Math.abs(c.vy) * 0.35; }
+      g.save(); g.shadowColor = c.pnl >= 0 ? "#22e58b" : "#ff4769"; g.shadowBlur = 12;
+      drawToken(g, c.x * w, c.y * h, 10.5, c.info, c.pnl >= 0 ? "#22e58b" : "#ff4769"); g.restore();
+      return true;
+    });
   }
 
   function bezPt(x0, y0, c1x, c1y, c2x, c2y, x1, y1, t) {
@@ -676,6 +688,14 @@
   }
 
   // v115: sample an arm curve and add a gentle traveling wave (anchored at root + tip)
+  // v117: living undulation ~1 cycle / 2.6s + secondary harmonic on outer half
+  function waveOff(t, sec, i, amp) {
+    const ph = i * 0.9;
+    const base = Math.sin(t * 6.0 - sec * 2.45 + ph);
+    const harm = 0.42 * Math.sin(t * 11.0 - sec * 3.9 + ph * 1.7) * Math.max(0, (t - 0.3) / 0.7);
+    return (base + harm) * amp;
+  }
+
   function armSamples(cv, i, sec, amp) {
     const N = 44, pts = [];
     for (let k = 0; k <= N; k++) {
@@ -684,7 +704,7 @@
       const dv = bezD(cv[0], cv[1], cv[2], cv[3], cv[4], cv[5], cv[6], cv[7], t);
       const dl = Math.hypot(dv[0], dv[1]) || 1;
       const env = Math.sin(Math.PI * t) * (0.35 + 0.65 * t);
-      const off = Math.sin(t * 7.5 - sec * 1.7 + i * 1.3) * amp * env;
+      const off = waveOff(t, sec, i, amp) * env;
       pts.push([p[0] + (-dv[1] / dl) * off, p[1] + (dv[0] / dl) * off]);
     }
     return pts;
@@ -709,7 +729,8 @@
       const x = raw[j][0] + (raw[j + 1][0] - raw[j][0]) * u, y = raw[j][1] + (raw[j + 1][1] - raw[j][1]) * u;
       const dx = raw[j + 1][0] - raw[j][0], dy = raw[j + 1][1] - raw[j][1], dl = Math.hypot(dx, dy) || 1;
       const t = k / N, env = Math.sin(Math.PI * t) * (0.35 + 0.65 * t);
-      const off = Math.sin(t * 7.5 - sec * 1.7 + 1.3) * amp * env;
+      let off = waveOff(t, sec, 1, amp) * env;
+      if (st.gapBand) off = Math.max(-st.gapBand, Math.min(st.gapBand, off)) * (t > 0.9 ? 1 : 1); // stay inside the gap
       out.push([x + (-dy / dl) * off, y + (dx / dl) * off]);
     }
     return out;
@@ -721,9 +742,16 @@
   }
 
   // v115: smooth tapered glossy ribbon (muscular root ~19px -> delicate whip tip ~3px), soft rim highlight, round suction cups
-  function drawTentacle(g, pts, scale) {
+  // v117: smooth tapered glossy ribbon + traveling swallowing bulges
+  function drawTentacle(g, pts, scale, arm) {
     const N = pts.length - 1, sc = scale || 1;
-    const W = (t) => (3.8 + 19.2 * Math.pow(1 - t, 1.5)) * sc / 2; // half width: root ~23px -> tip ~3.8px
+    const bl = (st.bulges || []).filter((x) => x.arm === arm);
+    const bulgeAt = (t) => {
+      let s = 0;
+      for (const b of bl) s += b.amp * Math.exp(-Math.pow((t - b.t) / 0.065, 2)) * Math.min(1, b.life * 2);
+      return s;
+    };
+    const W = (t) => ((3.8 + 19.2 * Math.pow(1 - t, 1.5)) * sc / 2) * (1 + bulgeAt(t)); // half width: root ~23px -> tip ~3.8px
     const nrm = [];
     for (let k = 0; k <= N; k++) {
       const a = pts[Math.max(0, k - 1)], b = pts[Math.min(N, k + 1)];
@@ -739,26 +767,34 @@
       g.closePath();
     };
     g.save(); g.lineJoin = "round"; g.lineCap = "round";
-    // soft drop shadow / ambient depth under the tentacle
-    g.save(); g.shadowColor = "rgba(0,0,0,.85)"; g.shadowBlur = 16 * sc; g.shadowOffsetY = 7 * sc;
+    // dynamic drop shadow, offset down + slightly outward
+    g.save(); g.shadowColor = "rgba(0,0,0,.85)"; g.shadowBlur = 16 * sc; g.shadowOffsetY = 8 * sc; g.shadowOffsetX = 2 * sc;
     g.fillStyle = "rgba(0,2,5,.92)"; ribbon(side(1), side(-1), W(1)); g.fill(); g.restore();
-    // dark glossy body with subtle cross-body shading
     const L = side(1), R = side(-1);
     const mx = (L[Math.round(N * 0.3)][0] + R[Math.round(N * 0.3)][0]) / 2, my = (L[Math.round(N * 0.3)][1] + R[Math.round(N * 0.3)][1]) / 2;
     const gr = g.createLinearGradient(mx + nrm[0][0] * 10, my + nrm[0][1] * 10, mx - nrm[0][0] * 10, my - nrm[0][1] * 10);
     gr.addColorStop(0, "#1c2733"); gr.addColorStop(0.42, "#121a24"); gr.addColorStop(1, "#080d13");
     g.fillStyle = gr; ribbon(L, R, W(1)); g.fill();
-    // subtle cyan/slate rim highlight along one side
     g.beginPath();
     for (let k = 0; k <= N; k++) {
       const w = W(k / N), x = pts[k][0] + nrm[k][0] * w * 0.62, y = pts[k][1] + nrm[k][1] * w * 0.62;
       k ? g.lineTo(x, y) : g.moveTo(x, y);
     }
     g.strokeStyle = "rgba(176,214,236,.26)"; g.lineWidth = Math.max(0.8, 1.3 * sc); g.stroke();
-    // soft round oval suction cups along the underside, shrinking toward the tip
+    // glossy rim over swallowing lumps
+    for (const b of bl) {
+      if (b.t < 0.04 || b.t > 0.97) continue;
+      const k = Math.round(b.t * N), w = W(b.t);
+      g.save(); g.globalAlpha = 0.55 * Math.min(1, b.life * 2);
+      g.strokeStyle = b.col || "rgba(45,212,191,.8)"; g.lineWidth = 1.6 * sc;
+      g.beginPath(); g.arc(pts[k][0], pts[k][1], w * 0.78, 0, Math.PI * 2); g.stroke(); g.restore();
+    }
+    // suction cups, shifted slightly with wave slope + bulge width for 3D feel
     for (let k = 4; k < N - 2; k += 3) {
       const t = k / N, w = W(t), rr = Math.max(0.9, w * 0.46);
-      const cx = pts[k][0] - nrm[k][0] * w * 0.28, cy = pts[k][1] - nrm[k][1] * w * 0.28;
+      const slope = (pts[Math.min(N, k + 1)][1] - pts[k - 1][1]) / ((pts[Math.min(N, k + 1)][0] - pts[k - 1][0]) || 1);
+      const shift = Math.max(-0.18, Math.min(0.18, slope * 0.25));
+      const cx = pts[k][0] - nrm[k][0] * w * (0.28 + shift), cy = pts[k][1] - nrm[k][1] * w * (0.28 + shift);
       const ang = Math.atan2(pts[Math.min(N, k + 1)][1] - pts[k - 1][1], pts[Math.min(N, k + 1)][0] - pts[k - 1][0]);
       g.save(); g.translate(cx, cy); g.rotate(ang);
       const cg = g.createRadialGradient(-rr * 0.25, -rr * 0.25, rr * 0.1, 0, 0, rr * 1.1);
@@ -792,30 +828,100 @@
     return { l: (r.left - br.left) / s, t: (r.top - br.top) / s, w: r.width / s, h: r.height / s, r: (r.right - br.left) / s, b: (r.bottom - br.top) / s };
   }
 
+  function beh(i) {
+    if (!st.beh[i]) st.beh[i] = { ph: 0, t: 0, next: 0.6 + i * 0.35, idx: 0, tgt: -1, nextPick: 0, strike: -1, recoil: 0, row: 0, dir: 1, dwell: 0 };
+    return st.beh[i];
+  }
+  function look(i) { st.lookArm = i; }
+  function spawnBulge(arm, dir, col) {
+    st.bulges.push({ arm, t: dir > 0 ? 0.06 : 0.94, dir, amp: 0.55 + Math.random() * 0.35, life: 1, col: col || null });
+  }
+  function fx(x, y, col, kind) { st.fx.push({ x, y, col, kind: kind || "ring", t: 0 }); }
+
+  function curlTail(pts, hookAng, len, n) {
+    // append a hooked J/C curl continuing from the tip, bending by hookAng total
+    const N = pts.length - 1;
+    let ang = Math.atan2(pts[N][1] - pts[N - 2][1], pts[N][0] - pts[N - 2][0]);
+    let x = pts[N][0], y = pts[N][1];
+    const step = len / n;
+    for (let k = 1; k <= n; k++) {
+      ang += hookAng / n;
+      x += Math.cos(ang) * step; y += Math.sin(ang) * step;
+      pts.push([x, y]);
+    }
+    return pts;
+  }
+
   function stepArmsAndEyes(dt) {
     const body = q("odBody"), cv = q("odArmsCv"), head = q("odHeadWrap");
     if (!body || !cv || !head) return;
     const f = fitCv(cv); if (!f) return;
     const { g, w, h } = f; g.clearRect(0, 0, w, h);
+    const S = st.sec;
 
-    // Eyes: strictly upright capsule bars | | with horizontal blink - - (like f5.png)
-    if (st.blinkT < 0 && st.sec > st.blinkAt) { st.blinkT = 0; }
+    // ---------- beats: strain > < every ~8-9s, breathing exhale every ~18-20s ----------
+    if (st.strainT < 0 && S > st.strainAt) st.strainT = 0;
+    let strain = 0;
+    if (st.strainT >= 0) {
+      st.strainT += dt;
+      const p = st.strainT / 0.75;
+      strain = p < 1 ? Math.sin(Math.PI * Math.min(1, p)) : 0;
+      if (p >= 1) { st.strainT = -1; st.strainAt = S + 8 + Math.random() * 1.2; }
+    }
+    if (st.breathT < 0 && S > st.breathAt) st.breathT = 0;
+    let breath = 0;
+    if (st.breathT >= 0) {
+      st.breathT += dt;
+      const p = st.breathT / 2.0;
+      breath = p < 1 ? Math.sin(Math.PI * p) : 0;
+      if (p >= 1) { st.breathT = -1; st.breathAt = S + 18 + Math.random() * 2; }
+    }
+    st.squash *= Math.max(0, 1 - dt * 4);
+
+    // ---------- eyes ----------
+    if (st.blinkT < 0 && S > st.blinkAt) { st.blinkT = 0; }
     let lid = 1;
     if (st.blinkT >= 0) {
       st.blinkT += dt * 1000;
       const p = st.blinkT / 150;
       lid = p < 0.5 ? 1 - p * 1.78 : 0.11 + (p - 0.5) * 1.78;
-      if (p >= 1) { lid = 1; st.blinkT = -1; st.blinkAt = st.sec + 2.5 + Math.random() * 2.4; }
+      if (p >= 1) { lid = 1; st.blinkT = -1; st.blinkAt = S + 2.6 + Math.random() * 1.9; }
     }
     st.eyeReact *= Math.max(0, 1 - dt * 1.8);
-    const gx = Math.sin(st.sec * 0.7) * 18, gy = Math.cos(st.sec * 0.55) * 10;
+    // gaze target toward the arm currently acting
+    const GAZE = [[-1, -0.55], [1, -0.55], [-1, -0.05], [1, -0.05], [-1, 0.35], [1, 0.3], [-0.55, 1], [0.55, 1]];
+    const gz = GAZE[st.lookArm] || [0, 0];
+    const tgx = gz[0] * 32 + Math.sin(S * 0.9) * 3, tgy = gz[1] * 18 + Math.cos(S * 0.7) * 2;
+    const k = Math.min(1, dt * 9);
+    st.gx += (tgx - st.gx) * k; st.gy += (tgy - st.gy) * k;
+    const gx = st.gx, gy = st.gy;
     const reactY = st.eyeReact < -0.15 ? 0.65 : (1 + Math.max(0, st.eyeReact) * 0.12);
     const eL = q("odEyeL"), eR = q("odEyeR");
     if (eL && eR) {
-      eL.setAttribute("transform", "translate(" + (148 + gx).toFixed(1) + "," + (176 + gy).toFixed(1) + ") scale(1," + (Math.max(0.1, lid * reactY)).toFixed(3) + ")");
-      eR.setAttribute("transform", "translate(" + (212 + gx).toFixed(1) + "," + (176 + gy).toFixed(1) + ") scale(1," + (Math.max(0.1, lid * reactY)).toFixed(3) + ")");
+      if (!eL.querySelector("path")) {
+        eL.insertAdjacentHTML("beforeend", '<path class="od-chev" d="M-9 -26 L11 0 L-9 26" fill="none" stroke="#0b0e14" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" style="display:none"/>');
+        eR.insertAdjacentHTML("beforeend", '<path class="od-chev" d="M9 -26 L-11 0 L9 26" fill="none" stroke="#0b0e14" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" style="display:none"/>');
+      }
+      const straining = strain > 0.35;
+      [eL, eR].forEach((e) => {
+        const rc = e.querySelector("rect"), pc = e.querySelector("path");
+        if (rc) rc.style.display = straining ? "none" : "";
+        if (pc) pc.style.display = straining ? "" : "none";
+      });
+      let sy = Math.max(0.1, lid * reactY);
+      if (breath > 0.05) sy = Math.min(sy, 1 - breath * 0.72); // calm relaxed slits while exhaling
+      eL.setAttribute("transform", "translate(" + (148 + gx).toFixed(1) + "," + (176 + gy).toFixed(1) + ") scale(1," + sy.toFixed(3) + ")");
+      eR.setAttribute("transform", "translate(" + (212 + gx).toFixed(1) + "," + (176 + gy).toFixed(1) + ") scale(1," + sy.toFixed(3) + ")");
     }
-    head.style.transform = "translate3d(0," + (Math.sin(st.sec * 1.8) * 3.5).toFixed(1) + "px,0)";
+
+    // ---------- head physics: bob, squash & stretch, strain, breath ----------
+    const bobPh = Math.sin(S * 1.7);
+    const bob = bobPh * 7 + breath * 6;
+    let sx = 1 - bobPh * 0.045 - st.squash * 0.06, syh = 1 + bobPh * 0.05 + st.squash * 0.05;
+    sx += strain * 0.09; syh -= strain * 0.10;
+    sx += breath * 0.02; syh -= breath * 0.02;
+    head.style.transform = "translate3d(0," + bob.toFixed(1) + "px,0) scale(" + sx.toFixed(3) + "," + syh.toFixed(3) + ")";
+    head.style.transformOrigin = "50% 70%";
 
     // mobile stacked "Karten" view only; scaled cockpit keeps the full desktop radial arms
     const mob = w < 800 && !(st.root && st.root.classList.contains("od-cockpit"));
@@ -824,41 +930,46 @@
     const headR = Math.max(20, (hr.width / sc0) * 0.47);
     st.headC = { x: hx, y: hy, r: headR };
 
+    // bulges advance
+    if (S > st.nextBulgeT) {
+      st.nextBulgeT = S + 0.4 + Math.random() * 0.5;
+      const arm = Math.floor(Math.random() * 8);
+      spawnBulge(arm, arm === 7 ? 1 : -1);
+    }
+    st.bulges = st.bulges.filter((b) => {
+      b.t += dt * 0.55 * b.dir;
+      if (b.t <= -0.05 || b.t >= 1.05) b.life -= dt * 3;
+      return b.life > 0;
+    });
+
     if (mob) {
-      // Compact waving arms around hero head on mobile so stacked cards stay 100% unobstructed
+      // Karten: compact waving arms around the head, lively
       for (let i = 0; i < 8; i++) {
         const side = i < 4 ? -1 : 1, idx = i < 4 ? i : i - 4;
         const ang = (side < 0 ? Math.PI : 0) + side * (-0.35 + idx * 0.28);
         const len = 58 + (idx % 2) * 16;
-        const tx = hx + Math.cos(ang) * len, ty = hy + Math.sin(ang) * len * 0.6 + Math.sin(st.sec * 2 + i) * 5;
+        const tx = hx + Math.cos(ang) * len, ty = hy + Math.sin(ang) * len * 0.6 + Math.sin(S * 2.2 + i) * 9;
         const x0 = hx + Math.cos(ang) * headR * 0.55, y0 = hy + Math.sin(ang) * headR * 0.55;
         const bow = (idx % 2 ? 1 : -1) * 16;
         const cvv = [x0, y0, x0 + Math.cos(ang) * len * 0.3 - Math.sin(ang) * bow, y0 + Math.sin(ang) * len * 0.3 + Math.cos(ang) * bow,
           tx - Math.cos(ang) * 12 + Math.sin(ang) * bow * 0.6, ty - Math.sin(ang) * 8 - Math.cos(ang) * bow * 0.6, tx, ty];
-        drawTentacle(g, armSamples(cvv, i, st.sec, 2.2), 0.72);
+        const pts = armSamples(cvv, i, S, 11 * (1 - breath * 0.25));
+        curlTail(pts, side * (0.9 + 0.5 * Math.sin(S * 2 + i)), 14, 6);
+        drawTentacle(g, pts, 0.72, i);
       }
+      st.tips = [];
       return;
     }
 
-    const rel = (id, fx, fy) => relEl(q(id), br, fx, fy) || [hx, hy];
+    const rel = (id, fx0, fy0) => relEl(q(id), br, fx0, fy0) || [hx, hy];
     const root = (st.fsHome && q("odScaleBox")) || st.root;
     const ret = root.querySelector(".od-reticle"), disc = root.querySelector(".od-exit-disc");
-    const leadDot = root.querySelector("#odRaceBody .od-race-row:not(.ghost) .od-race-dot");
-    const chTipY = Math.min(0.95, Math.max(0.12, st.chartTip.y + 0.10));
-    const targets = [
-      rel("odTankCv", 0.50, 0.86),                                         // 0 bubble tank: open water, bottom-center
-      rel("odChCv", Math.min(0.97, st.chartTip.x + 0.005), chTipY),          // 1 chart: latest candle lower wick
-      relEdge(ret, br, "bl", 4) || rel("od-scan", 0.17, 0.78),               // 2 scanner: bottom edge of [ ] viewfinder
-      relEdge(disc, br, "left", -7) || rel("od-exit", 0.3, 0.6),             // 3 exit: left glowing rim of dome
-      relEdge(q("odSonarCv"), br, "br", 2) || rel("odSonarCv", 0.85, 0.85),  // 4 sonar: outer bottom-right rim of dish
-      rel("odThumb", 0.5, 0.5),                                             // 5 throttle: slider knob
-      relEl(leadDot, br, 0.5, 0.5) || rel("od-race", 0.36, 0.16),            // 6 coin race: leader coin chip
-      rel("odVaultCv", 0.30, 0.30)                                          // 7 vault: inside open pit, left-center
-    ];
+    const tankB = relBox(q("odTankCv"), br), chB = relBox(q("odChCv"), br), sonB = relBox(q("odSonarCv"), br);
+    const vaultB = relBox(q("odVaultCv"), br), discB = relBox(disc, br), retB = relBox(ret, br), thumbB = relBox(q("odThumb"), br);
 
-    // Subtle comet arcs across the center arena, behind the tentacles
-    if (st.sec > st.nextCometT) {
-      st.nextCometT = st.sec + 2.8 + Math.random() * 2.4;
+    // ---------- comet arcs ----------
+    if (S > st.nextCometT) {
+      st.nextCometT = S + 2.8 + Math.random() * 2.4;
       const posC = Math.random() < 0.65;
       st.comets.push({ t: 0, col: posC ? "#22e58b" : "#ff4769", dir: posC ? 1 : -1, y: hy + (Math.random() < 0.5 ? 1 : -1) * (60 + Math.random() * 40), bend: 40 + Math.random() * 30 });
     }
@@ -877,53 +988,248 @@
       return true;
     });
 
-    // v115: asymmetric S-curves in chord coordinates [along 0..1, perpendicular px]; tips routed to visual targets clear of labels
-    const tipXY = [
-      targets[0], targets[1], targets[2],
-      relEdge(disc, br, "bl", -4) || targets[3],
-      targets[4], targets[5], targets[6],
-      rel("odVaultCv", 0.46, 0.34)
-    ];
+    // race highlight ring (under arms)
+    const raceRows = [...root.querySelectorAll("#odRaceBody .od-race-row:not(.ghost)")];
+
+    const tips = [];
+    const curls = []; // per arm: [angle, len] or null
+    const relax = breath * 0.25;
+
+    // ---------- Arm 0: bubble chaser ----------
+    {
+      const B = beh(0);
+      let tip = rel("odTankCv", 0.50, 0.80);
+      if (tankB && st.bubbles.length) {
+        if (B.tgt < 0 || B.tgt >= st.bubbles.length || S > B.nextPick) {
+          B.tgt = Math.floor(Math.random() * st.bubbles.length);
+          B.nextPick = S + 1.4 + Math.random() * 1.0; B.ph = 0;
+        }
+        const bb = st.bubbles[B.tgt];
+        const bx = tankB.l + bb.x * tankB.w, by = tankB.t + bb.y * tankB.h;
+        B.ph += dt;
+        const cyc = B.ph % 2.0;
+        let rec = 0;
+        if (cyc > 1.55 && cyc < 1.8 && !B.didPop) {
+          B.didPop = true; st.pops.push({ x: bb.x, y: bb.y, t: 0 }); st.squash = 0.6; look(0);
+          spawnBulge(0, -1, "rgba(56,189,248,.8)");
+        }
+        if (cyc < 0.1) B.didPop = false;
+        if (cyc > 1.55) rec = Math.sin(Math.min(1, (cyc - 1.55) / 0.45) * Math.PI) * 22;
+        const dxh = bx - hx, dyh = by - hy, dl = Math.hypot(dxh, dyh) || 1;
+        tip = [bx - dxh / dl * rec, by + 4 - dyh / dl * rec];
+      }
+      tips.push(tip); curls.push([1.9 + 0.5 * Math.sin(S * 3), 26]);
+    }
+
+    // ---------- Arm 1: chart stylus ----------
+    {
+      const chTipY = Math.min(0.95, Math.max(0.12, st.chartTip.y + 0.10));
+      const base = rel("odChCv", Math.min(0.97, st.chartTip.x + 0.005), chTipY);
+      const sweep = Math.sin(S * 1.6);
+      let tx = base[0] - (sweep > 0 ? 0 : -sweep * 34), ty = base[1] + Math.sin(S * 3.1) * 11;
+      if (chB) { ty = Math.max(chB.t + 8, Math.min(chB.b - 6, ty)); tx = Math.min(chB.r - 4, tx); }
+      tips.push([tx, ty]); curls.push([-1.2 + 0.4 * Math.sin(S * 4), 14]);
+    }
+
+    // ---------- Arm 2: scanner tapper ----------
+    {
+      const B = beh(2);
+      const base = relEdge(ret, br, "bl", 4) || rel("od-scan", 0.17, 0.78);
+      if (st.lastScanIdx !== st.scanIdx) { if (st.lastScanIdx >= 0) { B.strike = 0; look(2); } st.lastScanIdx = st.scanIdx; }
+      if (B.strike < 0 && S > B.next) { B.strike = 0; B.next = S + 2.4 + Math.random() * 1.6; look(2); }
+      let tap = 0;
+      if (B.strike >= 0) {
+        B.strike += dt;
+        const p = B.strike / 0.42;
+        tap = p < 1 ? Math.sin(Math.PI * p) : 0;
+        if (p >= 0.5 && !B.hit) { B.hit = true; if (retB) fx(retB.l + retB.w * 0.5, retB.t + retB.h * 0.5, "#38bdf8"); }
+        if (p >= 1) { B.strike = -1; B.hit = false; }
+      }
+      tips.push([base[0] + Math.sin(S * 2.3) * 5, base[1] - tap * 16 + Math.cos(S * 1.9) * 3]);
+      curls.push([1.4, 16]);
+    }
+
+    // ---------- Arm 3: exit dome tapper (display only) ----------
+    {
+      const B = beh(3);
+      const base = (discB ? [discB.l - 6, discB.t + discB.h * 0.78] : rel("od-exit", 0.3, 0.6));
+      if (B.strike < 0 && S > B.next) { B.strike = 0; B.next = S + 2.2 + Math.random() * 1.3; look(3); }
+      let tap = 0, press = 0;
+      if (B.strike >= 0) {
+        B.strike += dt;
+        const p = B.strike / 0.55;
+        if (p < 0.35) tap = p / 0.35;
+        else if (p < 0.55) { tap = 1; press = 1; }
+        else if (p < 1) tap = 1 - (p - 0.55) / 0.45 * 1.25; // springy recoil past hover
+        if (p >= 0.35 && !B.hit) { B.hit = true; if (discB) fx(discB.l + discB.w * 0.12, discB.t + discB.h * 0.8, "#ff4769"); st.squash = 0.8; spawnBulge(3, -1); }
+        if (p >= 1) { B.strike = -1; B.hit = false; }
+      }
+      const hover = Math.sin(S * 2.1) * 4;
+      tips.push([base[0] - 10 - tap * 2 + (tap < 0 ? -tap * 8 : 0), base[1] + hover - 8 + Math.max(0, tap) * 10]);
+      curls.push([-1.1, 14]);
+      const dEl = disc;
+      if (dEl) dEl.style.transform = press ? "scale(0.94)" : (tap < 0 ? "scale(" + (1 - tap * 0.03).toFixed(3) + ")" : "");
+    }
+
+    // ---------- Arm 4: sonar pointer ----------
+    {
+      const B = beh(4);
+      let tip;
+      if (sonB) {
+        const cx = sonB.l + sonB.w / 2, cy = sonB.t + sonB.h / 2, R = Math.min(sonB.w, sonB.h) / 2;
+        if (S > B.nextPick) { B.idx = (B.idx + 1) % 5; B.nextPick = S + 1.6 + Math.random(); B.strike = 0; look(4); }
+        const a = st.radarAng + 0.0;
+        const bx = cx + Math.cos(a) * R * 0.62, by = cy + Math.sin(a) * R * 0.62;
+        let tap = 0;
+        if (B.strike >= 0) { B.strike += dt; const p = B.strike / 0.5; tap = p < 1 ? Math.sin(Math.PI * p) : 0; if (p >= 0.5 && !B.hit) { B.hit = true; fx(bx, by, "#2dd4bf"); } if (p >= 1) { B.strike = -1; B.hit = false; } }
+        // approach blip from outside (bottom-right rim) so dish stays readable
+        const ox = cx + R * 0.98, oy = cy + R * 0.92;
+        tip = [ox + (bx - ox) * (0.25 + tap * 0.55), oy + (by - oy) * (0.25 + tap * 0.55)];
+      } else tip = rel("odSonarCv", 0.85, 0.85);
+      tips.push(tip); curls.push([1.3, 14]);
+    }
+
+    // ---------- Arm 5: throttle coil ----------
+    {
+      const base = rel("odThumb", 0.5, 0.5);
+      const tug = Math.sin(S * 1.9) * 4 + Math.sin(S * 4.3) * 1.5;
+      st.thumbOff = tug;
+      const th = q("odThumb"); if (th) th.style.marginBottom = (-tug).toFixed(1) + "px";
+      tips.push([base[0], base[1] + tug]); curls.push(null);
+      if (Math.sin(S * 1.9) > 0.98) look(5);
+    }
+
+    // ---------- Arm 6: coin race reader ----------
+    {
+      const B = beh(6);
+      let tip;
+      if (raceRows.length) {
+        const n = Math.min(5, raceRows.length);
+        B.dwell += dt;
+        if (B.dwell > 1.25) {
+          B.dwell = 0; B.row += B.dir;
+          if (B.row >= n - 1) { B.row = n - 1; B.dir = -1; } else if (B.row <= 0) { B.row = 0; B.dir = 1; }
+          look(6);
+        }
+        const rowEl = raceRows[Math.min(B.row, raceRows.length - 1)];
+        const dot = rowEl.querySelector(".od-race-dot") || rowEl;
+        const d = relEl(dot, br, 0.5, 0.5) || [hx, hy];
+        if (!B.cur) B.cur = [d[0], d[1]];
+        B.cur[0] += (d[0] - B.cur[0]) * Math.min(1, dt * 4);
+        B.cur[1] += (d[1] - B.cur[1]) * Math.min(1, dt * 4);
+        tip = [B.cur[0] + Math.sin(S * 2.6) * 3, B.cur[1] + 12 + Math.cos(S * 2.2) * 2];
+        const rb = relBox(rowEl, br);
+        if (rb) {
+          g.save(); g.strokeStyle = "rgba(45,212,191," + (0.25 + 0.15 * Math.sin(S * 4)).toFixed(2) + ")"; g.lineWidth = 1.4;
+          g.beginPath(); g.roundRect(rb.l + 2, rb.t - 1, rb.w - 4, rb.h + 2, 6); g.stroke(); g.restore();
+        }
+      } else tip = rel("od-race", 0.36, 0.16);
+      tips.push(tip); curls.push([-1.6, 14]);
+    }
+
+    // ---------- Arm 7: vault dropper ----------
+    {
+      const B = beh(7);
+      const base = rel("odVaultCv", 0.46, 0.30);
+      if (B.strike < 0 && S > B.next) { B.strike = 0; B.next = S + 2.0 + Math.random() * 1.0; look(7); }
+      let drop = 0, rec = 0;
+      if (B.strike >= 0) {
+        B.strike += dt;
+        const p = B.strike / 0.9;
+        drop = p < 0.5 ? Math.sin(p / 0.5 * Math.PI / 2) : Math.max(0, 1 - (p - 0.5) / 0.5);
+        if (p >= 0.5 && !B.hit) {
+          B.hit = true;
+          const closed = (st.ctx && st.ctx.d && st.ctx.d.closed_list) || [];
+          if (closed.length && vaultB) {
+            const c = closed[Math.floor(Math.random() * Math.min(12, closed.length))];
+            st.fallers.push({ x: 0.46, y: 0.30, vy: 0.2, info: iconInfo(c.market, c, st.ctx), pnl: Number(c.pnl_usd || 0), life: 1.6 });
+          }
+          spawnBulge(7, 1, "#22e58b");
+        }
+        if (p > 0.55) rec = Math.sin(Math.min(1, (p - 0.55) / 0.45) * Math.PI) * 18;
+        if (p >= 1) { B.strike = -1; B.hit = false; }
+      }
+      tips.push([base[0] + Math.sin(S * 1.8) * 6, base[1] + drop * 26 - rec + Math.cos(S * 2.4) * 3]);
+      curls.push([drop > 0.6 ? 2.2 : 1.2, 18]);
+    }
+
+    // breathing relax: pull tips toward head
+    if (relax > 0) tips.forEach((t) => { t[0] = t[0] + (hx - t[0]) * relax; t[1] = t[1] + (hy - t[1]) * relax; });
+
     const CTRL = [
-      [[0.30, 46], [0.70, -34]],    // 0 bubble tank: up-left S into open water
-      [[0.62, 120], [0.86, 70]],    // 1 chart: sweep right, run along bottom of chart card to last candle
-      [[0.36, -34], [0.74, -62]],   // 2 scanner: bow low under the CLEAN stamp to viewfinder bottom
-      [[0.36, 40], [0.74, 64]],     // 3 exit: bow low under the title to lower-left dome rim
-      [[0.34, 44], [0.72, -30]],    // 4 sonar: down-left S to outer bottom-right rim
-      [[0.34, -38], [0.72, 30]],    // 5 throttle: silky S to slider knob
-      [[0.22, 96], [0.58, 78]],     // 6 coin race: bulge left into arena, down to leader coin chip
-      [[0.30, -96], [0.66, -104]]   // 7 vault: bulge right, drop into open pit clear of +$ numbers
+      [[0.30, 46], [0.70, -34]],
+      [[0.62, 120], [0.86, 70]],
+      [[0.36, -34], [0.74, -62]],
+      [[0.36, 40], [0.74, 64]],
+      [[0.34, 44], [0.72, -30]],
+      [[0.34, -38], [0.72, 30]],
+      [[0.22, 96], [0.58, 78]],
+      [[0.30, -96], [0.66, -104]]
     ];
     const gapRoute = (() => {
       const ch = relBox(q("od-chart"), br), ex = relBox(q("od-exit"), br);
       if (!ch || !ex) return null;
-      return { y: (ch.b + ex.t) / 2, x0: ex.l, x1: ch.r };
+      return { y: (ch.b + ex.t) / 2, x0: ex.l, x1: ch.r, top: ch.b, bot: ex.t };
     })();
-    const paths = tipXY.map((tg, i) => {
-      const tx = tg[0] + Math.cos(st.sec * 1.2 + i) * 2.2, ty = tg[1] + Math.sin(st.sec * 1.5 + i) * 2.2;
+    const AMP = [15, 7, 14, 13, 15, 12, 16, 14];
+    const paths = tips.map((tg, i) => {
+      const tx = tg[0], ty = tg[1];
       const dx = tx - hx, dy = ty - hy, len = Math.hypot(dx, dy) || 1;
       const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
       const x0 = hx + ux * headR * 0.55, y0 = hy + uy * headR * 0.55;
       const c = CTRL[i];
       const c1x = hx + ux * len * c[0][0] + nx * c[0][1], c1y = hy + uy * len * c[0][0] + ny * c[0][1];
       const c2x = hx + ux * len * c[1][0] + nx * c[1][1], c2y = hy + uy * len * c[1][0] + ny * c[1][1];
-      let cvv = [x0, y0, c1x, c1y, c2x, c2y, tx, ty];
+      const cvv = [x0, y0, c1x, c1y, c2x, c2y, tx, ty];
+      let pts;
+      const amp = AMP[i] * (1 - breath * 0.3);
       if (i === 1 && gapRoute) {
-        // v116: rise into the open gap between row 1 and Exit monitor, run right above Exit monitor, then up to the live candle
-        const ch = relBox(q("odChCv"), br);
         const gy = gapRoute.y, xl = gapRoute.x0 - 26;
-        const tipX = Math.min(gapRoute.x1 - 8, tx + 4), tipY = ch ? Math.min(ch.b - 6, Math.max(ch.t + 10, ty)) : ty;
+        const tipX = tx, tipY = ty;
         const W = [[x0, y0], [hx + 78, hy - 118], [xl - 70, gy + 2], [xl + 40, gy], [tipX - 46, gy - 1], [tipX + 4, tipY + 34], [tipX, tipY]];
-        return { cv: cvv, pts: splineSamples(W, 48, st.sec, 1.2) };
+        st.gapBand = Math.max(2, Math.min(6, (gapRoute.bot - gapRoute.top) / 2 - 1));
+        pts = splineSamples(W, 48, S, amp);
+        st.gapBand = 0;
+      } else {
+        pts = armSamples(cvv, i, S, amp);
       }
-      return { cv: cvv, pts: armSamples(cvv, i, st.sec, 3.0) };
+      if (i === 5 && thumbB) {
+        // 360 spiral wrap around the slider knob
+        const cx = thumbB.l + thumbB.w / 2, cy = thumbB.t + thumbB.h / 2 + st.thumbOff * -1 * 0 + 0;
+        const rr = 15 + Math.sin(S * 1.9) * 2.2;
+        const n = 26, a0 = Math.PI * 0.9 + S * 0.6;
+        for (let k = 1; k <= n; k++) {
+          const u = k / n, a = a0 + u * Math.PI * 2.1;
+          const r2 = rr * (1 - u * 0.25);
+          pts.push([cx + Math.cos(a) * r2 * 1.15, cy + Math.sin(a) * r2 * 0.8]);
+        }
+      } else if (curls[i]) {
+        const sideSign = (i === 0 || i === 2 || i === 4 || i === 6) ? 1 : -1;
+        curlTail(pts, sideSign * curls[i][0], curls[i][1], 7);
+      }
+      return { cv: cvv, pts };
     });
-    // draw back arms first (top arms), lower arms later; all behind the head (head DOM sits above canvas)
-    paths.forEach((p, i) => drawTentacle(g, p.pts, 1));
+    paths.forEach((p, i) => drawTentacle(g, p.pts, 1, i));
+    st.tips = paths.map((p) => { const e = p.pts[p.pts.length - 1]; return [e[0], e[1]]; });
+
+    // stylus spark at chart contact
+    if (st.tips[1]) {
+      const [sx0, sy0] = st.tips[1];
+      g.save(); g.fillStyle = "rgba(255,255,255,.9)"; g.shadowColor = "#22e58b"; g.shadowBlur = 10;
+      g.beginPath(); g.arc(sx0, sy0, 2.2 + Math.abs(Math.sin(S * 9)) * 1.2, 0, Math.PI * 2); g.fill(); g.restore();
+    }
+
+    // impact fx rings
+    st.fx = st.fx.filter((e) => {
+      e.t += dt * 1.8; if (e.t >= 1) return false;
+      g.save(); g.globalAlpha = 1 - e.t; g.strokeStyle = e.col; g.lineWidth = 2.2;
+      g.beginPath(); g.arc(e.x, e.y, 6 + e.t * 26, 0, Math.PI * 2); g.stroke(); g.restore();
+      return true;
+    });
 
     // Spawn real pills gliding along the tentacles
-    if (st.sec > st.nextPillT && st.ctx && st.ctx.d) {
-      st.nextPillT = st.sec + 1.6 + Math.random() * 1.4;
+    if (S > st.nextPillT && st.ctx && st.ctx.d) {
+      st.nextPillT = S + 1.6 + Math.random() * 1.4;
       const closed = st.ctx.d.closed_list || [], pos = st.ctx.pos || [], wl = st.ctx.watchItems || [];
       const arm = Math.floor(Math.random() * 8);
       if (arm === 7 && closed.length) {
@@ -943,17 +1249,11 @@
         st.pills.push({ arm: 0, t: 0.92, dir: -1, txt: cleanSym(w0.coin), col: "#38bdf8", info: iconInfo(w0.market || w0.coin, w0.meme || null, st.ctx) });
       }
     }
-    if (st.sec > st.nextPopT && st.bubbles.length) {
-      st.nextPopT = st.sec + 2.8 + Math.random() * 2;
-      const b = st.bubbles[Math.floor(Math.random() * st.bubbles.length)];
-      st.pops.push({ x: b.x, y: b.y, t: 0 });
-    }
     st.pills = st.pills.filter((pl) => {
       pl.t += dt * 0.24 * pl.dir;
       if (pl.t <= 0.06 || pl.t >= 0.96) return false;
       const pa = paths[pl.arm]; if (!pa) return false;
-      const [px0, py0] = ptAlong(pa.pts, pl.t);
-      // fade pills smoothly as they reach the sphere rim so the white head stays pristine
+      const [px0, py0] = ptAlong(pa.pts, Math.min(pl.t, 0.9));
       const dd = Math.hypot(px0 - hx, py0 - hy);
       const al = Math.max(0, Math.min(1, (dd - headR * 0.92) / (headR * 0.45)));
       if (al <= 0.02) return true;
@@ -967,6 +1267,11 @@
       g.restore();
       return true;
     });
+
+    st.motion = {
+      headY: bob, gx, gy, strain: +strain.toFixed(2), breath: +breath.toFixed(2), lookArm: st.lookArm,
+      tips: st.tips.map((t) => [Math.round(t[0]), Math.round(t[1])]), bulges: st.bulges.length, pills: st.pills.length, fx: st.fx.length
+    };
   }
 
   function frame(ts) {
@@ -979,7 +1284,7 @@
     stepSonar(dt);
     stepVault(dt);
     stepArmsAndEyes(dt);
-    if (!RM()) st.raf = requestAnimationFrame(frame);
+    st.raf = requestAnimationFrame(frame); // v117: Octo Deck is an opt-in animation tab, keep moving even with Reduce Motion
   }
 
   function setActive(on) {
@@ -1001,8 +1306,7 @@
     st.ctx = ctx;
     if (!st.root || !st.active) return;
     updateDom(ctx);
-    if (RM()) { stepBubbleTank(0.016); stepSonar(0.016); stepVault(0.016); stepArmsAndEyes(0.016); }
   }
 
-  window.OctoDeck = { mount, update, setActive };
+  window.OctoDeck = { mount, update, setActive, motion: () => st.motion };
 })();
