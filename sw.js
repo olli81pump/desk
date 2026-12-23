@@ -1,5 +1,5 @@
-const CACHE = "olli81-desk-v105";
-const PRECACHE = ["./", "./index.html", "./desk.css?v=105", "./app.js?v=105", "./assets/kbot-open.webp?v=105", "./assets/kbot-win.webp?v=105", "./assets/kbot-loss.webp?v=105", "./assets/kbot-shell.webp?v=105", "./manifest.json", "./fonts/InterVariable.woff2", "./fonts/InterDisplay-ExtraBold.woff2", "./fonts/InterDisplay-Bold.woff2"];
+const CACHE = "olli81-desk-v106";
+const PRECACHE = ["./", "./index.html", "./desk.css?v=106", "./app.js?v=106", "./assets/kbot-open.webp?v=106", "./assets/kbot-win.webp?v=106", "./assets/kbot-loss.webp?v=106", "./assets/kbot-shell.webp?v=106", "./manifest.json", "./fonts/InterVariable.woff2", "./fonts/InterDisplay-ExtraBold.woff2", "./fonts/InterDisplay-Bold.woff2"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {

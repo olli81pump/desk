@@ -725,10 +725,10 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=105" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=105" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=105" alt="" decoding="async">' +
-          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=105" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=106" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=106" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=106" alt="" decoding="async">' +
+          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=106" alt="" decoding="async">' +
           '<svg class="kb-eyes" viewBox="0 0 360 360" aria-hidden="true"><defs>' +
             '<radialGradient id="kbEyeG" cx="45%" cy="38%" r="70%"><stop offset="0" stop-color="#2a3442"/><stop offset=".55" stop-color="#07090d"/><stop offset="1" stop-color="#000"/></radialGradient>' +
             '<clipPath id="kbFace"><circle cx="180" cy="178" r="146"/></clipPath></defs>' +
@@ -792,7 +792,7 @@
       sx: Math.round(kb.sx), sy: Math.round(kb.sy),
       px: Math.round(kb.px), py: Math.round(kb.py),
       tipX: Math.round(kb.tipX), tipY: Math.round(kb.tipY),
-      armIdx: kb.armIdx, armLog: (kb.armLog || []).slice(), swX: Math.round(kb.swX), picks: kb.picks.slice(), lookX: +kb.lookX.toFixed(2), lookY: +kb.lookY.toFixed(2), eyeDxPx: +(kb.lookX * 60 * (kb.w < 520 ? 74 : 88) / 360).toFixed(1), eyeDyPx: +(kb.lookY * 52 * (kb.w < 520 ? 74 : 88) / 360).toFixed(1),
+      armIdx: kb.armIdx, armLog: (kb.armLog || []).slice(), nearKeys: (kb.nearKeys || []).slice(), swX: Math.round(kb.swX), picks: kb.picks.slice(), lookX: +kb.lookX.toFixed(2), lookY: +kb.lookY.toFixed(2), eyeDxPx: +(kb.lookX * 60 * (kb.w < 520 ? 74 : 88) / 360).toFixed(1), eyeDyPx: +(kb.lookY * 52 * (kb.w < 520 ? 74 : 88) / 360).toFixed(1),
     });
 
     kb.lastT = performance.now();
@@ -905,6 +905,13 @@
       kb.prioKey = null;
       if (f) return f;
     }
+    const nearQ = kb.queue.filter((x) => x.near);
+    if (nearQ.length && (!kb.lastNear || nearQ.length === kb.queue.length)) {
+      const n = nearQ.find((x) => x.key !== kb.lastKey) || nearQ[0];
+      kb.lastNear = true; kb.bag = kb.bag.filter((x) => x.key !== n.key);
+      return n;
+    }
+    kb.lastNear = false;
     if (!kb.bag.length) {
       const b = kb.queue.slice();
       for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = b[i]; b[i] = b[j]; b[j] = t; }
@@ -1260,9 +1267,21 @@
     });
     const withCoin = items.filter((x) => x.coin);
     if (withCoin.length) items = withCoin;
+    // pre-execution: fresh rule-approved setups (signals verdict "go", not stale) whose market is not open yet
+    const fmtP = (v) => { const n = Number(v); return !isFinite(n) ? "–" : n >= 100 ? n.toFixed(2) : n >= 1 ? n.toFixed(3) : n.toPrecision(3); };
+    const seenSig = new Set();
+    const near = (d.signals || []).filter((s) => s && s.verdict === "go" && !s.stale && !(pos || []).some((p) => p.market === s.market)).filter((s) => {
+      const k = s.agent + ":" + s.market; if (seenSig.has(k)) return false; seenSig.add(k); return true;
+    }).map((s) => ({
+      key: "sig:" + s.agent + ":" + s.market, agent: s.agent, name: AG_NAME[s.agent] || String(s.agent || "").toUpperCase(),
+      mood: "near", near: true, label: "KURZ VOR ENTRY", coin: String(s.market || "").replace(/^xyz:/, ""), market: s.market,
+      text: String(s.side || "").toUpperCase() + " · Entry " + fmtP(s.entry) + " · Stop " + fmtP(s.stop) + (s.tp1 ? " · TP1 " + fmtP(s.tp1) : ""), pnl: 0, trades: 0,
+    }));
+    items = near.concat(items);
     kb.data.win = []; kb.data.loss = [];
     kb.data.open = items;
-    el.dataset.watch = items.map((x) => x.agent + ":" + (x.coin || "-")).join(",");
+    kb.nearKeys = near.map((x) => x.key);
+    el.dataset.watch = items.map((x) => (x.near ? "NEAR " : "") + x.agent + ":" + (x.coin || "-")).join(",");
     if (kb.cur) {
       const fresh = items.find((x) => x.key === kb.cur.key);
       if (fresh) { Object.assign(kb.cur, fresh); if (kb.phase === "HOLD") kbUpdateReadout(true); }

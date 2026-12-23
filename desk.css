@@ -652,3 +652,9 @@ tr.kb-row-focus.m-loss>td:first-child{box-shadow:inset 2px 0 0 #f43f5e}
 
 .kb-glow{background:radial-gradient(circle,rgba(200,214,232,.55),transparent 70%)!important;opacity:.35}
 .kb-carried{border-color:rgba(226,240,255,.9)!important;box-shadow:0 0 14px rgba(56,189,248,.45),0 6px 14px rgba(0,0,0,.6)!important}
+
+/* v106: pre-execution coins */
+.kb-ro-mood.m-near{background:rgba(245,158,11,.16);color:#fbbf24}
+.kb-carried.m-near{border-color:#fbbf24!important;box-shadow:0 0 16px rgba(245,158,11,.5),0 6px 14px rgba(0,0,0,.6)!important}
+tr.kb-row-focus.m-near>td{background:rgba(245,158,11,.08)}
+tr.kb-row-focus.m-near>td:first-child{box-shadow:inset 2px 0 0 #f59e0b}
