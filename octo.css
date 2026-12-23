@@ -246,3 +246,55 @@
   .od-hero{gap:8px;padding:11px 12px}
   .od-eq-sub{margin-top:5px}
 }
+
+/* v116: mobile Cockpit = scaled desktop 4-row video layout (design width 760px) */
+.od-toolbar{display:none}
+.od-fs-close{display:none}
+.od-scale-box{position:relative}
+@media(max-width:859px){
+  .od-toolbar{display:flex;gap:6px;align-items:center;margin:0 0 8px}
+  .od-tb{
+    appearance:none;border:1px solid rgba(148,184,210,.2);background:rgba(11,18,26,.92);color:#9fb0c3;
+    font:700 12px/1 Inter,system-ui,sans-serif;padding:0 12px;min-height:34px;border-radius:999px;cursor:pointer;
+  }
+  .od-tb.on{color:#04241a;background:#22e58b;border-color:#22e58b;box-shadow:0 0 12px rgba(34,229,139,.35)}
+  .od-tb-fs{margin-left:auto;color:#dbe7f3}
+  .od-karten .od-tb-fs{display:none}
+  .od-cockpit .od-scale-box{overflow:hidden;width:100%}
+  .od-cockpit .od-deck{max-width:none;will-change:transform}
+  /* keep the exact desktop grid inside the scaled cockpit */
+  .od-cockpit .od-hero{grid-template-columns:auto 1fr auto;gap:18px;padding:14px 18px}
+  .od-cockpit .od-eq-val{font-size:40px}
+  .od-cockpit .od-kpis{flex-direction:column;justify-content:flex-start;flex-wrap:nowrap}
+  .od-cockpit .od-row-top,.od-cockpit .od-row-bot{grid-template-columns:1fr 1fr}
+  .od-cockpit .od-row-mid{grid-template-columns:26% 1fr 26%}
+  .od-cockpit .od-arena{order:0;min-height:372px;margin-bottom:0}
+  .od-cockpit .od-head-wrap{width:118px;height:118px}
+  .od-cockpit .od-head-aura{inset:-46px}
+  .od-cockpit .od-race-hdr,.od-cockpit .od-race-row{grid-template-columns:82px 1fr 64px}
+  /* legibility boosts for ~0.5x scale */
+  .od-cockpit .od-hd b{font-size:14px}
+  .od-cockpit .od-hd .mut{font-size:12.5px}
+  .od-cockpit .od-chk{font-size:11.5px}
+  .od-cockpit .od-chk span{font-size:10.5px}
+  .od-cockpit .od-chk b{font-size:11px}
+  .od-cockpit .od-exit-disc{font-size:18px}
+  .od-cockpit .od-exit-pnl{font-size:22px}
+  .od-cockpit .od-vault-win{font-size:32px}
+  .od-cockpit .od-vault-loss{font-size:21px}
+  .od-cockpit .od-race-sym,.od-cockpit .od-race-pnl{font-size:12.5px}
+  .od-cockpit .od-kpi b{font-size:16px}
+  .od-cockpit .od-kpi span{font-size:13px}
+  .od-cockpit .od-brand b{font-size:15px}
+  /* fullscreen overlay */
+  .od-fs .od-scale-box{
+    position:fixed;inset:0;z-index:9999;display:block;overflow:hidden;
+    background:#070c12;padding:0;width:auto;height:auto!important;
+  }
+  .od-fs .od-fs-close{
+    display:flex;align-items:center;justify-content:center;position:absolute;top:8px;right:8px;z-index:10000;
+    width:38px;height:38px;border-radius:50%;border:1px solid rgba(148,184,210,.28);
+    background:rgba(11,18,26,.92);color:#f1f5f9;font:600 24px/1 Inter,sans-serif;cursor:pointer;
+  }
+}
+html.od-fs-lock,html.od-fs-lock body{overflow:hidden!important}

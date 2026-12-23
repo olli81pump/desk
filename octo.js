@@ -1,4 +1,4 @@
-/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=115) */
+/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=116) */
 (function () {
   "use strict";
   const HL_ICON = "https://app.hyperliquid.xyz/coins/";
@@ -73,13 +73,97 @@
     bubbles: [], pops: [], vaultCoins: [], vaultKey: "", pills: [], comets: [],
     scanIdx: 0, scanT: 0, nextPillT: 0.4, nextPopT: 1.5, nextCometT: 2.2, nextDropT: 2.8,
     blinkAt: 2.6, blinkT: -1, eyeReact: 0, chartTip: { x: 0.85, y: 0.45 }, exitPulse: 0, lastCloseId: null,
-    radarAng: 0
+    radarAng: 0, view: null, fs: false, viewBound: false
   };
+
+  const DESIGN_W = 760;
+  const isNarrow = () => window.innerWidth < 860;
+  function readView() {
+    try { return localStorage.getItem("desk_octo_view") === "karten" ? "karten" : "cockpit"; } catch (e) { return "cockpit"; }
+  }
+  function saveView(v) { try { localStorage.setItem("desk_octo_view", v); } catch (e) {} }
+  // CSS scale of the deck (1 when unscaled); canvas math uses unscaled design coordinates
+  function odScale() {
+    const deck = q("odDeck"); if (!deck || !deck.offsetWidth) return 1;
+    const r = deck.getBoundingClientRect();
+    const s = r.width / deck.offsetWidth;
+    return s > 0.05 ? s : 1;
+  }
+  function applyView() {
+    if (!st.root) return;
+    const narrow = isNarrow();
+    const view = narrow ? readView() : "cockpit";
+    st.view = view;
+    const box = q("odScaleBox"), deck = q("odDeck"), tb = q("odToolbar");
+    if (!box || !deck) return;
+    const cockpit = narrow && view === "cockpit";
+    st.root.classList.toggle("od-cockpit", cockpit);
+    st.root.classList.toggle("od-karten", narrow && view === "karten");
+    st.root.classList.toggle("od-fs", !!(cockpit && st.fs));
+    if (tb) tb.querySelectorAll("[data-odv]").forEach((b) => b.classList.toggle("on", b.getAttribute("data-odv") === view));
+    if (cockpit) {
+      deck.style.width = DESIGN_W + "px";
+      let s;
+      if (st.fs) {
+        s = Math.min((window.innerWidth - 12) / DESIGN_W, (window.innerHeight - 12) / Math.max(1, deck.offsetHeight));
+      } else {
+        s = Math.min(1, (box.clientWidth || st.root.clientWidth) / DESIGN_W);
+      }
+      st.scale = s;
+      deck.style.transform = "scale(" + s.toFixed(4) + ")";
+      deck.style.transformOrigin = "top left";
+      const sw = DESIGN_W * s, sh = deck.offsetHeight * s;
+      if (st.fs) {
+        deck.style.marginLeft = Math.max(0, (window.innerWidth - sw) / 2) + "px";
+        deck.style.marginTop = Math.max(0, (window.innerHeight - sh) / 2) + "px";
+        box.style.height = "";
+      } else {
+        deck.style.marginLeft = ""; deck.style.marginTop = "";
+        box.style.height = Math.ceil(sh) + "px";
+      }
+    } else {
+      st.fs = false;
+      st.root.classList.remove("od-fs");
+      st.scale = 1;
+      deck.style.width = ""; deck.style.transform = ""; deck.style.marginLeft = ""; deck.style.marginTop = "";
+      box.style.height = "";
+      document.documentElement.classList.remove("od-fs-lock");
+    }
+    document.documentElement.classList.toggle("od-fs-lock", !!(cockpit && st.fs));
+  }
+  function setFs(on) {
+    st.fs = !!on && isNarrow() && readView() === "cockpit";
+    applyView();
+    if (st.ctx && st.active) { stepBubbleTank(0.016); stepArmsAndEyes(0.016); }
+  }
+  function bindView() {
+    if (!st.root || st.viewBound) return;
+    st.viewBound = true;
+    const tb = q("odToolbar");
+    if (tb) tb.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.id === "odFsBtn") { setFs(true); return; }
+      const v = b.getAttribute("data-odv"); if (!v) return;
+      saveView(v); st.fs = false; applyView();
+      if (st.ctx && st.active) updateDom(st.ctx);
+    });
+    const cl = q("odFsClose"); if (cl) cl.addEventListener("click", () => setFs(false));
+    window.addEventListener("keydown", (e) => { if (e.key === "Escape" && st.fs) setFs(false); });
+    let rt = 0;
+    window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { applyView(); }, 120); });
+  }
 
   function mount(el) {
     if (!el || st.root === el) return;
     st.root = el;
     el.innerHTML =
+      '<div class="od-toolbar" id="odToolbar" role="group" aria-label="Octo Deck Ansicht">' +
+        '<button type="button" class="od-tb" data-odv="cockpit">Cockpit</button>' +
+        '<button type="button" class="od-tb" data-odv="karten">Karten</button>' +
+        '<button type="button" class="od-tb od-tb-fs" id="odFsBtn" aria-label="Vollbild">\u2922 Vollbild</button>' +
+      "</div>" +
+      '<div class="od-scale-box" id="odScaleBox">' +
+      '<button type="button" class="od-fs-close" id="odFsClose" aria-label="Schlie\u00dfen">\u00d7</button>' +
       '<div class="od-deck" id="odDeck">' +
         '<div class="od-bar">' +
           '<div class="od-brand"><span class="od-mark"><i></i><i></i></span><b>Grok Bot</b><span id="odRunMode">octo deck · paper run</span></div>' +
@@ -107,7 +191,7 @@
             "</div>" +
             '<div class="od-arena" id="odArena">' +
               '<div class="od-head-wrap" id="odHeadWrap"><div class="od-head-aura"></div>' +
-                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=115" alt="" decoding="async">' +
+                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=116" alt="" decoding="async">' +
                 '<svg class="od-eyes" viewBox="0 0 360 360" aria-hidden="true">' +
                   '<g id="odEyeL" transform="translate(148,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
                   '<g id="odEyeR" transform="translate(212,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
@@ -132,7 +216,10 @@
             "</div>" +
           "</div>" +
         "</div>" +
+      "</div>" +
       "</div>";
+    bindView();
+    applyView();
   }
 
   function q(id) { return st.root ? st.root.querySelector("#" + id) : null; }
@@ -605,7 +692,7 @@
   // v115: smooth tapered glossy ribbon (muscular root ~19px -> delicate whip tip ~3px), soft rim highlight, round suction cups
   function drawTentacle(g, pts, scale) {
     const N = pts.length - 1, sc = scale || 1;
-    const W = (t) => (2.9 + 16.2 * Math.pow(1 - t, 1.55)) * sc / 2; // half width
+    const W = (t) => (3.8 + 19.2 * Math.pow(1 - t, 1.5)) * sc / 2; // half width: root ~23px -> tip ~3.8px
     const nrm = [];
     for (let k = 0; k <= N; k++) {
       const a = pts[Math.max(0, k - 1)], b = pts[Math.min(N, k + 1)];
@@ -622,13 +709,13 @@
     };
     g.save(); g.lineJoin = "round"; g.lineCap = "round";
     // soft drop shadow / ambient depth under the tentacle
-    g.save(); g.shadowColor = "rgba(0,0,0,.7)"; g.shadowBlur = 14 * sc; g.shadowOffsetY = 6 * sc;
-    g.fillStyle = "rgba(2,5,9,.85)"; ribbon(side(1), side(-1), W(1)); g.fill(); g.restore();
+    g.save(); g.shadowColor = "rgba(0,0,0,.85)"; g.shadowBlur = 16 * sc; g.shadowOffsetY = 7 * sc;
+    g.fillStyle = "rgba(0,2,5,.92)"; ribbon(side(1), side(-1), W(1)); g.fill(); g.restore();
     // dark glossy body with subtle cross-body shading
     const L = side(1), R = side(-1);
     const mx = (L[Math.round(N * 0.3)][0] + R[Math.round(N * 0.3)][0]) / 2, my = (L[Math.round(N * 0.3)][1] + R[Math.round(N * 0.3)][1]) / 2;
     const gr = g.createLinearGradient(mx + nrm[0][0] * 10, my + nrm[0][1] * 10, mx - nrm[0][0] * 10, my - nrm[0][1] * 10);
-    gr.addColorStop(0, "#33425a"); gr.addColorStop(0.45, "#1d2838"); gr.addColorStop(1, "#0c121b");
+    gr.addColorStop(0, "#1c2733"); gr.addColorStop(0.42, "#121a24"); gr.addColorStop(1, "#080d13");
     g.fillStyle = gr; ribbon(L, R, W(1)); g.fill();
     // subtle cyan/slate rim highlight along one side
     g.beginPath();
@@ -636,7 +723,7 @@
       const w = W(k / N), x = pts[k][0] + nrm[k][0] * w * 0.62, y = pts[k][1] + nrm[k][1] * w * 0.62;
       k ? g.lineTo(x, y) : g.moveTo(x, y);
     }
-    g.strokeStyle = "rgba(150,205,230,.20)"; g.lineWidth = Math.max(0.8, 1.3 * sc); g.stroke();
+    g.strokeStyle = "rgba(176,214,236,.26)"; g.lineWidth = Math.max(0.8, 1.3 * sc); g.stroke();
     // soft round oval suction cups along the underside, shrinking toward the tip
     for (let k = 4; k < N - 2; k += 3) {
       const t = k / N, w = W(t), rr = Math.max(0.9, w * 0.46);
@@ -644,10 +731,10 @@
       const ang = Math.atan2(pts[Math.min(N, k + 1)][1] - pts[k - 1][1], pts[Math.min(N, k + 1)][0] - pts[k - 1][0]);
       g.save(); g.translate(cx, cy); g.rotate(ang);
       const cg = g.createRadialGradient(-rr * 0.25, -rr * 0.25, rr * 0.1, 0, 0, rr * 1.1);
-      cg.addColorStop(0, "rgba(120,150,182,.55)"); cg.addColorStop(0.55, "rgba(58,76,100,.55)"); cg.addColorStop(1, "rgba(16,24,36,.25)");
+      cg.addColorStop(0, "rgba(92,112,136,.42)"); cg.addColorStop(0.55, "rgba(40,52,68,.45)"); cg.addColorStop(1, "rgba(10,15,22,.2)");
       g.beginPath(); g.ellipse(0, 0, rr * 1.2, rr * 0.82, 0, 0, Math.PI * 2);
       g.fillStyle = cg; g.fill();
-      g.strokeStyle = "rgba(176,206,232,.30)"; g.lineWidth = 0.8; g.stroke();
+      g.strokeStyle = "rgba(150,176,200,.20)"; g.lineWidth = 0.7; g.stroke();
       g.restore();
     }
     g.restore();
@@ -655,17 +742,23 @@
 
   function relEl(el, br, fx, fy) {
     if (!el) return null;
-    const r = el.getBoundingClientRect();
-    return [r.left - br.left + r.width * fx, r.top - br.top + r.height * fy];
+    const r = el.getBoundingClientRect(), s = odScale();
+    return [(r.left - br.left) / s + (r.width / s) * fx, (r.top - br.top) / s + (r.height / s) * fy];
   }
   function relEdge(el, br, edge, off) {
     if (!el) return null;
-    const r = el.getBoundingClientRect();
-    if (edge === "left") return [r.left - br.left + off, r.top - br.top + r.height * 0.5];
-    if (edge === "right") return [r.right - br.left + off, r.top - br.top + r.height * 0.5];
-    if (edge === "bl") return [r.left - br.left + r.width * 0.2, r.bottom - br.top + off];
-    if (edge === "br") return [r.right - br.left + r.width * 0.1, r.bottom - br.top + off];
-    return [r.left - br.left + r.width * 0.5, r.top - br.top + r.height * 0.5];
+    const r = el.getBoundingClientRect(), s = odScale();
+    const L = (r.left - br.left) / s, T = (r.top - br.top) / s, Wd = r.width / s, H = r.height / s;
+    if (edge === "left") return [L + off, T + H * 0.5];
+    if (edge === "right") return [L + Wd + off, T + H * 0.5];
+    if (edge === "bl") return [L + Wd * 0.2, T + H + off];
+    if (edge === "br") return [L + Wd * 1.1, T + H + off];
+    return [L + Wd * 0.5, T + H * 0.5];
+  }
+  function relBox(el, br) {
+    if (!el) return null;
+    const r = el.getBoundingClientRect(), s = odScale();
+    return { l: (r.left - br.left) / s, t: (r.top - br.top) / s, w: r.width / s, h: r.height / s, r: (r.right - br.left) / s, b: (r.bottom - br.top) / s };
   }
 
   function stepArmsAndEyes(dt) {
@@ -693,10 +786,11 @@
     }
     head.style.transform = "translate3d(0," + (Math.sin(st.sec * 1.8) * 3.5).toFixed(1) + "px,0)";
 
-    const mob = w < 800;
-    const br = body.getBoundingClientRect(), hr = head.getBoundingClientRect();
-    const hx = hr.left - br.left + hr.width / 2, hy = hr.top - br.top + hr.height / 2;
-    const headR = Math.max(20, hr.width * 0.47);
+    // mobile stacked "Karten" view only; scaled cockpit keeps the full desktop radial arms
+    const mob = w < 800 && !(st.root && st.root.classList.contains("od-cockpit"));
+    const br = body.getBoundingClientRect(), hr = head.getBoundingClientRect(), sc0 = odScale();
+    const hx = (hr.left - br.left + hr.width / 2) / sc0, hy = (hr.top - br.top + hr.height / 2) / sc0;
+    const headR = Math.max(20, (hr.width / sc0) * 0.47);
     st.headC = { x: hx, y: hy, r: headR };
 
     if (mob) {
@@ -769,6 +863,11 @@
       [[0.22, 96], [0.58, 78]],     // 6 coin race: bulge left into arena, down to leader coin chip
       [[0.30, -96], [0.66, -104]]   // 7 vault: bulge right, drop into open pit clear of +$ numbers
     ];
+    const gapRoute = (() => {
+      const ch = relBox(q("od-chart"), br), ex = relBox(q("od-exit"), br);
+      if (!ch || !ex) return null;
+      return { y: (ch.b + ex.t) / 2, x0: ex.l, x1: ch.r };
+    })();
     const paths = tipXY.map((tg, i) => {
       const tx = tg[0] + Math.cos(st.sec * 1.2 + i) * 2.2, ty = tg[1] + Math.sin(st.sec * 1.5 + i) * 2.2;
       const dx = tx - hx, dy = ty - hy, len = Math.hypot(dx, dy) || 1;
@@ -777,8 +876,12 @@
       const c = CTRL[i];
       const c1x = hx + ux * len * c[0][0] + nx * c[0][1], c1y = hy + uy * len * c[0][0] + ny * c[0][1];
       const c2x = hx + ux * len * c[1][0] + nx * c[1][1], c2y = hy + uy * len * c[1][0] + ny * c[1][1];
-      const cvv = [x0, y0, c1x, c1y, c2x, c2y, tx, ty];
-      return { cv: cvv, pts: armSamples(cvv, i, st.sec, 3.0) };
+      let cvv = [x0, y0, c1x, c1y, c2x, c2y, tx, ty];
+      if (i === 1 && gapRoute) {
+        // v116: rise into the open gap between row 1 and Exit monitor, run right above Exit monitor, then up to the live candle
+        cvv = [x0, y0, hx + (gapRoute.x1 - hx) * 0.42, gapRoute.y + 4, tx + 26, gapRoute.y - 2, tx, ty];
+      }
+      return { cv: cvv, pts: armSamples(cvv, i, st.sec, i === 1 ? 1.6 : 3.0) };
     });
     // draw back arms first (top arms), lower arms later; all behind the head (head DOM sits above canvas)
     paths.forEach((p, i) => drawTentacle(g, p.pts, 1));
@@ -850,10 +953,12 @@
     st.active = next;
     if (next) {
       st.lastT = 0;
+      applyView();
       if (st.ctx) updateDom(st.ctx);
       if (!st.raf) st.raf = requestAnimationFrame(frame);
-    } else if (st.raf) {
-      cancelAnimationFrame(st.raf); st.raf = 0;
+    } else {
+      if (st.fs) setFs(false);
+      if (st.raf) { cancelAnimationFrame(st.raf); st.raf = 0; }
     }
   }
 
