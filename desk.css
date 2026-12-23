@@ -484,7 +484,7 @@ tr.selrow td:first-child{box-shadow:inset 2px 0 0 var(--cy)}
 .sb-hero .dvloss .lbl{display:flex;justify-content:space-between;align-items:baseline;gap:14px}
 
 .kb-stage{
-  position:relative;min-height:262px;padding:10px 12px 10px;overflow:hidden;
+  position:relative;min-height:214px;padding:10px 12px 10px;overflow:hidden;
   display:flex;flex-direction:column;justify-content:flex-end;
   background:radial-gradient(56% 66% at 50% 34%,rgba(56,189,248,.12),transparent 72%);
   transition:background .45s ease;
@@ -611,7 +611,7 @@ tr.selrow td:first-child{box-shadow:inset 2px 0 0 var(--cy)}
   .sb-hero{grid-template-columns:1fr}
   .sb-hero .dayv{border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}
   .sb-hero .dvtop{gap:10px;max-width:none}
-  .kb-stage{min-height:300px;padding:8px 8px 10px}
+  .kb-stage{min-height:192px;padding:8px 8px 10px}
   .kb-head-box{width:74px;height:74px;top:6px}
   .kb-trays{margin-top:140px}
   .kb-slot{width:26px;height:26px}
@@ -641,3 +641,6 @@ tr.kb-row-focus.m-win>td:first-child{box-shadow:inset 2px 0 0 #22c55e}
 tr.kb-row-focus.m-loss>td{background:rgba(244,63,94,.09)}
 tr.kb-row-focus.m-loss>td:first-child{box-shadow:inset 2px 0 0 #f43f5e}
 @media(max-width:899px){.kb-aslot{min-width:30px}.kb-alab{display:none}.kb-readout{max-width:230px}}
+
+/* v104: no box, watching coins pulled from below */
+#sb tr[data-agent]{cursor:pointer}

@@ -725,22 +725,9 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=103" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=103" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=103" alt="" decoding="async">' +
-        '</div>' +
-      '</div>' +
-      '<div class="kb-trays">' +
-        '<div class="kb-tray kb-tray-all" id="kb-box">' +
-          '<div class="kb-th kb-th-all"><span class="kb-all-t">Agenten</span><b class="kb-tn num" id="kb-an">0</b>' +
-            '<span class="kb-cnts">' +
-              '<button type="button" class="kb-cnt" data-kbmood="win" title="Executing"><span class="kb-dot w"></span><b class="num" id="kb-wn">0</b></button>' +
-              '<button type="button" class="kb-cnt" data-kbmood="open" title="Watching / Analyzing"><span class="kb-dot o"></span><b class="num" id="kb-on">0</b></button>' +
-              '<button type="button" class="kb-cnt" data-kbmood="loss" title="Blocked / Off"><span class="kb-dot l"></span><b class="num" id="kb-ln">0</b></button>' +
-            '</span>' +
-            '<span class="kb-vault" id="kb-vault" title="Live-Scan">LIVE</span>' +
-          '</div>' +
-          '<div class="kb-slots" id="kb-all"></div>' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=104" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=104" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=104" alt="" decoding="async">' +
         '</div>' +
       '</div>' +
       '<canvas class="kb-cv kb-cv-fg" id="kb-fg" aria-hidden="true"></canvas>' +
@@ -750,6 +737,16 @@
         '<div class="kb-ro-sub" id="kb-rsub"></div>' +
       '</div>';
 
+    const sbEl = $("#sb");
+    if (sbEl) sbEl.addEventListener("click", (ev) => {
+      if (!ev.target || !ev.target.closest || ev.target.closest("a,button,[data-s]")) return;
+      const tr = ev.target.closest("tr[data-agent]"); if (!tr) return;
+      const key = "ag:" + tr.dataset.agent;
+      if (!kb.data.open.find((x) => x.key === key)) return;
+      kb.prioKey = key;
+      if (kb.phase === "HOLD") { kb.phase = "RETURN"; kb.phaseT = 0; }
+      else if (kb.phase === "IDLE") { kb.phaseT = KB_DUR.IDLE; }
+    });
     kb.bgCtx = $("#kb-bg").getContext("2d");
     kb.fgCtx = $("#kb-fg").getContext("2d");
     kbResize(el);
@@ -818,13 +815,18 @@
   }
 
   function kbSocketPos(key) {
-    const el = $("#kbot"); if (!el) return null;
-    const chip = el.querySelector('[data-kcoin="' + CSS.escape(key) + '"]');
-    if (!chip) return null;
-    const er = el.getBoundingClientRect(), cr = chip.getBoundingClientRect();
-    if (!cr.width || !cr.height) return null;
-    return { x: cr.left - er.left + cr.width / 2, y: cr.top - er.top + cr.height / 2, chip };
+    const el = $("#kbot"); if (!el || !kb.w) return null;
+    const it = [].concat(kb.data.win, kb.data.open, kb.data.loss).find((x) => x.key === key);
+    if (!it) return null;
+    const er = el.getBoundingClientRect();
+    const row = $("#sb") && $("#sb").querySelector('tr[data-agent="' + CSS.escape(it.agent) + '"]');
+    let x = kb.w * 0.5;
+    const cell = row && (row.querySelector("td:last-child .st") || row.querySelector("td:last-child"));
+    if (cell) { const r = cell.getBoundingClientRect(); x = r.left - er.left + Math.min(60, r.width * 0.5); }
+    x = Math.max(24, Math.min(kb.w - 24, x));
+    return { x, y: kb.h + 12 };
   }
+
 
   function kbShowcasePos(mood) {
     const w = kb.w, mob = w < 520;
@@ -864,8 +866,8 @@
     const it = kb.cur;
     const mEl = $("#kb-rmood"), sEl = $("#kb-rsym"), pEl = $("#kb-rpnl"), subEl = $("#kb-rsub");
     if (mEl) { mEl.textContent = it.label; mEl.className = "kb-ro-mood m-" + it.mood; }
-    if (sEl) sEl.textContent = it.name;
-    if (pEl) { pEl.textContent = it.pnl ? susd(it.pnl) : it.trades ? it.trades + " Trades" : ""; pEl.className = "kb-ro-pnl num " + (it.pnl ? cls(it.pnl) : "mut"); }
+    if (sEl) sEl.textContent = it.name + (it.coin ? " · " + it.coin : "");
+    if (pEl) { pEl.textContent = ""; }
     if (subEl) { subEl.textContent = it.text || it.label; subEl.title = it.text || ""; }
     const mob = kb.w < 520;
     const roW = ro.offsetWidth || 250;
@@ -899,7 +901,7 @@
       for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = b[i]; b[i] = b[j]; b[j] = t; }
       kb.bag = b;
     }
-    let j = kb.bag.findIndex((x) => x.key !== kb.lastKey && x.mood !== kb.lastMood);
+    let j = kb.bag.findIndex((x) => x.key !== kb.lastKey && x.coin !== kb.lastCoin);
     if (j < 0) j = kb.bag.findIndex((x) => x.key !== kb.lastKey);
     if (j < 0) j = 0;
     return kb.bag.splice(j, 1)[0];
@@ -922,7 +924,7 @@
         kb.px = sh.x; kb.py = sh.y; kb.tipX = sh.x; kb.tipY = sh.y;
         kb.armIdx = kbArmFor(kb.cur, kb.sx);
         kb.phase = "HOLD"; kbSetHeadMood(kb.cur.mood); kbSetGhost(kb.cur.key, true);
-        if (car) { setHTML(car, kbAv(kb.cur)); car.className = "kb-carried show m-" + kb.cur.mood; car.style.transform = "translate3d(" + (kb.px - 14) + "px," + (kb.py - 14) + "px,0) scale(" + holdSc + ")"; }
+        if (car) { setHTML(car, kb.cur.market ? coin(kb.cur.market, true, null) : kbAv(kb.cur)); car.className = "kb-carried show m-" + kb.cur.mood; car.style.transform = "translate3d(" + (kb.px - 14) + "px," + (kb.py - 14) + "px,0) scale(" + holdSc + ")"; }
         kbUpdateReadout(true);
       }
       return;
@@ -957,8 +959,8 @@
         const sp = kbSocketPos(nxt.key);
         if (!sp) { kb.phaseT = 0; return; }
         kb.cur = nxt; kb.sx = sp.x; kb.sy = sp.y;
-        kb.lastKey = nxt.key; kb.lastMood = nxt.mood;
-        kb.picks.push(nxt.mood + ":" + String(nxt.market || "").replace(/^xyz:/, "")); if (kb.picks.length > 12) kb.picks.shift();
+        kb.lastKey = nxt.key; kb.lastMood = nxt.mood; kb.lastCoin = nxt.coin;
+        kb.picks.push(nxt.agent + ":" + nxt.coin); if (kb.picks.length > 12) kb.picks.shift();
         const sh = kbShowcasePos(nxt.mood); kb.px = sh.x; kb.py = sh.y;
         kb.armIdx = kbArmFor(nxt, sp.x);
         kb.phase = "REACH"; kb.phaseT = 0;
@@ -973,7 +975,7 @@
         kb.phase = "GRAB"; kb.phaseT = 0;
         kbSetGhost(kb.cur.key, true);
         if (car) {
-          setHTML(car, kbAv(kb.cur));
+          setHTML(car, kb.cur.market ? coin(kb.cur.market, true, null) : kbAv(kb.cur));
           car.className = "kb-carried show m-" + kb.cur.mood;
           car.style.transform = "translate3d(" + (kb.sx - 14) + "px," + (kb.sy - 14) + "px,0) scale(1)";
         }
@@ -1039,13 +1041,11 @@
   }
 
   function kbDrawCircuits(ctx, hubX, hubY, w, h, sec) {
-    const bx = $("#kb-box"), er = $("#kbot");
-    let by = h * 0.62, bl = w * 0.1, bw = w * 0.8;
-    if (bx && er) { const r = bx.getBoundingClientRect(), r0 = er.getBoundingClientRect(); by = r.top - r0.top; bl = r.left - r0.left; bw = r.width; }
+    const by = h - 1, bl = w * 0.08, bw = w * 0.84, cy = KB_COL.open;
     const tracks = [
-      { rgb: KB_COL.win,  pts: [[hubX - 20, hubY + 10], [hubX - 60, hubY + 10], [hubX - 84, hubY + 34], [bl + bw * 0.22, hubY + 34], [bl + bw * 0.22, by]], ph: 0.0 },
-      { rgb: KB_COL.open, pts: [[hubX, hubY + 18], [hubX, hubY + 44], [bl + bw * 0.5, hubY + 44], [bl + bw * 0.5, by]], ph: 0.35 },
-      { rgb: KB_COL.loss, pts: [[hubX + 20, hubY + 10], [hubX + 60, hubY + 10], [hubX + 84, hubY + 34], [bl + bw * 0.78, hubY + 34], [bl + bw * 0.78, by]], ph: 0.68 },
+      { rgb: cy, pts: [[hubX - 20, hubY + 10], [hubX - 60, hubY + 10], [hubX - 84, hubY + 34], [bl + bw * 0.18, hubY + 34], [bl + bw * 0.18, by]], ph: 0.0 },
+      { rgb: cy, pts: [[hubX, hubY + 18], [hubX, by]], ph: 0.35 },
+      { rgb: cy, pts: [[hubX + 20, hubY + 10], [hubX + 60, hubY + 10], [hubX + 84, hubY + 34], [bl + bw * 0.82, hubY + 34], [bl + bw * 0.82, by]], ph: 0.68 },
     ];
     ctx.save();
     ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -1178,6 +1178,12 @@
     const rgb = KB_COL[kb.headMood] || KB_COL.open;
 
     kbDrawCircuits(bg, hubX, hubY, w, h, sec);
+    if (kb.cur && (kb.phase === "REACH" || kb.phase === "GRAB" || kb.phase === "LIFT" || kb.phase === "RETURN" || kb.phase === "PLACE")) {
+      const gx = kb.sx, gy = h - 1, gr = fg.createRadialGradient(gx, gy, 0, gx, gy, 34);
+      gr.addColorStop(0, "rgba(56,189,248,0.55)"); gr.addColorStop(1, "rgba(56,189,248,0)");
+      fg.save(); fg.fillStyle = gr; fg.beginPath(); fg.ellipse(gx, gy, 34, 10, 0, 0, Math.PI * 2); fg.fill();
+      fg.fillStyle = "rgba(125,211,252,0.9)"; fg.fillRect(gx - 16, gy - 1, 32, 2); fg.restore();
+    }
 
     const anchors = [
       { ox: -28, oy: -4, tx: w * 0.08, ty: h * 0.42, side: -1, mood: "win",  ph: 0.0 },
@@ -1265,40 +1271,37 @@
     if (/execut|manag|guard|enter|hold/.test(s)) return "win";
     return "open";
   }
+  const KB_JUNK = new Set(["guard", "top", "liq", "us", "kein", "keine", "no", "price", "all", "news", "makro", "info"]);
+  function kbWatchCoin(agent, text) {
+    const m = String(text || "").match(/^\s*([A-Za-z0-9]{2,14})\s*:\s*(.*)$/);
+    if (!m || KB_JUNK.has(m[1].toLowerCase())) return null;
+    const sym = m[1];
+    const market = agent === "aktienperp" || agent === "hip3new" ? "xyz:" + sym : sym;
+    return { coin: sym, market, detail: m[2] };
+  }
   function renderKraken(d, pos, st, s0) {
     const el = $("#kbot"); if (!el) return;
     if (!kb.inited) kbBuild(el);
-    const tl = d.timeline || {}, av = d.agent_view || [];
-    const LBL = { watching: "Watching", analyzing: "Analyzing", executing: "Executing", blocked: "Blocked", idle: "Idle", off: "Off", "off shift": "Off shift" };
-    const items = av.map((a) => {
-      const t = tl[a.agent] || { trades: [] };
-      const sesT = (t.trades || []).filter((x) => x.c && x.c >= (s0 || 0));
-      const pnl = sesT.reduce((s, x) => s + (x.pnl || 0), 0);
-      const mood = kbAgentMood(a.status, a.text);
+    const av = (d.agent_view || []).filter((a) => String(a.status || "").toLowerCase() === "watching");
+    let items = av.map((a) => {
+      const w = kbWatchCoin(a.agent, a.text);
       const name = AG_NAME[a.agent] || String(a.agent || "").toUpperCase();
-      return { key: "ag:" + a.agent, agent: a.agent, name, mood, label: String(LBL[a.status] || a.status || "").toUpperCase(), text: String(a.text || ""), pnl: Math.round(pnl * 100) / 100, trades: sesT.length };
+      return { key: "ag:" + a.agent, agent: a.agent, name, mood: "open", label: "WATCHING",
+        coin: w ? w.coin : "", market: w ? w.market : "", text: w ? w.detail : String(a.text || ""), pnl: 0, trades: 0 };
     });
-    kb.data.win = items.filter((x) => x.mood === "win");
-    kb.data.open = items.filter((x) => x.mood === "open");
-    kb.data.loss = items.filter((x) => x.mood === "loss");
-    const setT = (id, v) => { const n = $(id); if (n && n.textContent !== v) n.textContent = v; };
-    setT("#kb-an", String(items.length));
-    setT("#kb-wn", String(kb.data.win.length));
-    setT("#kb-on", String(kb.data.open.length));
-    setT("#kb-ln", String(kb.data.loss.length));
-    const curKey = kb.cur && (kb.phase === "GRAB" || kb.phase === "LIFT" || kb.phase === "HOLD" || kb.phase === "RETURN") ? kb.cur.key : "";
-    const html = items.length ? items.map((it) =>
-      '<div class="kb-aslot"><button type="button" class="kb-slot m-' + it.mood + (it.key === curKey ? " ghost" : "") + '" data-kcoin="' + esc(it.key) + '" title="' + esc(it.name + " · " + it.label + (it.text ? " · " + it.text : "")) + '" aria-label="' + esc(it.name + " " + it.label) + '">' + kbAv(it) + "</button>" +
-      '<span class="kb-alab">' + esc(it.name) + (it.pnl ? ' <i class="' + cls(it.pnl) + '">' + susd(it.pnl) + "</i>" : "") + "</span></div>").join("")
-      : '<span class="mut kb-empty">–</span>';
-    const box = $("#kb-all");
-    if (box && box.dataset.h !== html) { setHTML(box, html); box.dataset.h = html; }
+    const withCoin = items.filter((x) => x.coin);
+    if (withCoin.length) items = withCoin;
+    kb.data.win = []; kb.data.loss = [];
+    kb.data.open = items;
+    el.dataset.watch = items.map((x) => x.agent + ":" + (x.coin || "-")).join(",");
     if (kb.cur) {
       const fresh = items.find((x) => x.key === kb.cur.key);
       if (fresh) { Object.assign(kb.cur, fresh); if (kb.phase === "HOLD") kbUpdateReadout(true); }
     }
     kbRebuildQueue();
+    kbFocusRow();
   }
+
 
 
   // ---------------------------------------------------------------- GB-120: daily session view (00:00 Berlin)
