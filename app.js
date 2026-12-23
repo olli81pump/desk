@@ -221,6 +221,7 @@
     <div class="act"><span class="lbl">Activity</span><div class="acts" id="acts"></div></div>
     <div class="card">
       <div class="tabs" id="sbtabs"><span class="t on" data-t="board">Shift board</span><span class="t" data-t="time">Timesheet</span><span class="t" data-t="pay">Payroll</span><span class="r" id="onshift"></span></div>
+      <div class="kb-stage" id="kbot"></div>
       <div class="dayv" id="dayv"></div>
       <div class="tw" id="sb"></div><div class="sbfoot" id="sbfoot"></div>
     </div>
@@ -683,6 +684,266 @@
     const tdur = (tk.scrollWidth / 2 / MARQUEE_SPEED).toFixed(2) + "s"; if (tk.style.animationDuration !== tdur) tk.style.animationDuration = tdur;
   }
 
+
+  // ---------------------------------------------------------------- GB-151: Animated Kraken-Bot mascot (8 tentacles, 3 moods, live coin grabbing)
+  const kbState = { mood: "open", locked: false, hover: false, idx: { open: 0, win: 0, loss: 0 }, data: null, prev: null, reactUntil: 0, timer: null };
+  const KB_META = {
+    win:  { label: "Glücklich",     sub: "Gewinn im Griff" },
+    open: { label: "Hoffnungsvoll", sub: "Beobachtet offene Trades" },
+    loss: { label: "Ärgerlich",     sub: "Verlust verdauen" },
+  };
+  function kbBuild(el) {
+    el.dataset.init = "1";
+    el.dataset.mood = kbState.mood;
+    el.innerHTML = `
+      <div class="kb-grid">
+        <button type="button" class="kb-pod kb-pod-win" data-kbmood="win" aria-label="Gewinn anzeigen">
+          <div class="kb-pod-h"><span class="kb-dot w"></span><span class="kb-pod-t">Gewinn</span><span class="kb-pod-n num" id="kb-wn">0</span></div>
+          <div class="kb-pod-v pos num" id="kb-ws">+$0.00</div>
+          <div class="kb-coins" id="kb-wc"></div>
+        </button>
+
+        <div class="kb-center">
+          <div class="kb-grab" id="kb-grab">
+            <span class="kb-grab-ic" id="kb-gic"></span>
+            <span class="kb-grab-txt"><b id="kb-gsym">–</b><span class="num" id="kb-gpnl"></span></span>
+          </div>
+          <div class="kb-bot-wrap">
+            <svg class="kb-svg" viewBox="0 0 360 154" aria-hidden="true" focusable="false">
+              <defs>
+                <radialGradient id="kbHeadG" cx="42%" cy="28%" r="72%">
+                  <stop offset="0%" stop-color="#2c3850"/>
+                  <stop offset="55%" stop-color="#171e2d"/>
+                  <stop offset="100%" stop-color="#0b0f18"/>
+                </radialGradient>
+                <linearGradient id="kbVisorG" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#05080f"/>
+                  <stop offset="100%" stop-color="#0e1524"/>
+                </linearGradient>
+                <linearGradient id="kbArmG" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#263248"/>
+                  <stop offset="100%" stop-color="#121826"/>
+                </linearGradient>
+                <filter id="kbGlow" x="-30%" y="-30%" width="160%" height="160%">
+                  <feGaussianBlur stdDeviation="2.4" result="b"/>
+                  <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+                </filter>
+              </defs>
+
+              <!-- Back lower ambient tentacles (B1, B2) -->
+              <g class="kb-arms-back">
+                <path class="kb-arm kb-arm-b1" d="M158 92 C146 118, 128 138, 102 144 C92 146, 86 140, 92 134"/>
+                <path class="kb-arm kb-arm-b2" d="M202 92 C214 118, 232 138, 258 144 C268 146, 274 140, 268 134"/>
+              </g>
+
+              <!-- Left tentacles reaching toward GEWINN (L1, L2) -->
+              <g class="kb-arms-win">
+                <path class="kb-arm kb-arm-l1" d="M148 80 C118 82, 86 64, 48 66 C28 67, 16 78, 22 89 C26 96, 38 94, 42 87"/>
+                <path class="kb-arm-rim kb-rim-win" d="M146 80 C118 82, 86 64, 48 66 C30 67, 18 77, 23 87"/>
+                <circle class="kb-cup kb-cup-w" cx="112" cy="77" r="2.2"/><circle class="kb-cup kb-cup-w" cx="84" cy="70" r="2.1"/><circle class="kb-cup kb-cup-w" cx="56" cy="69" r="1.9"/><circle class="kb-cup kb-cup-w" cx="32" cy="76" r="1.7"/>
+                <path class="kb-arm kb-arm-l2" d="M152 88 C120 100, 88 106, 56 116 C38 122, 26 118, 30 109"/>
+                <circle class="kb-cup kb-cup-w" cx="118" cy="100" r="2"/><circle class="kb-cup kb-cup-w" cx="88" cy="108" r="1.8"/><circle class="kb-cup kb-cup-w" cx="58" cy="116" r="1.6"/>
+              </g>
+
+              <!-- Right tentacles reaching toward VERLUST (R1, R2) -->
+              <g class="kb-arms-loss">
+                <path class="kb-arm kb-arm-r1" d="M212 80 C242 82, 274 64, 312 66 C332 67, 344 78, 338 89 C334 96, 322 94, 318 87"/>
+                <path class="kb-arm-rim kb-rim-loss" d="M214 80 C242 82, 274 64, 312 66 C330 67, 342 77, 337 87"/>
+                <circle class="kb-cup kb-cup-l" cx="248" cy="77" r="2.2"/><circle class="kb-cup kb-cup-l" cx="276" cy="70" r="2.1"/><circle class="kb-cup kb-cup-l" cx="304" cy="69" r="1.9"/><circle class="kb-cup kb-cup-l" cx="328" cy="76" r="1.7"/>
+                <path class="kb-arm kb-arm-r2" d="M208 88 C240 100, 272 106, 304 116 C322 122, 334 118, 330 109"/>
+                <circle class="kb-cup kb-cup-l" cx="242" cy="100" r="2"/><circle class="kb-cup kb-cup-l" cx="272" cy="108" r="1.8"/><circle class="kb-cup kb-cup-l" cx="302" cy="116" r="1.6"/>
+              </g>
+
+              <!-- Center-front tentacles cradling OFFEN / grabbed coin (C1, C2) -->
+              <g class="kb-arms-open">
+                <path class="kb-arm kb-arm-c1" d="M164 90 C158 112, 150 128, 134 134 C122 138, 114 130, 122 122"/>
+                <path class="kb-arm-rim kb-rim-open" d="M164 90 C158 112, 150 128, 134 134"/>
+                <circle class="kb-cup kb-cup-o" cx="157" cy="110" r="2"/><circle class="kb-cup kb-cup-o" cx="145" cy="126" r="1.8"/>
+                <path class="kb-arm kb-arm-c2" d="M196 90 C202 112, 210 128, 226 134 C238 138, 246 130, 238 122"/>
+                <path class="kb-arm-rim kb-rim-open" d="M196 90 C202 112, 210 128, 226 134"/>
+                <circle class="kb-cup kb-cup-o" cx="203" cy="110" r="2"/><circle class="kb-cup kb-cup-o" cx="215" cy="126" r="1.8"/>
+              </g>
+
+              <!-- Bot Head & Chassis -->
+              <g class="kb-head">
+                <!-- Antennae -->
+                <path d="M156 20 L149 8" stroke="#3b4c6b" stroke-width="2.6" stroke-linecap="round"/>
+                <circle class="kb-led" cx="148" cy="7" r="3.4" filter="url(#kbGlow)"/>
+                <path d="M204 20 L211 8" stroke="#3b4c6b" stroke-width="2.6" stroke-linecap="round"/>
+                <circle class="kb-led" cx="212" cy="7" r="3.4" filter="url(#kbGlow)"/>
+
+                <!-- Side ear-pods -->
+                <rect x="132" y="45" width="9" height="24" rx="4.5" fill="#1b2436" stroke="#364663" stroke-width="1.2"/>
+                <rect x="219" y="45" width="9" height="24" rx="4.5" fill="#1b2436" stroke="#364663" stroke-width="1.2"/>
+
+                <!-- Main rounded obsidian dome chassis -->
+                <rect x="138" y="18" width="84" height="74" rx="30" fill="url(#kbHeadG)" stroke="#3a4c6e" stroke-width="1.8"/>
+                <!-- Top glass specular highlight -->
+                <path d="M154 25 C168 20, 192 20, 206 25" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2.4" stroke-linecap="round"/>
+                <!-- Collar ring -->
+                <path d="M152 88 C166 94, 194 94, 208 88" fill="none" class="kb-collar" stroke-width="2.4" stroke-linecap="round"/>
+
+                <!-- Visor screen -->
+                <rect x="148" y="31" width="64" height="46" rx="15" fill="url(#kbVisorG)" class="kb-visor-frame" stroke-width="1.6"/>
+                <!-- Subtle visor glass sheen -->
+                <path d="M155 36 Q180 32 205 36" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="2" stroke-linecap="round"/>
+
+                <!-- FACE 1: WIN (Glücklich) -->
+                <g class="kb-face kb-f-win" filter="url(#kbGlow)">
+                  <path d="M158 51 Q166 42 174 51" fill="none" stroke="#4ade80" stroke-width="3.2" stroke-linecap="round"/>
+                  <path d="M186 51 Q194 42 202 51" fill="none" stroke="#4ade80" stroke-width="3.2" stroke-linecap="round"/>
+                  <circle cx="163" cy="44" r="1.4" fill="#bbf7d0"/>
+                  <circle cx="197" cy="44" r="1.4" fill="#bbf7d0"/>
+                  <ellipse cx="157" cy="58" rx="4.2" ry="2.2" fill="rgba(74,222,128,.28)"/>
+                  <ellipse cx="203" cy="58" rx="4.2" ry="2.2" fill="rgba(74,222,128,.28)"/>
+                  <path d="M167 60 Q180 72 193 60" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round"/>
+                </g>
+
+                <!-- FACE 2: LOSS (Ärgerlich) -->
+                <g class="kb-face kb-f-loss" filter="url(#kbGlow)">
+                  <path d="M157 44 L174 50" stroke="#fb7185" stroke-width="3" stroke-linecap="round"/>
+                  <path d="M203 44 L186 50" stroke="#fb7185" stroke-width="3" stroke-linecap="round"/>
+                  <rect x="160" y="50" width="12" height="5.5" rx="2.7" fill="#f43f5e"/>
+                  <rect x="188" y="50" width="12" height="5.5" rx="2.7" fill="#f43f5e"/>
+                  <path d="M168 68 Q180 59 192 68" fill="none" stroke="#fb7185" stroke-width="2.9" stroke-linecap="round"/>
+                </g>
+
+                <!-- FACE 3: OPEN (Hoffnungsvoll) -->
+                <g class="kb-face kb-f-open" filter="url(#kbGlow)">
+                  <circle cx="166" cy="50" r="7.2" fill="#38bdf8"/>
+                  <circle cx="194" cy="50" r="7.2" fill="#38bdf8"/>
+                  <circle cx="168.5" cy="47.5" r="2.6" fill="#e0f2fe"/>
+                  <circle cx="196.5" cy="47.5" r="2.6" fill="#e0f2fe"/>
+                  <circle cx="163.5" cy="53" r="1.2" fill="#fef08a"/>
+                  <circle cx="191.5" cy="53" r="1.2" fill="#fef08a"/>
+                  <path d="M171 64 Q180 69 189 64" fill="none" stroke="#7dd3fc" stroke-width="2.6" stroke-linecap="round"/>
+                </g>
+              </g>
+            </svg>
+          </div>
+          <div class="kb-mood-bar">
+            <span class="kb-mood-pill" id="kb-mpill"><i class="kb-mdot"></i><b id="kb-mlbl">Hoffnungsvoll</b></span>
+            <button type="button" class="kb-pod kb-pod-open" data-kbmood="open" aria-label="Offene Trades anzeigen">
+              <span class="kb-dot o"></span><span class="kb-pod-t">Offen</span>
+              <span class="kb-pod-n num" id="kb-on">0</span>
+              <span class="kb-pod-v num" id="kb-os">+$0.00</span>
+              <span class="kb-coins kb-coins-sm" id="kb-oc"></span>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" class="kb-pod kb-pod-loss" data-kbmood="loss" aria-label="Verlust anzeigen">
+          <div class="kb-pod-h"><span class="kb-dot l"></span><span class="kb-pod-t">Verlust</span><span class="kb-pod-n num" id="kb-ln">0</span></div>
+          <div class="kb-pod-v neg num" id="kb-ls">-$0.00</div>
+          <div class="kb-coins" id="kb-lc"></div>
+        </button>
+      </div>
+    `;
+    el.addEventListener("click", (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest("[data-kbmood]") : null;
+      if (!btn) return;
+      const m = btn.dataset.kbmood;
+      if (kbState.locked && kbState.mood === m) { kbState.locked = false; }
+      else { kbState.mood = m; kbState.locked = true; }
+      kbApplyMood();
+    });
+    el.addEventListener("mouseenter", () => { kbState.hover = true; });
+    el.addEventListener("mouseleave", () => { kbState.hover = false; });
+    if (!kbState.timer) {
+      kbState.timer = setInterval(() => {
+        if (kbState.locked || kbState.hover || Date.now() < kbState.reactUntil || !kbState.data) return;
+        const order = ["open", "win", "loss"];
+        const next = order[(order.indexOf(kbState.mood) + 1) % order.length];
+        kbState.mood = next;
+        kbState.idx[next] = (kbState.idx[next] || 0) + 1;
+        kbApplyMood();
+      }, 4500);
+    }
+  }
+  function kbApplyMood() {
+    const el = $("#kbot"); if (!el || !kbState.data) return;
+    const m = kbState.mood;
+    el.dataset.mood = m;
+    el.classList.toggle("kb-locked", kbState.locked);
+    for (const b of el.querySelectorAll("[data-kbmood]")) b.classList.toggle("on", b.dataset.kbmood === m);
+    const meta = KB_META[m] || KB_META.open;
+    const lbl = $("#kb-mlbl"); if (lbl && lbl.textContent !== meta.label) lbl.textContent = meta.label;
+    const list = kbState.data[m] || [];
+    const gic = $("#kb-gic"), gsym = $("#kb-gsym"), gpnl = $("#kb-gpnl"), grab = $("#kb-grab");
+    if (!list.length) {
+      if (grab) grab.classList.add("empty");
+      if (gic && gic.dataset.k !== "") { gic.innerHTML = ""; gic.dataset.k = ""; }
+      if (gsym) gsym.textContent = m === "open" ? "Kein Trade offen" : m === "win" ? "Noch kein Gewinn" : "Kein Verlust";
+      if (gpnl) { gpnl.textContent = ""; gpnl.className = "num"; }
+      return;
+    }
+    if (grab) grab.classList.remove("empty");
+    const it = list[(kbState.idx[m] || 0) % list.length];
+    const key = it.market + "|" + (it.mint || "");
+    if (gic && gic.dataset.k !== key) { setHTML(gic, coin(it.market, false, it.o)); gic.dataset.k = key; }
+    const shortSym = String(it.market || "?").replace(/^xyz:/, "");
+    if (gsym && gsym.textContent !== shortSym) gsym.textContent = shortSym;
+    const pnlTxt = susd(it.pnl);
+    if (gpnl) {
+      if (gpnl.textContent !== pnlTxt) gpnl.textContent = pnlTxt;
+      gpnl.className = "num " + cls(it.pnl);
+    }
+  }
+  function renderKraken(d, pos, st) {
+    const el = $("#kbot"); if (!el) return;
+    if (!el.dataset.init) kbBuild(el);
+    const wins = st.filter((c) => c.pnl_usd > 0).slice().sort((a, b) => (b.closed_at || 0) - (a.closed_at || 0));
+    const losses = st.filter((c) => !(c.pnl_usd > 0)).slice().sort((a, b) => (b.closed_at || 0) - (a.closed_at || 0));
+    const opens = (pos || []).slice().sort((a, b) => (b.opened_at || 0) - (a.opened_at || 0));
+    const winSum = wins.reduce((a, c) => a + Number(c.pnl_usd || 0), 0);
+    const lossSum = losses.reduce((a, c) => a + Number(c.pnl_usd || 0), 0);
+    const openSum = opens.reduce((a, p) => a + Number(p.pnl_usd || 0), 0);
+
+    const setT = (id, v) => { const n = $(id); if (n && n.textContent !== v) n.textContent = v; };
+    setT("#kb-wn", String(wins.length));
+    setT("#kb-ws", wins.length ? susd(winSum) : "$0.00");
+    setT("#kb-ln", String(losses.length));
+    setT("#kb-ls", losses.length ? susd(lossSum) : "$0.00");
+    setT("#kb-on", String(opens.length));
+    const os = $("#kb-os");
+    if (os) {
+      const ov = opens.length ? susd(openSum) : "Wartet";
+      if (os.textContent !== ov) os.textContent = ov;
+      os.className = "kb-pod-v num " + (opens.length ? cls(openSum) : "mut");
+    }
+
+    const coinRow = (arr, limit) => {
+      const seen = new Set(); const picks = [];
+      for (const x of arr) {
+        const k = (x.mint || x.market || "");
+        if (!k || seen.has(k)) continue;
+        seen.add(k); picks.push(x);
+        if (picks.length >= limit) break;
+      }
+      return picks.length ? picks.map((x) => `<span class="kb-ci" title="${esc(x.market)} ${susd(x.pnl_usd || 0)}">${coin(x.market, false, x)}</span>`).join("") : '<span class="mut">–</span>';
+    };
+    setHTML($("#kb-wc"), coinRow(wins, 4));
+    setHTML($("#kb-lc"), coinRow(losses, 4));
+    setHTML($("#kb-oc"), coinRow(opens, 3));
+
+    const openIds = opens.map((p) => p.id || p.market).join(",");
+    const prev = kbState.prev;
+    kbState.data = {
+      win: wins.map((c) => ({ market: c.market, mint: c.mint, pnl: Number(c.pnl_usd || 0), o: c })),
+      loss: losses.map((c) => ({ market: c.market, mint: c.mint, pnl: Number(c.pnl_usd || 0), o: c })),
+      open: opens.map((p) => ({ market: p.market, mint: p.mint, pnl: Number(p.pnl_usd || 0), o: p })),
+    };
+    if (prev && !kbState.locked) {
+      if (wins.length > prev.w) { kbState.mood = "win"; kbState.idx.win = 0; kbState.reactUntil = Date.now() + 6000; }
+      else if (losses.length > prev.l) { kbState.mood = "loss"; kbState.idx.loss = 0; kbState.reactUntil = Date.now() + 6000; }
+      else if (openIds !== prev.o && opens.length > 0) { kbState.mood = "open"; kbState.idx.open = 0; kbState.reactUntil = Date.now() + 6000; }
+    } else if (!prev) {
+      kbState.mood = opens.length ? "open" : wins.length ? "win" : "loss";
+    }
+    kbState.prev = { w: wins.length, l: losses.length, o: openIds };
+    kbApplyMood();
+  }
+
   // ---------------------------------------------------------------- GB-120: daily session view (00:00 Berlin)
   let dayRing = null;
   const RING_C = 2 * Math.PI * 30;
@@ -742,6 +1003,7 @@
     const n = $("#daynow"); if (n) n.style.left = (frac * 100).toFixed(2) + "%";
   }
   function renderBoard(d, pos, st, s0, s1, now) {
+    renderKraken(d, pos, st);
     renderDay(d, st, s0, s1, now);
     const tl = d.timeline || {}, av = d.agent_view || [], inside = d.schedule.inside;
     const span = Math.max(1, s1 - s0), xp = (ts) => Math.max(0, Math.min(100, (ts - s0) / span * 100));
