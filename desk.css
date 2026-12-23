@@ -649,4 +649,6 @@ tr.kb-row-focus.m-loss>td:first-child{box-shadow:inset 2px 0 0 #f43f5e}
 .kb-stage .kb-himg.kb-f-open,.kb-stage .kb-himg.kb-f-win,.kb-stage .kb-himg.kb-f-loss{opacity:0!important}
 .kb-himg.kb-shell{opacity:1}
 .kb-eyes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.kb-eyes .kb-star{filter:drop-shadow(0 0 3px rgba(56,189,248,.9))}
+
+.kb-glow{background:radial-gradient(circle,rgba(200,214,232,.55),transparent 70%)!important;opacity:.35}
+.kb-carried{border-color:rgba(226,240,255,.9)!important;box-shadow:0 0 14px rgba(56,189,248,.45),0 6px 14px rgba(0,0,0,.6)!important}
