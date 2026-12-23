@@ -589,19 +589,6 @@
       return (m.n > 1 ? '<g class="cmbadge" transform="translate(' + (m.x + R * 0.95).toFixed(2) + "," + (m.y - R * 0.95).toFixed(2) + ')"><rect x="-1" y="-6" width="' + (String(m.n - 1).length * 5.5 + 9) + '" height="11" rx="5.5" fill="#15171b" stroke="#3a3f47" stroke-width=".8"/><text x="' + (String(m.n - 1).length * 2.75 + 3.5) + '" y="2.6" text-anchor="middle" font-size="8" font-weight="700" fill="#cfd3da">+' + (m.n - 1) + "</text></g>" : "");
     }).join("") + "</g>";
   }
-  const EQM = { d: null, ci: null, bound: 0 };
-  function eqMarksDraw() {
-    const box = $("#m_eq"); if (!box || !minis.eq || !series.eq) return;
-    let ov = box.querySelector(".eqmk"); if (!ov) { ov = document.createElement("div"); ov.className = "eqmk"; box.appendChild(ov); }
-    const d = EQM.d, curve = (d && d.curve) || []; if (!curve.length) { ov.innerHTML = ""; return; }
-    const r = d.risk || {}; const base = (r.perps_cash || 0) + (r.meme_cash || 0) + (r.hip3_cash || 0) - (r.total_pnl || 0);
-    const ms = []; let last = 0;
-    curve.forEach(([t, v]) => { if (t <= last) return; last = t; const x = minis.eq.timeScale().timeToCoordinate(t), y = series.eq.priceToCoordinate(base + v); const o = cmFind(EQM.ci, "", t); if (o && x != null && y != null && isFinite(x) && isFinite(y)) ms.push({ x, y, o }); });
-    const R = 7, axW = (minis.eq.priceScale("right").width() || 0), plotW = box.clientWidth - axW - R - 1;
-    ov.innerHTML = cmCluster(ms.filter((m) => m.x >= R && m.x <= plotW), 22).map((m) => { const s = cmSrc(m.o);
-      return '<span class="eqm" data-x="' + m.x.toFixed(2) + '" data-y="' + m.y.toFixed(2) + '" title="' + esc(cmTip(m.o, m.n)) + '" style="left:' + m.x.toFixed(2) + "px;top:" + m.y.toFixed(2) + "px;width:" + 2 * R + "px;height:" + 2 * R + "px;border-color:" + cmCol(m.o) + ";background:" + (s.src ? "#e9ecf1" : s.bg) + '" data-bg="' + s.bg + '"><b>' + esc(s.glyph) + "</b>" +
-        (s.src ? '<img src="' + esc(s.src) + '" alt="" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.style.background=this.parentNode.dataset.bg;this.remove()">' : "") + "</span>"; }).join("");
-  }
   function combinedCurve(list) {
     const ev = [];
     list.forEach((a) => { let prev = 0; (a.curve || []).forEach(([t, v, o]) => { ev.push([t, v - prev, o]); prev = v; }); });
@@ -793,10 +780,10 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=109" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=109" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=109" alt="" decoding="async">' +
-          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=109" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=110" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=110" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=110" alt="" decoding="async">' +
+          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=110" alt="" decoding="async">' +
           '<svg class="kb-eyes" viewBox="0 0 360 360" aria-hidden="true"><defs>' +
             '<radialGradient id="kbEyeG" cx="45%" cy="38%" r="70%"><stop offset="0" stop-color="#2a3442"/><stop offset=".55" stop-color="#07090d"/><stop offset="1" stop-color="#000"/></radialGradient>' +
             '<clipPath id="kbFace"><circle cx="180" cy="178" r="146"/></clipPath></defs>' +
@@ -1535,8 +1522,6 @@
     if (curve.length) {
       const pts = []; let last = 0; curve.forEach(([t, v]) => { if (t > last) { pts.push({ time: t, value: base + v }); last = t; } });
       series.eq.setData(pts); minis.eq.timeScale().fitContent();
-      EQM.d = d; EQM.ci = cmIndex(d); if (!EQM.bound) { EQM.bound = 1; minis.eq.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(eqMarksDraw)); addEventListener("resize", () => requestAnimationFrame(eqMarksDraw)); }
-      requestAnimationFrame(() => requestAnimationFrame(eqMarksDraw));
       let peak = base, mdd = 0; const dd = pts.map((p) => { peak = Math.max(peak, p.value); const x = (p.value - peak) / peak * 100; mdd = Math.min(mdd, x); return { time: p.time, value: x }; });
       series.dd.setData(dd); minis.dd.timeScale().fitContent(); $("#ddmax").innerHTML = `<span class="mut">max</span> <span class="neg">${mdd.toFixed(1)}%</span>`;
       let prev = 0; const bars = []; last = 0; curve.forEach(([t, v]) => { if (t > last) { bars.push({ time: t, value: v - prev, color: v - prev >= 0 ? "#2fd46b" : "#ff4d3d" }); last = t; } prev = v; });
