@@ -42,11 +42,11 @@
 
 /* Main 4-row arena body */
 .od-body{position:relative}
-.od-cv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:7}
-.od-row-top{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;position:relative;z-index:3}
-.od-row-mid{display:grid;grid-template-columns:26% 1fr 26%;gap:12px;margin-bottom:12px;align-items:stretch;position:relative;z-index:3}
+.od-cv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+.od-row-top{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;position:relative}
+.od-row-mid{display:grid;grid-template-columns:26% 1fr 26%;gap:12px;margin-bottom:12px;align-items:stretch;position:relative}
 .od-col{display:flex;flex-direction:column;gap:12px;min-width:0}
-.od-row-bot{display:grid;grid-template-columns:1fr 1fr;gap:12px;position:relative;z-index:3}
+.od-row-bot{display:grid;grid-template-columns:1fr 1fr;gap:12px;position:relative}
 
 .od-card{
   position:relative;border-radius:14px;padding:11px 13px;min-width:0;overflow:hidden;
@@ -60,8 +60,8 @@
 .od-hd .red{color:#ff4769}
 
 /* Center Octopus Arena */
-.od-arena{position:relative;display:flex;align-items:center;justify-content:center;min-height:372px;pointer-events:none;z-index:9}
-.od-head-wrap{position:relative;width:118px;height:118px;z-index:10;will-change:transform}
+.od-arena{position:relative;display:flex;align-items:center;justify-content:center;min-height:372px;pointer-events:none;z-index:6}
+.od-head-wrap{position:relative;width:118px;height:118px;z-index:6;will-change:transform}
 .od-head-aura{
   position:absolute;inset:-46px;border-radius:50%;
   border:1px solid rgba(45,212,191,.22);
@@ -83,7 +83,7 @@
 .od-ch-cv{display:block;width:100%;height:126px;border-radius:10px;background:rgba(7,12,18,.78)}
 
 /* Module 3: Filter Scanner */
-.od-scan-grid{display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:center}
+.od-scan-grid{display:grid;grid-template-columns:84px 1fr;gap:12px;align-items:center}
 .od-reticle{
   position:relative;height:96px;border-radius:8px;background:rgba(6,11,17,.84);
   display:flex;align-items:center;justify-content:center;overflow:hidden;
@@ -109,7 +109,7 @@
 .od-chk i.c{background:#38bdf8;box-shadow:0 0 6px #38bdf8}
 .od-chk i.m{background:#475569}
 .od-chk span{color:#7c8da3;flex:none;font-weight:700;font-size:9px;letter-spacing:.04em;text-transform:uppercase;min-width:38px}
-.od-chk b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.od-chk b{font-weight:600;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9.5px;color:#e2e8f0}
 .od-scan-ft{display:flex;justify-content:space-between;align-items:center;margin-top:9px;gap:6px}
 .od-scan-sym{font:800 12px/1 InterDisplay,Inter,sans-serif;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .od-stamp{display:inline-block;padding:3px 10px;border-radius:6px;font:800 10px/1.2 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
@@ -229,4 +229,20 @@
 }
 @media(prefers-reduced-motion:reduce){
   .od-reticle::before{animation:none;top:50%}
+}
+
+/* v115: mobile polish — all 4 tabs on one row, single-line Octo top bar */
+@media(max-width:520px){
+  #sbtabs{flex-wrap:nowrap!important;gap:2px!important;overflow-x:auto;scrollbar-width:none}
+  #sbtabs::-webkit-scrollbar{display:none}
+  #sbtabs .t{white-space:nowrap;flex:none;font-size:12.5px;padding:0 6px;min-height:40px}
+  #sbtabs .r{white-space:nowrap;flex:none;font-size:11px;margin-left:auto}
+  .od-bar{gap:6px;padding-bottom:8px}
+  .od-brand{white-space:nowrap;gap:6px}
+  .od-brand b{white-space:nowrap;flex:none}
+  .od-brand span{font-size:10.5px}
+  .od-clk{display:none}
+  .od-arms-tag{padding:4px 8px;font-size:9.5px}
+  .od-hero{gap:8px;padding:11px 12px}
+  .od-eq-sub{margin-top:5px}
 }

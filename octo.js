@@ -1,4 +1,4 @@
-/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=114) */
+/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=115) */
 (function () {
   "use strict";
   const HL_ICON = "https://app.hyperliquid.xyz/coins/";
@@ -107,7 +107,7 @@
             "</div>" +
             '<div class="od-arena" id="odArena">' +
               '<div class="od-head-wrap" id="odHeadWrap"><div class="od-head-aura"></div>' +
-                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=114" alt="" decoding="async">' +
+                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=115" alt="" decoding="async">' +
                 '<svg class="od-eyes" viewBox="0 0 360 360" aria-hidden="true">' +
                   '<g id="odEyeL" transform="translate(148,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
                   '<g id="odEyeR" transform="translate(212,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
@@ -451,7 +451,8 @@
     const { g, w, h } = f; g.clearRect(0, 0, w, h);
     const r = ctx.r || ctx.d.risk || {};
     const fng = r.fng != null ? Math.max(0, Math.min(100, Number(r.fng))) : 50;
-    const trades24 = (ctx.st || []).length;
+    const nowS = Date.now() / 1000;
+    const trades24 = (ctx.d.closed_list || []).filter((c) => { let t = Number(c.closed_at || 0); if (t > 1e12) t /= 1000; return t >= nowS - 86400 && t <= nowS + 60; }).length;
     const cx = w * 0.5, cy = h * 0.62, rad = Math.min(w * 0.36, h * 0.48);
     const a0 = Math.PI * 0.78, a1 = Math.PI * 2.22, span = a1 - a0;
     const isRed = !!(r.red && r.red.red);
@@ -467,7 +468,7 @@
     // big number = real trades 24h
     g.fillStyle = "#f8fafc"; g.font = "800 18px InterDisplay,Inter,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
     g.fillText(String(trades24), cx, cy + 16);
-    g.fillStyle = "#6b7d93"; g.font = "600 9px ui-monospace,monospace"; g.fillText("trades 24h", cx, cy + 31);
+    g.fillStyle = "#6b7d93"; g.font = "600 9px ui-monospace,monospace"; g.fillText("trades / 24h", cx, cy + 31);
   }
 
   function stepBubbleTank(dt) {
@@ -573,37 +574,98 @@
     ];
   }
 
-  function drawTentacle(g, x0, y0, c1x, c1y, c2x, c2y, x1, y1) {
-    const N = 30, pts = [];
-    for (let i = 0; i <= N; i++) pts.push(bezPt(x0, y0, c1x, c1y, c2x, c2y, x1, y1, i / N));
-    // dark drop shadow
-    g.save(); g.lineCap = "round"; g.lineJoin = "round";
-    g.strokeStyle = "rgba(0,0,0,.55)"; g.lineWidth = 17;
-    g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1] + 5) : g.moveTo(p[0], p[1] + 5)); g.stroke();
-    // tapered dark glossy body (segments)
-    for (let i = 0; i < N; i++) {
-      const t = i / N, w = 15.5 * (1 - t * 0.72);
-      g.strokeStyle = "#0e151f"; g.lineWidth = w + 2.2;
-      g.beginPath(); g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[i + 1][0], pts[i + 1][1]); g.stroke();
-      g.strokeStyle = "#2b3748"; g.lineWidth = w;
-      g.beginPath(); g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[i + 1][0], pts[i + 1][1]); g.stroke();
-      // subtle glossy top highlight
-      g.strokeStyle = "rgba(186,214,242,.18)"; g.lineWidth = Math.max(1.1, w * 0.24);
-      g.beginPath(); g.moveTo(pts[i][0], pts[i][1] - w * 0.2); g.lineTo(pts[i + 1][0], pts[i + 1][1] - w * 0.2); g.stroke();
+  function bezD(x0, y0, c1x, c1y, c2x, c2y, x1, y1, t) {
+    const m = 1 - t;
+    return [
+      3 * m * m * (c1x - x0) + 6 * m * t * (c2x - c1x) + 3 * t * t * (x1 - c2x),
+      3 * m * m * (c1y - y0) + 6 * m * t * (c2y - c1y) + 3 * t * t * (y1 - c2y)
+    ];
+  }
+
+  // v115: sample an arm curve and add a gentle traveling wave (anchored at root + tip)
+  function armSamples(cv, i, sec, amp) {
+    const N = 44, pts = [];
+    for (let k = 0; k <= N; k++) {
+      const t = k / N;
+      const p = bezPt(cv[0], cv[1], cv[2], cv[3], cv[4], cv[5], cv[6], cv[7], t);
+      const dv = bezD(cv[0], cv[1], cv[2], cv[3], cv[4], cv[5], cv[6], cv[7], t);
+      const dl = Math.hypot(dv[0], dv[1]) || 1;
+      const env = Math.sin(Math.PI * t) * (0.35 + 0.65 * t);
+      const off = Math.sin(t * 7.5 - sec * 1.7 + i * 1.3) * amp * env;
+      pts.push([p[0] + (-dv[1] / dl) * off, p[1] + (dv[0] / dl) * off]);
     }
-    // hollow oval suction cups along underside
-    for (let i = 3; i < N - 2; i += 3) {
-      const t = i / N, p = pts[i], p2 = pts[i + 1];
-      const ang = Math.atan2(p2[1] - p[1], p2[0] - p[0]);
-      const rr = Math.max(1.6, 3.6 * (1 - t * 0.58));
-      const nx = -Math.sin(ang) * (rr * 1.45), ny = Math.cos(ang) * (rr * 1.45);
-      g.save(); g.translate(p[0] + nx, p[1] + ny); g.rotate(ang);
-      g.beginPath(); g.ellipse(0, 0, rr * 1.15, rr * 0.72, 0, 0, Math.PI * 2);
-      g.fillStyle = "#16202e"; g.fill();
-      g.strokeStyle = "rgba(186,210,235,.48)"; g.lineWidth = 1; g.stroke();
+    return pts;
+  }
+
+  function ptAlong(pts, t) {
+    const f = Math.max(0, Math.min(1, t)) * (pts.length - 1), k = Math.min(pts.length - 2, Math.floor(f)), u = f - k;
+    return [pts[k][0] + (pts[k + 1][0] - pts[k][0]) * u, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * u, Math.atan2(pts[k + 1][1] - pts[k][1], pts[k + 1][0] - pts[k][0])];
+  }
+
+  // v115: smooth tapered glossy ribbon (muscular root ~19px -> delicate whip tip ~3px), soft rim highlight, round suction cups
+  function drawTentacle(g, pts, scale) {
+    const N = pts.length - 1, sc = scale || 1;
+    const W = (t) => (2.9 + 16.2 * Math.pow(1 - t, 1.55)) * sc / 2; // half width
+    const nrm = [];
+    for (let k = 0; k <= N; k++) {
+      const a = pts[Math.max(0, k - 1)], b = pts[Math.min(N, k + 1)];
+      const dx = b[0] - a[0], dy = b[1] - a[1], dl = Math.hypot(dx, dy) || 1;
+      nrm.push([-dy / dl, dx / dl]);
+    }
+    const side = (s, extra) => pts.map((p, k) => { const w = W(k / N) + (extra || 0); return [p[0] + nrm[k][0] * w * s, p[1] + nrm[k][1] * w * s]; });
+    const ribbon = (L, R, tipR) => {
+      g.beginPath();
+      L.forEach((p, k) => k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]));
+      const e = pts[N]; g.arc(e[0], e[1], Math.max(0.8, tipR), Math.atan2(L[N][1] - e[1], L[N][0] - e[0]), Math.atan2(R[N][1] - e[1], R[N][0] - e[0]), false);
+      for (let k = N; k >= 0; k--) g.lineTo(R[k][0], R[k][1]);
+      g.closePath();
+    };
+    g.save(); g.lineJoin = "round"; g.lineCap = "round";
+    // soft drop shadow / ambient depth under the tentacle
+    g.save(); g.shadowColor = "rgba(0,0,0,.7)"; g.shadowBlur = 14 * sc; g.shadowOffsetY = 6 * sc;
+    g.fillStyle = "rgba(2,5,9,.85)"; ribbon(side(1), side(-1), W(1)); g.fill(); g.restore();
+    // dark glossy body with subtle cross-body shading
+    const L = side(1), R = side(-1);
+    const mx = (L[Math.round(N * 0.3)][0] + R[Math.round(N * 0.3)][0]) / 2, my = (L[Math.round(N * 0.3)][1] + R[Math.round(N * 0.3)][1]) / 2;
+    const gr = g.createLinearGradient(mx + nrm[0][0] * 10, my + nrm[0][1] * 10, mx - nrm[0][0] * 10, my - nrm[0][1] * 10);
+    gr.addColorStop(0, "#33425a"); gr.addColorStop(0.45, "#1d2838"); gr.addColorStop(1, "#0c121b");
+    g.fillStyle = gr; ribbon(L, R, W(1)); g.fill();
+    // subtle cyan/slate rim highlight along one side
+    g.beginPath();
+    for (let k = 0; k <= N; k++) {
+      const w = W(k / N), x = pts[k][0] + nrm[k][0] * w * 0.62, y = pts[k][1] + nrm[k][1] * w * 0.62;
+      k ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.strokeStyle = "rgba(150,205,230,.20)"; g.lineWidth = Math.max(0.8, 1.3 * sc); g.stroke();
+    // soft round oval suction cups along the underside, shrinking toward the tip
+    for (let k = 4; k < N - 2; k += 3) {
+      const t = k / N, w = W(t), rr = Math.max(0.9, w * 0.46);
+      const cx = pts[k][0] - nrm[k][0] * w * 0.28, cy = pts[k][1] - nrm[k][1] * w * 0.28;
+      const ang = Math.atan2(pts[Math.min(N, k + 1)][1] - pts[k - 1][1], pts[Math.min(N, k + 1)][0] - pts[k - 1][0]);
+      g.save(); g.translate(cx, cy); g.rotate(ang);
+      const cg = g.createRadialGradient(-rr * 0.25, -rr * 0.25, rr * 0.1, 0, 0, rr * 1.1);
+      cg.addColorStop(0, "rgba(120,150,182,.55)"); cg.addColorStop(0.55, "rgba(58,76,100,.55)"); cg.addColorStop(1, "rgba(16,24,36,.25)");
+      g.beginPath(); g.ellipse(0, 0, rr * 1.2, rr * 0.82, 0, 0, Math.PI * 2);
+      g.fillStyle = cg; g.fill();
+      g.strokeStyle = "rgba(176,206,232,.30)"; g.lineWidth = 0.8; g.stroke();
       g.restore();
     }
     g.restore();
+  }
+
+  function relEl(el, br, fx, fy) {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return [r.left - br.left + r.width * fx, r.top - br.top + r.height * fy];
+  }
+  function relEdge(el, br, edge, off) {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    if (edge === "left") return [r.left - br.left + off, r.top - br.top + r.height * 0.5];
+    if (edge === "right") return [r.right - br.left + off, r.top - br.top + r.height * 0.5];
+    if (edge === "bl") return [r.left - br.left + r.width * 0.2, r.bottom - br.top + off];
+    if (edge === "br") return [r.right - br.left + r.width * 0.1, r.bottom - br.top + off];
+    return [r.left - br.left + r.width * 0.5, r.top - br.top + r.height * 0.5];
   }
 
   function stepArmsAndEyes(dt) {
@@ -634,6 +696,8 @@
     const mob = w < 800;
     const br = body.getBoundingClientRect(), hr = head.getBoundingClientRect();
     const hx = hr.left - br.left + hr.width / 2, hy = hr.top - br.top + hr.height / 2;
+    const headR = Math.max(20, hr.width * 0.47);
+    st.headC = { x: hx, y: hy, r: headR };
 
     if (mob) {
       // Compact waving arms around hero head on mobile so stacked cards stay 100% unobstructed
@@ -642,55 +706,67 @@
         const ang = (side < 0 ? Math.PI : 0) + side * (-0.35 + idx * 0.28);
         const len = 58 + (idx % 2) * 16;
         const tx = hx + Math.cos(ang) * len, ty = hy + Math.sin(ang) * len * 0.6 + Math.sin(st.sec * 2 + i) * 5;
-        drawTentacle(g, hx + side * 22, hy + 14, hx + side * 44, hy + 18, tx - side * 12, ty + 8, tx, ty);
+        const x0 = hx + Math.cos(ang) * headR * 0.55, y0 = hy + Math.sin(ang) * headR * 0.55;
+        const bow = (idx % 2 ? 1 : -1) * 16;
+        const cvv = [x0, y0, x0 + Math.cos(ang) * len * 0.3 - Math.sin(ang) * bow, y0 + Math.sin(ang) * len * 0.3 + Math.cos(ang) * bow,
+          tx - Math.cos(ang) * 12 + Math.sin(ang) * bow * 0.6, ty - Math.sin(ang) * 8 - Math.cos(ang) * bow * 0.6, tx, ty];
+        drawTentacle(g, armSamples(cvv, i, st.sec, 2.2), 0.72);
       }
       return;
     }
 
-    const rel = (id, fx, fy) => {
-      const el = q(id); if (!el) return [hx, hy];
-      const r = el.getBoundingClientRect();
-      return [r.left - br.left + r.width * fx, r.top - br.top + r.height * fy];
-    };
+    const rel = (id, fx, fy) => relEl(q(id), br, fx, fy) || [hx, hy];
+    const root = st.root;
+    const ret = root.querySelector(".od-reticle"), disc = root.querySelector(".od-exit-disc");
+    const leadDot = root.querySelector("#odRaceBody .od-race-row:not(.ghost) .od-race-dot");
+    const chTipY = Math.min(0.95, Math.max(0.12, st.chartTip.y + 0.10));
     const targets = [
-      rel("odTankCv", 0.56, 0.78),
-      rel("odChCv", st.chartTip.x, st.chartTip.y),
-      rel("od-scan", 0.34, 0.52),
-      rel("od-exit", 0.5, 0.55),
-      rel("odSonarCv", 0.72, 0.45),
-      rel("odThumb", 0.5, 0.5),
-      rel("od-race", 0.46, 0.36),
-      rel("odVaultCv", 0.56, 0.46)
+      rel("odTankCv", 0.50, 0.86),                                         // 0 bubble tank: open water, bottom-center
+      rel("odChCv", Math.min(0.97, st.chartTip.x + 0.005), chTipY),          // 1 chart: latest candle lower wick
+      relEdge(ret, br, "bl", 4) || rel("od-scan", 0.17, 0.78),               // 2 scanner: bottom edge of [ ] viewfinder
+      relEdge(disc, br, "left", -7) || rel("od-exit", 0.3, 0.6),             // 3 exit: left glowing rim of dome
+      relEdge(q("odSonarCv"), br, "br", 2) || rel("odSonarCv", 0.85, 0.85),  // 4 sonar: outer bottom-right rim of dish
+      rel("odThumb", 0.5, 0.5),                                             // 5 throttle: slider knob
+      relEl(leadDot, br, 0.5, 0.5) || rel("od-race", 0.36, 0.16),            // 6 coin race: leader coin chip
+      rel("odVaultCv", 0.30, 0.30)                                          // 7 vault: inside open pit, left-center
     ];
 
-    // Subtle comet arcs behind tentacles
+    // Subtle comet arcs across the center arena, behind the tentacles
     if (st.sec > st.nextCometT) {
-      st.nextCometT = st.sec + 3.2 + Math.random() * 2.5;
+      st.nextCometT = st.sec + 2.8 + Math.random() * 2.4;
       const posC = Math.random() < 0.65;
-      st.comets.push({ t: 0, col: posC ? "#22e58b" : "#ff4769", dir: posC ? 1 : -1, y: hy + 46 + (Math.random() - 0.5) * 40 });
+      st.comets.push({ t: 0, col: posC ? "#22e58b" : "#ff4769", dir: posC ? 1 : -1, y: hy + (Math.random() < 0.5 ? 1 : -1) * (60 + Math.random() * 40), bend: 40 + Math.random() * 30 });
     }
     st.comets = st.comets.filter((c) => {
-      c.t += dt * 0.75; if (c.t >= 1) return false;
-      const xA = hx - 130 * c.dir, xB = hx + 130 * c.dir;
-      const px0 = xA + (xB - xA) * c.t, py0 = c.y - Math.sin(c.t * Math.PI) * 34;
-      const px1 = xA + (xB - xA) * Math.max(0, c.t - 0.16), py1 = c.y - Math.sin(Math.max(0, c.t - 0.16) * Math.PI) * 34;
-      const gr = g.createLinearGradient(px1, py1, px0, py0);
-      gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, c.col);
-      g.strokeStyle = gr; g.lineWidth = 4; g.lineCap = "round"; g.beginPath(); g.moveTo(px1, py1); g.lineTo(px0, py0); g.stroke();
-      g.fillStyle = "#fff"; g.beginPath(); g.arc(px0, py0, 3, 0, Math.PI * 2); g.fill();
+      c.t += dt * 0.55; if (c.t >= 1) return false;
+      const X = (u) => hx - 250 * c.dir + 500 * c.dir * u, Y = (u) => c.y + Math.sin(u * Math.PI) * c.bend * (c.y > hy ? 1 : -1) * 0.6;
+      const u0 = c.t, u1 = Math.max(0, c.t - 0.22);
+      const gr = g.createLinearGradient(X(u1), Y(u1), X(u0), Y(u0));
+      gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, c.col === "#22e58b" ? "rgba(45,212,191,.85)" : "rgba(255,71,105,.85)");
+      g.save(); g.strokeStyle = gr; g.lineWidth = 2.6; g.lineCap = "round"; g.shadowColor = c.col; g.shadowBlur = 10;
+      g.beginPath();
+      for (let k = 0; k <= 14; k++) { const u = u1 + (u0 - u1) * k / 14; k ? g.lineTo(X(u), Y(u)) : g.moveTo(X(u), Y(u)); }
+      g.stroke();
+      g.fillStyle = "#eafff7"; g.beginPath(); g.arc(X(u0), Y(u0), 2.6, 0, Math.PI * 2); g.fill();
+      g.restore();
       return true;
     });
 
-    const curves = targets.map((tg, i) => {
-      const side = (i === 0 || i === 2 || i === 4 || i === 6) ? -1 : 1;
-      const x0 = hx + side * (16 + (i % 3) * 6), y0 = hy + 10 + (i % 2) * 8;
-      const sway = Math.sin(st.sec * 1.45 + i * 0.9) * 9;
-      const tx = tg[0] + Math.cos(st.sec * 1.2 + i) * 3.5, ty = tg[1] + Math.sin(st.sec * 1.5 + i) * 3.5;
-      const c1x = x0 + (tx - x0) * 0.34 + side * 26, c1y = y0 + (ty - y0) * 0.25 + sway;
-      const c2x = x0 + (tx - x0) * 0.72 - side * 18, c2y = y0 + (ty - y0) * 0.76 - sway * 0.7;
-      drawTentacle(g, x0, y0, c1x, c1y, c2x, c2y, tx, ty);
-      return [x0, y0, c1x, c1y, c2x, c2y, tx, ty];
+    // Per-arm asymmetric S-curve bows (px, sign = side of straight chord)
+    const BOW = [[34, -26], [-40, 30], [46, -18], [-44, 22], [-30, 34], [36, -30], [58, -34], [-52, 38]];
+    const paths = targets.map((tg, i) => {
+      const tx = tg[0] + Math.cos(st.sec * 1.2 + i) * 2.5, ty = tg[1] + Math.sin(st.sec * 1.5 + i) * 2.5;
+      const dx = tx - hx, dy = ty - hy, len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+      // roots anchor radially at headRadius*0.55 behind the sphere
+      const x0 = hx + ux * headR * 0.55, y0 = hy + uy * headR * 0.55;
+      const b1 = BOW[i][0], b2 = BOW[i][1];
+      const c1x = hx + ux * len * 0.36 + nx * b1, c1y = hy + uy * len * 0.36 + ny * b1;
+      const c2x = hx + ux * len * 0.72 + nx * b2, c2y = hy + uy * len * 0.72 + ny * b2;
+      return { cv: [x0, y0, c1x, c1y, c2x, c2y, tx, ty], pts: armSamples([x0, y0, c1x, c1y, c2x, c2y, tx, ty], i, st.sec, 3.4) };
     });
+    // draw back arms first (top arms), lower arms later; all behind the head (head DOM sits above canvas)
+    paths.forEach((p, i) => drawTentacle(g, p.pts, 1));
 
     // Spawn real pills gliding along the tentacles
     if (st.sec > st.nextPillT && st.ctx && st.ctx.d) {
@@ -722,14 +798,20 @@
     st.pills = st.pills.filter((pl) => {
       pl.t += dt * 0.24 * pl.dir;
       if (pl.t <= 0.06 || pl.t >= 0.96) return false;
-      const cv0 = curves[pl.arm]; if (!cv0) return false;
-      const [px0, py0] = bezPt(cv0[0], cv0[1], cv0[2], cv0[3], cv0[4], cv0[5], cv0[6], cv0[7], pl.t);
+      const pa = paths[pl.arm]; if (!pa) return false;
+      const [px0, py0] = ptAlong(pa.pts, pl.t);
+      // fade pills smoothly as they reach the sphere rim so the white head stays pristine
+      const dd = Math.hypot(px0 - hx, py0 - hy);
+      const al = Math.max(0, Math.min(1, (dd - headR * 0.92) / (headR * 0.45)));
+      if (al <= 0.02) return true;
+      g.save(); g.globalAlpha = al;
       if (pl.info) drawToken(g, px0, py0, 9, pl.info, pl.col);
       g.font = "800 10px ui-monospace,monospace";
       const tw = g.measureText(pl.txt).width + 12;
       g.fillStyle = pl.col; g.beginPath(); g.roundRect(px0 + 11, py0 - 9, tw, 18, 5); g.fill();
       g.fillStyle = pl.col === "#ff4769" ? "#fff" : "#042414";
       g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(pl.txt, px0 + 11 + tw / 2, py0 + 0.5); g.textAlign = "start";
+      g.restore();
       return true;
     });
   }
