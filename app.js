@@ -718,17 +718,17 @@
 
   function kbBuild(el) {
     kb.inited = true;
-    kb.reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    kb.reduced = false;
     el.dataset.mood = kb.mood;
     el.innerHTML =
       '<canvas class="kb-cv kb-cv-bg" id="kb-bg" aria-hidden="true"></canvas>' +
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=104" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=104" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=104" alt="" decoding="async">' +
-          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=104" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=105" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=105" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=105" alt="" decoding="async">' +
+          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=105" alt="" decoding="async">' +
           '<svg class="kb-eyes" viewBox="0 0 360 360" aria-hidden="true"><defs>' +
             '<radialGradient id="kbEyeG" cx="45%" cy="38%" r="70%"><stop offset="0" stop-color="#2a3442"/><stop offset=".55" stop-color="#07090d"/><stop offset="1" stop-color="#000"/></radialGradient>' +
             '<clipPath id="kbFace"><circle cx="180" cy="178" r="146"/></clipPath></defs>' +
@@ -792,7 +792,7 @@
       sx: Math.round(kb.sx), sy: Math.round(kb.sy),
       px: Math.round(kb.px), py: Math.round(kb.py),
       tipX: Math.round(kb.tipX), tipY: Math.round(kb.tipY),
-      swX: Math.round(kb.swX), picks: kb.picks.slice(), lookX: +kb.lookX.toFixed(2), lookY: +kb.lookY.toFixed(2),
+      swX: Math.round(kb.swX), picks: kb.picks.slice(), lookX: +kb.lookX.toFixed(2), lookY: +kb.lookY.toFixed(2), eyeDxPx: +(kb.lookX * 60 * (kb.w < 520 ? 74 : 88) / 360).toFixed(1), eyeDyPx: +(kb.lookY * 52 * (kb.w < 520 ? 74 : 88) / 360).toFixed(1),
     });
 
     kb.lastT = performance.now();
@@ -925,7 +925,7 @@
     const mob = kb.w < 520, hs = mob ? 74 : 88;
     const hx = kb.w * 0.5 + kb.swX, hy = (mob ? 6 : 8) + hs / 2 + kb.swY;
     let tx, ty;
-    const near = (x, y) => { const dx = x - hx, dy = y - hy; return [Math.max(-1, Math.min(1, dx / (kb.w * 0.28))), Math.max(-1, Math.min(1, dy / 90))]; };
+    const near = (x, y) => { const dx = x - hx, dy = y - hy; return [Math.max(-1, Math.min(1, dx / 70)), Math.max(-1, Math.min(1, dy / 60))]; };
     if (kb.cur && (kb.phase === "REACH" || kb.phase === "GRAB" || kb.phase === "RETURN" || kb.phase === "PLACE")) {
       [tx, ty] = near(kb.phase === "RETURN" ? kb.tipX : kb.sx, kb.phase === "RETURN" ? kb.tipY : kb.h);
       ty = Math.max(ty, 0.6);
@@ -933,7 +933,7 @@
       [tx, ty] = near(kb.tipX, kb.tipY);
     } else {
       if (sec > kb.peekAt) {
-        kb.peekAt = sec + 1.6 + Math.random() * 2.4;
+        kb.peekAt = sec + 1.4 + Math.random() * 0.9;
         const r = Math.random();
         kb.peekX = r < 0.35 ? (Math.random() * 2 - 1) * 0.9 : 0;
         kb.peekY = r > 0.65 ? 0.7 : (Math.random() * 0.4 - 0.15);
@@ -950,12 +950,12 @@
     let lid = 1;
     if (kb.blinkT >= 0) {
       kb.blinkT += dtMs;
-      const p = kb.blinkT / 150;
+      const p = kb.blinkT / 140;
       lid = p < 0.5 ? 1 - p * 1.84 : 0.08 + (p - 0.5) * 1.84;
-      if (p >= 1) { lid = 1; kb.blinkT = -1; kb.blinkAt = kb.dbl ? sec + 0.18 : sec + 2.6 + Math.random() * 2.6; kb.dbl = false; }
+      if (p >= 1) { lid = 1; kb.blinkT = -1; kb.blinkAt = kb.dbl ? sec + 0.18 : sec + 2.4 + Math.random() * 2.0; kb.dbl = false; }
     }
     const wide = 1 + kb.eyeWide * 0.12 + (kb.phase === "HOLD" ? 0.05 : 0);
-    const ox = kb.lookX * 24, oy = kb.lookY * 16;
+    const ox = kb.lookX * 60, oy = kb.lookY * 52;
     const L = $("#kbEyeL"), R = $("#kbEyeR"); if (!L || !R) return;
     const sxL = 1 - Math.max(0, -kb.lookX) * 0.0 - Math.max(0, kb.lookX) * 0.22;
     const sxR = 1 - Math.max(0, -kb.lookX) * 0.22;
@@ -1084,25 +1084,11 @@
 
     const bust = $("#kb-bust");
     if (bust) {
-      let bobY = Math.sin(sec * 2.2) * 2.2, rot = kb.headTilt + Math.max(-9, Math.min(9, kb.vx * 0.06)), tx = kb.headShift;
+      let bobY = Math.sin(sec * 2.2) * 2.2, rot = kb.headTilt + Math.max(-9, Math.min(9, kb.vx * 0.06)) + kb.lookX * 5, tx = kb.headShift;
       if (kb.phase === "HOLD" && kb.headMood === "win") bobY = -Math.abs(Math.sin(sec * 5.2)) * 5.5;
       if (kb.phase === "HOLD" && kb.headMood === "loss") { const sh = Math.sin(sec * 22) * (Math.sin(sec * 2.5) > 0.4 ? 2.2 : 0); tx += sh; }
       bust.style.transform = "translate3d(" + tx.toFixed(1) + "px," + bobY.toFixed(1) + "px,0) rotate(" + rot.toFixed(2) + "deg)";
     }
-  }
-
-  function kbDrawLoupe(ctx, x, y, sec) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(-0.35 + Math.sin(sec * 2.1) * 0.08);
-    ctx.beginPath(); ctx.moveTo(5.5, 5.5); ctx.lineTo(12.5, 12.5);
-    ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 2.6; ctx.lineCap = "round"; ctx.stroke();
-    ctx.beginPath(); ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(56,189,248,0.18)"; ctx.fill();
-    ctx.strokeStyle = "rgba(56,189,248,0.92)"; ctx.lineWidth = 1.9; ctx.stroke();
-    ctx.beginPath(); ctx.arc(-2.2, -2.2, 2.2, 0, Math.PI * 1.1);
-    ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 1.2; ctx.stroke();
-    ctx.restore();
   }
 
   function kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, x3, y3, rgb, active, sec, gripR) {
@@ -1219,9 +1205,7 @@
       kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, tx, ty, isAct ? (KB_COL[kb.cur.mood] || rgb) : aRgb, isAct, sec, gripR);
 
       // Multitasking idle arm props (hidden cleanly whenever that arm is actively grabbing!)
-      if (!isAct && i === 4 && !mob) {
-        kbDrawLoupe(bg, tx, ty, sec);
-      } else if (!isAct && i === 0 && !mob) {
+      if (!isAct && i === 0 && !mob) {
         const pulse = 0.55 + 0.35 * Math.sin(sec * 3.1);
         bg.save();
         bg.beginPath(); bg.arc(tx, ty, 3.0, 0, Math.PI * 2);
