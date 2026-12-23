@@ -222,7 +222,6 @@
     <div class="card">
       <div class="tabs" id="sbtabs"><span class="t on" data-t="board">Shift board</span><span class="t" data-t="time">Timesheet</span><span class="t" data-t="pay">Payroll</span><span class="r" id="onshift"></span></div>
       <div class="sb-hero"><div class="dayv" id="dayv"></div><div class="kb-stage" id="kbot"></div></div>
-      <div class="daytl" id="daytl"></div>
       <div class="tw" id="sb"></div><div class="sbfoot" id="sbfoot"></div>
     </div>
     <div class="g2">
@@ -697,6 +696,7 @@
     cur: null, armIdx: 3, sx: 0, sy: 0, px: 0, py: 0, tipX: 0, tipY: 0,
     headTilt: 0, headShift: 0, prevCounts: null,
     bgCtx: null, fgCtx: null, w: 0, h: 0, dpr: 1, reduced: false,
+    swX: 0, swY: 0, vx: 0, swT: 0, bag: [], lastKey: null, lastMood: null, picks: [],
   };
   const kbEase = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   const kbEaseOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -725,9 +725,9 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=100" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=100" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=100" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=101" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=101" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=101" alt="" decoding="async">' +
         '</div>' +
       '</div>' +
       '<div class="kb-trays">' +
@@ -787,6 +787,7 @@
       sx: Math.round(kb.sx), sy: Math.round(kb.sy),
       px: Math.round(kb.px), py: Math.round(kb.py),
       tipX: Math.round(kb.tipX), tipY: Math.round(kb.tipY),
+      swX: Math.round(kb.swX), picks: kb.picks.slice(),
     });
 
     kb.lastT = performance.now();
@@ -812,7 +813,8 @@
       }
     }
     kb.queue = out;
-    if (kb.qIdx >= out.length) kb.qIdx = 0;
+    const keys = new Set(out.map((x) => x.key));
+    kb.bag = kb.bag.filter((x) => keys.has(x.key)).map((x) => out.find((o) => o.key === x.key));
   }
 
   function kbSocketPos(key) {
@@ -826,10 +828,10 @@
 
   function kbShowcasePos(mood) {
     const w = kb.w, mob = w < 520;
-    const hx = w * 0.5, hy = mob ? 56 : 72;
-    if (mood === "win")  return { x: Math.max(44, hx - (mob ? 88 : 118)), y: hy + (mob ? 2 : 0) };
-    if (mood === "loss") return { x: Math.min(w - 44, hx + (mob ? 88 : 118)), y: hy + (mob ? 2 : 0) };
-    return { x: Math.max(44, hx - (mob ? 84 : 112)), y: hy + (mob ? 6 : 12) };
+    const hx = w * 0.5 + kb.swX, hy = (mob ? 44 : 50) + kb.swY;
+    if (mood === "win")  return { x: Math.max(44, hx - (mob ? 72 : 92)), y: hy + (mob ? 2 : 0) };
+    if (mood === "loss") return { x: Math.min(w - 44, hx + (mob ? 72 : 92)), y: hy + (mob ? 2 : 0) };
+    return { x: Math.max(44, hx - (mob ? 70 : 88)), y: hy + (mob ? 4 : 8) };
   }
 
   function kbSetGhost(key, on) {
@@ -869,11 +871,11 @@
     const roW = ro.offsetWidth || 186;
     if (mob) {
       ro.style.left = Math.max(8, Math.round((kb.w - roW) * 0.5)) + "px";
-      ro.style.top = "108px";
+      ro.style.top = "92px";
     } else {
       const leftSide = kb.px < kb.w * 0.5;
-      ro.style.left = Math.max(8, Math.min(kb.w - roW - 8, kb.px - (leftSide ? 96 : 100))) + "px";
-      ro.style.top = Math.max(6, Math.min(kb.h - 58, kb.py + 34)) + "px";
+      ro.style.left = Math.max(8, Math.min(kb.w - roW - 8, kb.px - (leftSide ? 110 : 84))) + "px";
+      ro.style.top = Math.max(6, Math.min(kb.h - 58, kb.py + 30)) + "px";
     }
     ro.classList.add("show");
   }
@@ -892,9 +894,15 @@
       kb.prioKey = null;
       if (f) return f;
     }
-    const it = kb.queue[kb.qIdx % kb.queue.length];
-    kb.qIdx = (kb.qIdx + 1) % kb.queue.length;
-    return it;
+    if (!kb.bag.length) {
+      const b = kb.queue.slice();
+      for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = b[i]; b[i] = b[j]; b[j] = t; }
+      kb.bag = b;
+    }
+    let j = kb.bag.findIndex((x) => x.key !== kb.lastKey && x.mood !== kb.lastMood);
+    if (j < 0) j = kb.bag.findIndex((x) => x.key !== kb.lastKey);
+    if (j < 0) j = 0;
+    return kb.bag.splice(j, 1)[0];
   }
 
   function kbArmFor(it, sx) {
@@ -906,7 +914,7 @@
   function kbStep(dtMs, sec) {
     const car = $("#kb-carried");
     const mob = kb.w < 520;
-    const holdSc = mob ? 1.65 : 1.88;
+    const holdSc = mob ? 1.45 : 1.6;
     if (kb.reduced) {
       if (!kb.cur && kb.queue.length) {
         kb.cur = kb.queue[0];
@@ -920,6 +928,20 @@
       }
       return;
     }
+
+    kb.swT += (dtMs / 1000) * (kb.phase === "HOLD" ? 0.4 : 1);
+    const amp = kb.w * (mob ? 0.2 : 0.29);
+    let tgt = amp * (0.78 * Math.sin(kb.swT * 0.42) + 0.22 * Math.sin(kb.swT * 1.07 + 1.3));
+    if (kb.cur && (kb.phase === "REACH" || kb.phase === "GRAB" || kb.phase === "RETURN" || kb.phase === "PLACE")) {
+      tgt = kbLerp(tgt, Math.max(-amp, Math.min(amp, kb.sx - kb.w * 0.5)), 0.4);
+    }
+    const prevX = kb.swX;
+    kb.swX += (tgt - kb.swX) * Math.min(1, dtMs / 380);
+    kb.vx = kbLerp(kb.vx, (kb.swX - prevX) / Math.max(1, dtMs) * 1000, 0.15);
+    kb.swY = Math.sin(kb.swT * 1.3) * (mob ? 6 : 8);
+    const hb = $("#kb-head");
+    if (hb) hb.style.transform = "translate(calc(-50% + " + kb.swX.toFixed(1) + "px)," + kb.swY.toFixed(1) + "px)";
+    if (kb.cur && (kb.phase === "LIFT" || kb.phase === "HOLD")) { const sh = kbShowcasePos(kb.cur.mood); kb.px = sh.x; kb.py = sh.y; }
 
     kb.phaseT += dtMs;
     const dur = KB_DUR[kb.phase] || 500;
@@ -936,6 +958,8 @@
         const sp = kbSocketPos(nxt.key);
         if (!sp) { kb.phaseT = 0; return; }
         kb.cur = nxt; kb.sx = sp.x; kb.sy = sp.y;
+        kb.lastKey = nxt.key; kb.lastMood = nxt.mood;
+        kb.picks.push(nxt.mood + ":" + String(nxt.market || "").replace(/^xyz:/, "")); if (kb.picks.length > 12) kb.picks.shift();
         const sh = kbShowcasePos(nxt.mood); kb.px = sh.x; kb.py = sh.y;
         kb.armIdx = kbArmFor(nxt, sp.x);
         kb.phase = "REACH"; kb.phaseT = 0;
@@ -1006,7 +1030,7 @@
 
     const bust = $("#kb-bust");
     if (bust) {
-      let bobY = Math.sin(sec * 2.2) * 2.8, rot = kb.headTilt, tx = kb.headShift;
+      let bobY = Math.sin(sec * 2.2) * 2.2, rot = kb.headTilt + Math.max(-9, Math.min(9, kb.vx * 0.06)), tx = kb.headShift;
       if (kb.phase === "HOLD" && kb.headMood === "win") bobY = -Math.abs(Math.sin(sec * 5.2)) * 5.5;
       if (kb.phase === "HOLD" && kb.headMood === "loss") { const sh = Math.sin(sec * 22) * (Math.sin(sec * 2.5) > 0.4 ? 2.2 : 0); tx += sh; }
       bust.style.transform = "translate3d(" + tx.toFixed(1) + "px," + bobY.toFixed(1) + "px,0) rotate(" + rot.toFixed(2) + "deg)";
@@ -1078,7 +1102,7 @@
       const y = mt * mt * mt * y0 + 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t * t * t * y3;
       pts.push([x, y]);
     }
-    const baseW = active ? 13.8 : 11.4, tipW = active ? 4.2 : 3.4;
+    const baseW = active ? 11.2 : 9.2, tipW = active ? 3.6 : 2.9;
 
     ctx.save();
     ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -1145,7 +1169,8 @@
     fg.setTransform(dpr, 0, 0, dpr, 0, 0); fg.clearRect(0, 0, w, h);
 
     const mob = w < 520;
-    const hubX = w * 0.5, hubY = mob ? 86 : 106;
+    const hubX = w * 0.5 + kb.swX, hubY = (mob ? 70 : 80) + kb.swY;
+    const drag = Math.max(-40, Math.min(40, -kb.vx * 0.18));
     const rgb = KB_COL[kb.headMood] || KB_COL.open;
 
     kbDrawCircuits(bg, hubX, hubY, w, h, sec);
@@ -1168,7 +1193,7 @@
     for (let i = 0; i < 8; i++) {
       const a = anchors[i];
       const x0 = hubX + a.ox, y0 = hubY + a.oy;
-      const idleX = a.tx + Math.sin(sec * 1.4 + a.ph) * 7;
+      const idleX = a.tx + kb.swX * 0.55 + drag * (0.6 + Math.abs(a.ox) / 40) + Math.sin(sec * 1.4 + a.ph) * 7;
       const idleY = a.ty + Math.cos(sec * 1.2 + a.ph) * 5;
       const isAct = activePhase && i === kb.armIdx;
       const aRgb = KB_COL[a.mood] || rgb;
@@ -1182,11 +1207,11 @@
         } else if (kb.phase === "GRAB") {
           tx = kb.sx; ty = kb.sy; gripR = 14 + Math.sin(u * Math.PI) * 3;
         } else if (kb.phase === "LIFT") {
-          tx = kb.tipX; ty = kb.tipY; gripR = kbLerp(14, mob ? 22 : 26, kbEaseOut(u));
+          tx = kb.tipX; ty = kb.tipY; gripR = kbLerp(14, mob ? 20 : 22, kbEaseOut(u));
         } else if (kb.phase === "HOLD") {
-          tx = kb.tipX; ty = kb.tipY; gripR = (mob ? 22.5 : 26.5) + Math.sin(sec * 4) * 1.2;
+          tx = kb.tipX; ty = kb.tipY; gripR = (mob ? 20.5 : 22.5) + Math.sin(sec * 4) * 1.2;
         } else if (kb.phase === "RETURN") {
-          tx = kb.tipX; ty = kb.tipY; gripR = kbLerp(mob ? 22 : 26, 14, kbEase(u));
+          tx = kb.tipX; ty = kb.tipY; gripR = kbLerp(mob ? 20 : 22, 14, kbEase(u));
         } else if (kb.phase === "PLACE") {
           tx = kb.sx; ty = kb.sy; gripR = 14 * (1 - u);
         } else if (kb.phase === "RETRACT") {
@@ -1318,11 +1343,6 @@
       setHTML(el, html); el.dataset.h = html;
       if (first) tw.daypnl = 0;
       tween($("#daypnl"), pnl, susd);
-    }
-    const tlEl = $("#daytl");
-    if (tlEl) {
-      const tlHtml = items.length ? '<div class="dvtl"><div class="dtl" style="height:' + ((up + down) * 26 + 30) + 'px"><span class="dnow" id="daynow" style="left:' + xp(now).toFixed(2) + '%"></span>' + dots + '</div><div class="dhrs num">' + hours + "</div>" + (legend ? '<div class="dleg">' + legend + "</div>" : "") + "</div>" : "";
-      if (tlEl.dataset.h !== tlHtml) { setHTML(tlEl, tlHtml); tlEl.dataset.h = tlHtml; }
     }
     dayTick();
   }

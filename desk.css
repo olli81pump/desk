@@ -482,12 +482,9 @@ tr.selrow td:first-child{box-shadow:inset 2px 0 0 var(--cy)}
 .sb-hero .dayv{border-bottom:0;border-right:1px solid var(--line);padding:16px 20px;display:flex;flex-direction:column;justify-content:center}
 .sb-hero .dvtop{display:flex;flex-direction:column;align-items:stretch;gap:16px;max-width:340px}
 .sb-hero .dvloss .lbl{display:flex;justify-content:space-between;align-items:baseline;gap:14px}
-.daytl{padding:4px 12px 10px;border-bottom:1px solid var(--line)}
-.daytl:empty{display:none;padding:0;border:0}
-.daytl .dvtl{margin-top:4px}
 
 .kb-stage{
-  position:relative;min-height:316px;padding:10px 12px 10px;overflow:hidden;
+  position:relative;min-height:262px;padding:10px 12px 10px;overflow:hidden;
   display:flex;flex-direction:column;justify-content:flex-end;
   background:radial-gradient(56% 66% at 50% 34%,rgba(56,189,248,.12),transparent 72%);
   transition:background .45s ease;
@@ -500,8 +497,8 @@ tr.selrow td:first-child{box-shadow:inset 2px 0 0 var(--cy)}
 .kb-cv-fg{z-index:5}
 
 .kb-head-box{
-  position:absolute;top:14px;left:50%;transform:translateX(-50%);
-  width:116px;height:116px;aspect-ratio:1/1;z-index:2;pointer-events:none;
+  position:absolute;top:8px;left:50%;transform:translateX(-50%);will-change:transform;
+  width:88px;height:88px;aspect-ratio:1/1;z-index:2;pointer-events:none;
 }
 .kb-glow{
   position:absolute;inset:-4px;border-radius:50%;filter:blur(20px);opacity:.48;
@@ -523,7 +520,7 @@ tr.selrow td:first-child{box-shadow:inset 2px 0 0 var(--cy)}
 .kb-trays{
   position:relative;z-index:3;
   display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,.72fr) minmax(0,1.25fr);
-  gap:8px;align-items:end;margin-top:148px;
+  gap:8px;align-items:end;margin-top:124px;
 }
 .kb-tray{
   background:rgba(11,15,24,.80);border:1px solid var(--line);border-radius:10px;
@@ -598,8 +595,8 @@ tr.selrow td:first-child{box-shadow:inset 2px 0 0 var(--cy)}
 
 .kb-readout{
   position:absolute;z-index:7;pointer-events:none;
-  min-width:168px;max-width:214px;
-  padding:6px 10px;border-radius:10px;
+  min-width:156px;max-width:200px;
+  padding:5px 9px;border-radius:10px;
   background:rgba(10,14,22,.94);border:1px solid var(--line2);
   box-shadow:0 8px 24px rgba(0,0,0,.65);
   opacity:0;transform:translateY(4px);transition:opacity .22s ease,transform .22s ease;
@@ -618,9 +615,9 @@ tr.selrow td:first-child{box-shadow:inset 2px 0 0 var(--cy)}
   .sb-hero{grid-template-columns:1fr}
   .sb-hero .dayv{border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}
   .sb-hero .dvtop{gap:10px;max-width:none}
-  .kb-stage{min-height:368px;padding:8px 8px 10px}
-  .kb-head-box{width:92px;height:92px;top:8px}
-  .kb-trays{grid-template-columns:1fr 1fr;margin-top:164px;gap:6px}
+  .kb-stage{min-height:300px;padding:8px 8px 10px}
+  .kb-head-box{width:74px;height:74px;top:6px}
+  .kb-trays{grid-template-columns:1fr 1fr;margin-top:140px;gap:6px}
   .kb-tray-open{grid-column:1/-1;order:-1}
   .kb-slot{width:26px;height:26px}
   .kb-slot .coin{width:20px;height:20px}
