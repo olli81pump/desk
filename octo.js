@@ -94,9 +94,15 @@
     const narrow = isNarrow();
     const view = narrow ? readView() : "cockpit";
     st.view = view;
-    const box = q("odScaleBox"), deck = q("odDeck"), tb = q("odToolbar");
+    let box = q("odScaleBox"), deck = q("odDeck"), tb = q("odToolbar");
     if (!box || !deck) return;
     const cockpit = narrow && view === "cockpit";
+    // fullscreen: portal the scale box to <body> (an ancestor .card transform would otherwise trap position:fixed)
+    if (cockpit && st.fs) {
+      if (box.parentNode !== document.body) { st.fsHome = box.parentNode; document.body.appendChild(box); box.classList.add("od-fs-portal"); }
+    } else if (box.parentNode === document.body && st.fsHome) {
+      st.fsHome.appendChild(box); box.classList.remove("od-fs-portal");
+    }
     st.root.classList.toggle("od-cockpit", cockpit);
     st.root.classList.toggle("od-karten", narrow && view === "karten");
     st.root.classList.toggle("od-fs", !!(cockpit && st.fs));
@@ -222,7 +228,7 @@
     applyView();
   }
 
-  function q(id) { return st.root ? st.root.querySelector("#" + id) : null; }
+  function q(id) { if (!st.root) return null; return st.root.querySelector("#" + id) || (st.fsHome ? document.getElementById(id) : null); }
 
   function fitCv(cv) {
     if (!cv) return null;
@@ -684,6 +690,31 @@
     return pts;
   }
 
+  // v116: smooth Catmull-Rom spline through waypoints (for routed arms), gentle traveling wave
+  function splineSamples(W, N, sec, amp) {
+    const P = [W[0]].concat(W, [W[W.length - 1]]), raw = [];
+    const segs = W.length - 1, per = 12;
+    for (let sgm = 0; sgm < segs; sgm++) {
+      const p0 = P[sgm], p1 = P[sgm + 1], p2 = P[sgm + 2], p3 = P[sgm + 3];
+      for (let k = 0; k < per; k++) {
+        const t = k / per, t2 = t * t, t3 = t2 * t;
+        raw.push([0, 1].map((c) => 0.5 * ((2 * p1[c]) + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t3)));
+      }
+    }
+    raw.push(W[W.length - 1]);
+    // resample evenly by index, add wave
+    const out = [], M = raw.length - 1;
+    for (let k = 0; k <= N; k++) {
+      const f = (k / N) * M, j = Math.min(M - 1, Math.floor(f)), u = f - j;
+      const x = raw[j][0] + (raw[j + 1][0] - raw[j][0]) * u, y = raw[j][1] + (raw[j + 1][1] - raw[j][1]) * u;
+      const dx = raw[j + 1][0] - raw[j][0], dy = raw[j + 1][1] - raw[j][1], dl = Math.hypot(dx, dy) || 1;
+      const t = k / N, env = Math.sin(Math.PI * t) * (0.35 + 0.65 * t);
+      const off = Math.sin(t * 7.5 - sec * 1.7 + 1.3) * amp * env;
+      out.push([x + (-dy / dl) * off, y + (dx / dl) * off]);
+    }
+    return out;
+  }
+
   function ptAlong(pts, t) {
     const f = Math.max(0, Math.min(1, t)) * (pts.length - 1), k = Math.min(pts.length - 2, Math.floor(f)), u = f - k;
     return [pts[k][0] + (pts[k + 1][0] - pts[k][0]) * u, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * u, Math.atan2(pts[k + 1][1] - pts[k][1], pts[k + 1][0] - pts[k][0])];
@@ -810,7 +841,7 @@
     }
 
     const rel = (id, fx, fy) => relEl(q(id), br, fx, fy) || [hx, hy];
-    const root = st.root;
+    const root = (st.fsHome && q("odScaleBox")) || st.root;
     const ret = root.querySelector(".od-reticle"), disc = root.querySelector(".od-exit-disc");
     const leadDot = root.querySelector("#odRaceBody .od-race-row:not(.ghost) .od-race-dot");
     const chTipY = Math.min(0.95, Math.max(0.12, st.chartTip.y + 0.10));
@@ -879,9 +910,13 @@
       let cvv = [x0, y0, c1x, c1y, c2x, c2y, tx, ty];
       if (i === 1 && gapRoute) {
         // v116: rise into the open gap between row 1 and Exit monitor, run right above Exit monitor, then up to the live candle
-        cvv = [x0, y0, hx + (gapRoute.x1 - hx) * 0.42, gapRoute.y + 4, tx + 26, gapRoute.y - 2, tx, ty];
+        const ch = relBox(q("odChCv"), br);
+        const gy = gapRoute.y, xl = gapRoute.x0 - 26;
+        const tipX = Math.min(gapRoute.x1 - 8, tx + 4), tipY = ch ? Math.min(ch.b - 6, Math.max(ch.t + 10, ty)) : ty;
+        const W = [[x0, y0], [hx + 78, hy - 118], [xl - 70, gy + 2], [xl + 40, gy], [tipX - 46, gy - 1], [tipX + 4, tipY + 34], [tipX, tipY]];
+        return { cv: cvv, pts: splineSamples(W, 48, st.sec, 1.2) };
       }
-      return { cv: cvv, pts: armSamples(cvv, i, st.sec, i === 1 ? 1.6 : 3.0) };
+      return { cv: cvv, pts: armSamples(cvv, i, st.sec, 3.0) };
     });
     // draw back arms first (top arms), lower arms later; all behind the head (head DOM sits above canvas)
     paths.forEach((p, i) => drawTentacle(g, p.pts, 1));

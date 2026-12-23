@@ -287,14 +287,17 @@
   .od-cockpit .od-kpi span{font-size:13px}
   .od-cockpit .od-brand b{font-size:15px}
   /* fullscreen overlay */
-  .od-fs .od-scale-box{
+  .od-scale-box.od-fs-portal{
     position:fixed;inset:0;z-index:9999;display:block;overflow:hidden;
     background:#070c12;padding:0;width:auto;height:auto!important;
   }
-  .od-fs .od-fs-close{
+  .od-scale-box.od-fs-portal .od-fs-close{
     display:flex;align-items:center;justify-content:center;position:absolute;top:8px;right:8px;z-index:10000;
     width:38px;height:38px;border-radius:50%;border:1px solid rgba(148,184,210,.28);
     background:rgba(11,18,26,.92);color:#f1f5f9;font:600 24px/1 Inter,sans-serif;cursor:pointer;
   }
 }
 html.od-fs-lock,html.od-fs-lock body{overflow:hidden!important}
+
+/* v116: Shift-board hero/footer set display:grid/flex, which overrode the hidden attribute while Octo Deck is open */
+.sb-hero[hidden],#sbfoot[hidden],#sb[hidden]{display:none!important}
