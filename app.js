@@ -555,6 +555,7 @@
     ci.loose.forEach((o) => { const dd = Math.abs(o.t - t); if (dd <= bd) { bd = dd; best = o; } });
     return best ? Object.assign({}, best, { agent: agent && agent !== "all" ? agent : best.agent }) : null;
   }
+  const CM_DARK = new Set(["FARTCOIN"]);
   function cmSrc(o) {
     const sym = String((o && o.market) || "?");
     const lgo = (o && o.kind && o.kind !== "meme") ? "" : (LOGOS.get(sym) || (o && o.mint && LOGOS.get(o.mint)) || "");
@@ -563,7 +564,8 @@
     let src = meme ? (coinImg(o) || lgo) : "";
     if (!src && /^[A-Za-z0-9:_.-]+$/.test(sym)) { const k = /^k[A-Z]/.test(sym) ? sym.slice(1) : sym; src = HL_ICON + encodeURIComponent(k.includes(":") && ICON_BAD.has(HL_ICON + encodeURIComponent(k) + ".svg") ? k.split(":").pop() : k) + ".svg"; }
     if (src && ICON_BAD.has(src)) src = "";
-    return { src, bg: c[0], glyph: String(c[1] || "?").slice(0, 2) };
+    if (CM_DARK.has(sym.replace(/^k(?=[A-Z])/, ""))) src = ""; // near-black full-bleed icons read as a blank disc at 16 px -> crisp monogram
+    return { src, bg: c[0] === "#2a3140" ? "#3b4456" : c[0], glyph: String(c[1] || "?").slice(0, 2) };
   }
   const cmCol = (o) => !o ? "#3ad1e6" : o.pnl > 0.005 ? "#2fd46b" : o.pnl < -0.005 ? "#ff4d3d" : "#3ad1e6";
   const cmTip = (o, n) => o ? (o.market + (o.agent ? " · " + o.agent : "") + (o.side ? " · " + String(o.side).toUpperCase() : "") + " · " + susd(o.pnl) + " · " + dt(o.t) + " CET" + (n > 1 ? " (+" + (n - 1) + " weitere)" : "")) : "";
