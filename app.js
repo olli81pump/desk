@@ -1,4 +1,4 @@
-/* olli81 desk page (layout after Savip's night-shift desk). Data: d/<code>/state.json published by the desk,
+/* olli81 desk page (24/7 pro trading desk). Data: d/<code>/state.json published by the desk,
    live ticks via the tunnel (live.json), candles + market context straight from Hyperliquid's public API (memes: GeckoTerminal).
    Every number shown comes from the desk's state or the public market API. No secrets in this file. */
 (() => {
@@ -12,19 +12,20 @@
     return '<div class="why" style="margin:4px 4px 0">' + (g.macro_active ? '<b class="org">NEWS-Guard</b>: ' : "<b>NEWS-Guard</b>: ") + esc(g.line) + "</div>"; };
   const mpWatchLine = (d) => { const m = d.memeperp; if (!m || !(m.watch || []).length) return "";
     const f = (x) => x >= 1e9 ? (x / 1e9).toFixed(2) + "B" : (x / 1e6).toFixed(1) + "M";
-    return '<div class="why" style="margin:8px 4px 0">MEME PERP Watchlist' + (m.auto ? " (Top " + esc(m.top_n) + " nach Open Interest" + (m.refreshed ? ", Stand " + hm(m.refreshed) : "") + ")" : " (feste Liste)") + ": " +
-      m.watch.map((w) => "<b>" + esc(w.coin) + "</b> $" + f(w.oi_usd)).join(" · ") + ((m.open_only || []).length ? " · nur Verwaltung (offen): " + m.open_only.map(esc).join(", ") : "") + "</div>"; };
+    return '<div class="why apw mpw" style="margin:8px 4px 0"><span class="wl-lbl">MEME PERP' + (m.auto ? " (Top " + esc(m.top_n) + " OI" + (m.refreshed ? ", " + hm(m.refreshed) : "") + ")" : "") + "</span>" +
+      m.watch.map((w) => '<span class="apc">' + coin(w.coin, false, { kind: "perp" }) + "<b>" + esc(w.coin) + '</b> <span class="num">$' + f(w.oi_usd) + "</span></span>").join(" ") +
+      ((m.open_only || []).length ? ' <span class="mut">· offen: ' + m.open_only.map(esc).join(", ") + "</span>" : "") + "</div>"; };
   // GB-124: AKTIEN PERP watch list (top N HIP-3 stock perps by open interest, leverage per market)
   // GB-131: MEMES SNIFF watch list (Solana Pump.fun + FOMO coins, clickable into chart)
   const hnWatchLine = (d) => { const h = d.hip3new; if (!h || !h.enabled || !(h.watch || []).length) return "";
-    const items = h.watch.slice(0, 10).map((w) => '<span class="cw">' + coin(w.sym, false, { kind: "perp" }) + "<b>" + esc(w.sym) + "</b></span> " + (w.vol >= 1e6 ? "$" + (w.vol / 1e6).toFixed(1) + "M" : "$" + Math.round(w.vol / 1e3) + "k") + " " + esc(w.max_lev) + "x").join(" · ");
-    return '<div class="why" style="margin:4px 4px 0"><b>HIP-3 NEW</b> (' + esc(h.count || h.watch.length) + " xyz-Märkte): " + items + "</div>"; };
+    const items = h.watch.slice(0, 10).map((w) => '<span class="apc">' + coin(w.coin || ("xyz:" + w.sym), false, { kind: "perp" }) + "<b>" + esc(w.sym) + '</b> <span class="num">' + (w.vol >= 1e6 ? "$" + (w.vol / 1e6).toFixed(1) + "M" : "$" + Math.round(w.vol / 1e3) + "k") + '</span> <span class="mut">' + esc(w.max_lev) + "x</span></span>").join(" ");
+    return '<div class="why apw hnw" style="margin:6px 4px 0"><span class="wl-lbl">HIP-3 NEW (' + esc(h.count || h.watch.length) + " xyz)</span>" + items + "</div>"; };
   const msWatchLine = (d) => { const m = d.memessniff; if (!m || !m.enabled || !(m.top || []).length) return "";
-    return '<div class="why msw" style="margin:6px 4px 0">MEMES SNIFF Top (Solana · Pump.fun+FOMO' + (m.ts ? ", Stand " + hm(m.ts) : "") + "): " +
+    return '<div class="why apw msw" style="margin:6px 4px 0"><span class="wl-lbl">MEMES SNIFF Top (Solana' + (m.ts ? ", " + hm(m.ts) : "") + ")</span>" +
       m.top.slice(0, 6).map((w) => {
         const s = w.mint ? ' data-s="' + esc(w.mint) + '" style="cursor:pointer;text-decoration:underline dotted"' : "";
-        return '<span class="cw">' + coin(w.symbol, false, Object.assign({ kind: "meme" }, w)) + "<b" + s + ">" + esc(w.symbol) + '</b></span> <span class="mut">' + esc(w.posts_1h || 0) + "p · $" + nf((w.mc || 0) / 1e3, 0) + "k</span>";
-      }).join(" · ") + "</div>"; };
+        return '<span class="apc">' + coin(w.symbol, false, Object.assign({ kind: "meme" }, w)) + "<b" + s + ">" + esc(w.symbol) + '</b> <span class="mut num">' + esc(w.posts_1h || 0) + "p · $" + nf((w.mc || 0) / 1e3, 0) + "k</span></span>";
+      }).join(" ") + "</div>"; };
   // GB-131: lookup any Solana meme coin (open position, closed trade, or MEMES SNIFF top candidate) for chart rendering
   function memeInfo(mint) {
     if (!mint) return null;
@@ -72,8 +73,8 @@
   const coinImg = (o) => { if (!o || typeof o !== "object") return ""; const u = o.image || o.image_url || o.imageUrl || o.logo || o.icon; return typeof u === "string" && /^https:\/\//i.test(u) ? u : ""; };
   // GB-132: meme logo registry (MEMES SNIFF positions, closed trades, shift board, tokens) keyed by mint / market
   const LOGOS = new Map();
-  const logoReg = (d) => { const add = (x) => { const u = coinImg(x); if (!u || !x || x.kind !== "meme") return; if (x.mint) LOGOS.set(x.mint, u); if (x.market) LOGOS.set(x.market, u); if (x.symbol) LOGOS.set(x.symbol, u); };
-    (d.positions || []).forEach(add); (d.closed_list || []).forEach(add); ((d.memessniff || {}).top || []).forEach((x) => add(Object.assign({ kind: "meme" }, x)));
+  const logoReg = (d) => { const add = (x) => { const u = coinImg(x); if (!u || !x || (x.kind !== "meme" && x.agent !== "memessniff")) return; if (x.mint) LOGOS.set(x.mint, u); if (x.market) LOGOS.set(x.market, u); if (x.symbol) LOGOS.set(x.symbol, u); };
+    (d.positions || []).forEach(add); (d.closed_list || []).forEach(add); (d.signals || []).forEach(add); (d.trades || []).forEach(add); ((d.memessniff || {}).top || []).forEach((x) => add(Object.assign({ kind: "meme" }, x)));
     Object.values(d.timeline || {}).forEach((a) => ((a && a.trades) || []).forEach(add)); };
   // GB-125: icon cache. Each icon URL is loaded once (shared across all places it appears); URLs that really failed are
   // remembered so later renders show the letter fallback right away instead of retrying (and flashing) on every refresh.
@@ -96,9 +97,10 @@
       img.src = alt; return;
     }
     if (src) ICON_BAD.add(src);
+    if (img.parentElement) img.parentElement.classList.remove("has-img");
     img.remove();
   };
-  const coinLoad = (img) => { const src = img.getAttribute("src") || ""; if (src && img.naturalWidth > 0) ICON_OK.add(src); };
+  const coinLoad = (img) => { const src = img.getAttribute("src") || ""; if (src && img.naturalWidth > 0) { ICON_OK.add(src); if (img.parentElement) img.parentElement.classList.add("has-img"); } };
   window.__deskCoinFail = coinFail; window.__deskCoinLoad = coinLoad;
   // GB-125: morph a container towards new HTML instead of replacing innerHTML. Existing nodes (in particular loaded coin
   // <img> elements) are updated in place and never detached, moved or recreated, so periodic refreshes cannot make icons
@@ -139,14 +141,24 @@
     return true;
   };
   const hue = (s) => { let h = 0; const t = String(s || ""); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) % 360; return "hsl(" + h + ",55%,38%)"; };
+  const tokenGlyph = (s) => {
+    let h = 0; const t = String(s || ""); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
+    const shapes = [
+      '<polygon points="12,3 20,12 12,21 4,12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/>',
+      '<polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><path d="M9 12h6M12 9v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+      '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="12,6.5 16.8,14.8 7.2,14.8" fill="currentColor"/>',
+      '<path d="M12 3l2.6 5.8L21 10l-4.6 4.2 1.2 6.3L12 17.4 6.4 20.5l1.2-6.3L3 10l6.4-1.2z" fill="currentColor"/>',
+    ];
+    return '<svg class="cl-svg" viewBox="0 0 24 24" aria-hidden="true">' + shapes[h % shapes.length] + "</svg>";
+  };
   const coin = (m, big, o) => {
-    const sym = String(m || "?"), lgo = (o && typeof o === "object" && o.kind !== "meme") ? "" : (LOGOS.get(sym) || (o && o.mint && LOGOS.get(o.mint)) || "");
+    const sym = String(m || "?"), lgo = (o && typeof o === "object" && o.kind && o.kind !== "meme") ? "" : (LOGOS.get(sym) || (o && o.mint && LOGOS.get(o.mint)) || "");
     const meme = !!(o && typeof o === "object" && o.kind === "meme") || !!lgo;
-    const c = COIN[sym] || [meme ? hue(sym) : "#3a3f47", sym.replace(/^[a-z0-9]+:/, "").replace(/^k(?=[A-Z])/, "").slice(0, 1).toUpperCase()];
+    const c = COIN[sym] || [meme ? hue(sym) : "#2a3140", sym.replace(/^[a-z0-9]+:/, "").replace(/^k(?=[A-Z])/, "").slice(0, 1).toUpperCase()];
     let src = "", base = "";
     const mi = meme ? (coinImg(o) || lgo) : "";
     if (mi) src = mi;
-    else if (!meme && /^[A-Za-z0-9:_.-]+$/.test(sym)) {
+    else if (/^[A-Za-z0-9:_.-]+$/.test(sym)) {
       const k = /^k[A-Z]/.test(sym) ? sym.slice(1) : sym;
       src = HL_ICON + encodeURIComponent(k) + ".svg";
       if (k.includes(":")) base = k.split(":").pop();
@@ -156,8 +168,10 @@
       src = alt && !ICON_BAD.has(alt) ? alt : ""; base = "";
     }
     if (src) iconPreload(src);
+    const okCls = src && ICON_OK.has(src) ? " has-img" : "";
+    const mCls = mi ? " is-meme" : "";
     const img = src ? `<img class="ci" src="${esc(src)}" alt="" decoding="async" referrerpolicy="no-referrer"${base ? ` data-base="${esc(base)}"` : ""} onload="window.__deskCoinLoad&&window.__deskCoinLoad(this)" onerror="window.__deskCoinFail&&window.__deskCoinFail(this)">` : "";
-    return `<span class="coin${big ? " lg" : ""}" style="background:${c[0]}"><span class="cl">${esc(c[1])}</span>${img}</span>`;
+    return `<span class="coin${big ? " lg" : ""}${okCls}${mCls}" style="background:${c[0]}"><span class="cl">${tokenGlyph(sym)}</span>${img}</span>`;
   };
   const sideOf = (x) => String(x || "").toLowerCase();
   const sdCls = (side) => sideOf(side) === "long" ? "sd-long" : sideOf(side) === "short" ? "sd-short" : "";
@@ -199,7 +213,7 @@
       <div class="clock num" id="clock">--:--:--<small>Europe/Berlin</small></div>
     </div>
     <div class="hrow">
-      <div class="big"><div class="lbl">Payroll tonight</div><b class="num" id="payroll">–</b></div>
+      <div class="big"><div class="lbl">Balance 24/7</div><b class="num" id="payroll">–</b></div>
       <div class="eq"><div class="lbl">Equity live</div><b class="num" id="eqlive">–</b><span class="d num" id="eqd"></span></div>
       <div class="stats" id="stats"></div>
       <div class="prog"><div class="t num" id="progt"></div><div class="bar"><i id="progb" style="width:0"></i></div></div>
@@ -239,7 +253,7 @@
     <div class="gpos">
       <div class="card"><div class="tabs" id="ptabs"><span class="t on" data-t="pos">Positions</span><span class="t" data-t="hist">Trade history</span><span class="t" data-t="sig">Signals &amp; blocks</span><span class="t" data-t="chk">Agent checks</span><span class="t" data-t="ev">Events</span><span class="r mut" id="pcount"></span></div>
         <div class="tw" id="ptable"></div><div class="pfoot num" id="pfoot"></div></div>
-      <div class="card"><div class="tabs"><span class="t on">Trades</span><span class="t">Night</span><span class="r num" id="wl"></span></div><div class="grid24" id="grid"></div><div class="pfoot num" id="gfoot"></div></div>
+      <div class="card"><div class="tabs"><span class="t on">Trades</span><span class="t">24/7</span><span class="r num" id="wl"></span></div><div class="grid24" id="grid"></div><div class="pfoot num" id="gfoot"></div></div>
     </div>
     <div class="card strat"><div class="tabs"><span class="t on">Strategien · Kapitalkurve netto nach Gebühren (Paper)</span></div><div id="strat"></div></div>
     <div class="foot">olli81 Trading Desk · Perps &amp; Meme desk · Hyperliquid-Agent / Jupiter · PAPER bis /mode live + Bestätigung in Telegram · Charts: TradingView Lightweight Charts™</div>
@@ -606,7 +620,7 @@
     tween($("#payroll"), realizedEq, usd); flash("#payroll", realizedEq);
     tween($("#eqlive"), eqLive, usd); $("#eqd").innerHTML = `<span class="${cls(openPnl)}">${susd(openPnl)}</span>`;
     const nightPnl = r.session_pnl;
-    $("#stats").innerHTML = [["Night P&L", `<span class="${cls(nightPnl)}">${susd(nightPnl)}</span>`], ["Win rate", st.length ? Math.round(100 * wins / st.length) + "%" : "–"],
+    $("#stats").innerHTML = [["24/7 P&L", `<span class="${cls(nightPnl)}">${susd(nightPnl)}</span>`], ["Win rate", st.length ? Math.round(100 * wins / st.length) + "%" : "–"],
       ["Trades", st.length], ["Open", `<span class="${pos.length ? "org" : ""}">${pos.length}</span>`], ["Blocked", `<span class="${blocked ? "neg" : ""}">${blocked}</span>`], ["Headlines", heads]]
       .map(([a, b]) => `<div class="stat"><span>${a}</span><b class="num">${b}</b></div>`).join("");
     flash("#stats", nightPnl);
@@ -815,18 +829,18 @@
       setHTML($("#perps"), `<table><tr><th>Market</th><th class="r">Mark</th><th>2h</th><th class="r">1h</th><th class="r">Funding</th></tr>${list.map((m) => {
         const cs = spark[m] || [], mk = markOf(m), L = cs[cs.length - 1], B = cs[Math.max(0, cs.length - 13)];
         const ch = L && B ? (L.close - B.open) / B.open * 100 : null; const fu = (d.funding || {})[m] != null ? d.funding[m] : (ctxs[m] || {}).funding;
-        return `<tr data-s="${esc(m)}" style="cursor:pointer;${m === sel ? "background:#141619" : ""}"><td>${coin(m)} <b class="sdm ${openSide(m)}">${esc(m)}</b> ${((d.watch || {}).perps || {})[m] && d.watch.perps[m].auto ? `<span class="tag AUTO" title="Auto-Watchlist (laut): Rang ${esc(d.watch.perps[m].rank)}">auto</span> ` : ""}${ctxs[m] ? `<span class="lev">${esc(ctxs[m].maxLev)}x</span>` : ""}</td><td class="r num">${px(mk)}</td><td>${sparkSvg(cs, 80, 16)}</td>
+        return `<tr data-s="${esc(m)}" class="${m === sel ? "selrow" : ""}" style="cursor:pointer"><td><span class="cw">${coin(m)}<b class="sdm ${openSide(m)}">${esc(m)}</b></span> ${((d.watch || {}).perps || {})[m] && d.watch.perps[m].auto ? `<span class="tag AUTO" title="Auto-Watchlist (laut): Rang ${esc(d.watch.perps[m].rank)}">auto</span> ` : ""}${ctxs[m] ? `<span class="lev">${esc(ctxs[m].maxLev)}x</span>` : ""}</td><td class="r num">${px(mk)}</td><td>${sparkSvg(cs, 80, 16)}</td>
           <td class="r num ${cls(ch)}">${sp(ch)}</td><td class="r num mut">${fu == null || isNaN(fu) ? "–" : Number(fu).toFixed(4) + "%"}</td></tr>`; }).join("")}</table>`);
       $("#perps").onclick = (e) => { const tr = e.target.closest("[data-s]"); if (!tr) return; sel = tr.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     } else if (tabR === "tokens") {
       const mp = (d.positions || []).filter((p) => p.kind === "meme"), sn = ((d.memessniff || {}).top || []).filter((x) => x.mint && x.pair);
       setHTML($("#perps"), (mp.length || sn.length) ? `<table><tr><th>Token</th><th>Status</th><th class="r">PnL / 1h Vol</th></tr>${mp.map((p) => `<tr data-s="${esc(p.mint)}" style="cursor:pointer;${p.mint === sel ? "background:#141619" : ""}"><td>${coin(p.market, false, Object.assign({ kind: "meme" }, p))} <b class="sdm ${sdCls(p.side)}">${esc(p.market)}</b></td><td><span class="tag ${esc(p.mode)}">${esc(p.mode)}</span> ${esc(AG_NAME[p.agent] || p.agent)}</td><td class="r num ${cls(p.pnl_usd)}">${susd(p.pnl_usd)}</td></tr>`).join("")}
-        ${sn.map((w) => `<tr data-s="${esc(w.mint)}" style="cursor:pointer;${w.mint === sel ? "background:#141619" : ""}"><td>🔍 ${coin(w.symbol, false, Object.assign({ kind: "meme" }, w))} <b>${esc(w.symbol)}</b></td><td class="mut">${esc(w.posts_1h || 0)}p · $${nf((w.mc || 0) / 1e3, 0)}k</td><td class="r num mut">$${nf((w.vol1 || 0) / 1e3, 0)}k</td></tr>`).join("")}</table>`
+        ${sn.map((w) => `<tr data-s="${esc(w.mint)}" style="cursor:pointer;${w.mint === sel ? "background:#141619" : ""}"><td><span class="cw">${coin(w.symbol, false, Object.assign({ kind: "meme" }, w))}<b>${esc(w.symbol)}</b></span></td><td class="mut">${esc(w.posts_1h || 0)}p · $${nf((w.mc || 0) / 1e3, 0)}k</td><td class="r num mut">$${nf((w.vol1 || 0) / 1e3, 0)}k</td></tr>`).join("")}</table>`
         : `<div class="empty">Keine Meme-Tokens im Blick. MEMES SNIFF scannt Solana.</div>`);
       $("#perps").onclick = (e) => { const tr = e.target.closest("[data-s]"); if (!tr) return; sel = tr.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     } else {
       const rg = d.regimes || {};
-      setHTML($("#perps"), `<table><tr><th>Market</th><th>Regime</th><th class="r">7d</th><th class="r">EMA gap</th><th class="r">7d width</th></tr>${Object.keys(rg).map((m) => `<tr><td>${coin(m)} <b class="sdm ${openSide(m)}">${esc(m)}</b></td><td>${esc(rg[m].regime)}</td>
+      setHTML($("#perps"), `<table><tr><th>Market</th><th>Regime</th><th class="r">7d</th><th class="r">EMA gap</th><th class="r">7d width</th></tr>${Object.keys(rg).map((m) => `<tr><td><span class="cw">${coin(m)}<b class="sdm ${openSide(m)}">${esc(m)}</b></span></td><td>${esc(rg[m].regime)}</td>
         <td class="r num ${cls(rg[m].move7d)}">${sp(rg[m].move7d, 1)}</td><td class="r num">${rg[m].ema_gap == null ? "–" : Number(rg[m].ema_gap).toFixed(2) + "%"}</td><td class="r num">${rg[m].width7d == null ? "–" : Number(rg[m].width7d).toFixed(1) + "%"}</td></tr>`).join("")}</table>
         <div class="why" style="margin-top:4px">Fear &amp; Greed ${esc(d.risk.fng == null ? "–" : d.risk.fng)}${d.risk.red && d.risk.red.red ? " · RED overlay on" : ""}</div>`);
     }
@@ -892,7 +906,7 @@
     let h = "";
     if (tabPos === "pos") {
       h = pos.length ? `<table><tr><th>Coin</th><th></th><th>Agent</th><th class="r">Size</th><th class="r">Entry</th><th class="r">Mark</th><th class="r">Stop</th><th class="r">TP1</th><th class="r">Liq. price</th><th class="r">PnL (ROE %)</th><th></th></tr>${pos.map((p) => `<tr data-s="${esc(p.kind === "meme" ? p.mint : p.market)}" style="cursor:pointer">
-        <td>${coin(p.market, false, p)} <b class="sdm ${sdCls(p.side)}">${esc(p.market)}</b></td><td><span class="tag ${p.side}">${p.side === "long" ? "Long" : "Short"} ${esc(p.lev || 1)}x</span> <span class="tag ${esc(p.mode)}">${esc(p.mode)}</span></td><td class="mut">${esc(AG_NAME[p.agent] || p.agent)}</td>
+        <td><span class="cw">${coin(p.market, false, p)}<b class="sdm ${sdCls(p.side)}">${esc(p.market)}</b></span></td><td><span class="tag ${p.side}">${p.side === "long" ? "Long" : "Short"} ${esc(p.lev || 1)}x</span> <span class="tag ${esc(p.mode)}">${esc(p.mode)}</span></td><td class="mut">${esc(AG_NAME[p.agent] || p.agent)}</td>
         <td class="r num">${usd(p.size_usd)}</td><td class="r num">${px(p.entry)}</td><td class="r num">${px(p.mark)}</td><td class="r num neg">${px(p.stop)}</td><td class="r num pos">${p.tp1 ? px(p.tp1) + (p.tp1_done ? " ✓" : "") : "–"}</td>
         <td class="r num org">${p.liq ? (p.mode === "LIVE" ? "" : "≈") + px(p.liq) : "–"}</td><td class="r num ${cls(p.pnl_usd)}">${susd(p.pnl_usd)} ${p.roe != null ? "(" + sp(p.roe, 1) + ")" : ""}</td>
         <td><a class="mut" target="_blank" rel="noopener" href="${p.kind !== "meme" ? hlUrl(p.market) : "https://dexscreener.com/solana/" + encodeURIComponent(p.mint || "")}">↗</a></td></tr>`).join("")}</table>`
@@ -911,7 +925,7 @@
       const ck = d.agent_checks || [], now = Date.now() / 1000, reg = d.regimes || {};
       const ago = (t) => { const m = Math.max(0, Math.round((now - t) / 60)); return m < 1 ? "jetzt" : m < 90 ? m + " min" : Math.round(m / 60) + " h"; };
       h = ck.length ? `<table><tr><th>Agent</th><th>Coin</th><th class="hide-m">Regime</th><th>Warum kein Trade (letzter Check)</th><th class="r hide-m">Checks</th><th class="r hide-m">Kandidaten</th><th class="r">vor</th></tr>${ck.map((c) => `<tr>
-        <td><b>${esc(AG_NAME[c.agent] || c.agent)}</b></td><td>${coin(c.market)} ${esc(c.market)}</td><td class="hide-m mut">${esc(c.regime || (reg[c.market] || {}).regime || "")}</td>
+        <td><b>${esc(AG_NAME[c.agent] || c.agent)}</b></td><td><span class="cw">${coin(c.market, false, c.agent === "memessniff" ? { kind: "meme", market: c.market } : undefined)}<b>${esc(c.market)}</b></span></td><td class="hide-m mut">${esc(c.regime || (reg[c.market] || {}).regime || "")}</td>
         <td class="${c.verdict === "candidate" ? "pos" : "mut"}" style="white-space:normal">${esc(c.reason)}</td><td class="r num hide-m">${esc(c.n)}</td><td class="r num hide-m">${esc(c.cand)}</td><td class="r num mut">${ago(c.ts)}</td></tr>`).join("")}</table>`
         : `<div class="empty">Noch keine Checks aufgezeichnet.</div>`;
     } else {
@@ -931,12 +945,12 @@
     const w = st.filter((c) => c.pnl_usd > 0).length;
     $("#wl").innerHTML = `<span class="pos">${w}W</span> / <span class="neg">${st.length - w}L</span>`;
     const best = st.slice().sort((a, b) => (b.r_mult || 0) - (a.r_mult || 0))[0];
-    $("#gfoot").innerHTML = best ? `<span class="cw">best ${coin(best.market, false, best)}<b>${esc(best.market)} ${Number(best.r_mult || 0).toFixed(2)}R</b></span><span>${(d.positions || []).length} open</span>` : `<span>Diese Nacht noch kein Trade</span>`;
+    $("#gfoot").innerHTML = best ? `<span class="cw">best ${coin(best.market, false, best)}<b>${esc(best.market)} ${Number(best.r_mult || 0).toFixed(2)}R</b></span><span>${(d.positions || []).length} open</span>` : `<span>Heute noch kein Trade</span>`;
   }
 
   function renderTicker() {
     const d = D(); const parts = perpsList().map((m) => { const c = ctxs[m] || {}; const mk = markOf(m); const ch = c.prev ? (mk - c.prev) / c.prev * 100 : null; const fu = (d.funding || {})[m] != null ? d.funding[m] : c.funding;
-      return `<span>${coin(m)} <b class="sdm ${openSide(m)}">${esc(m)}-USD</b> ${px(mk)} <span class="${cls(ch)}">${ch == null ? "" : (ch >= 0 ? "▲" : "▼") + Math.abs(ch).toFixed(2) + "%"}</span> <span class="mut">funding ${fu == null || isNaN(fu) ? "–" : Number(fu).toFixed(4) + "%"}</span></span>`; }).join("");
+      return `<span class="tk-it">${coin(m)}<b class="sdm ${openSide(m)}">${esc(m)}-USD</b> ${px(mk)} <span class="${cls(ch)}">${ch == null ? "" : (ch >= 0 ? "▲" : "▼") + Math.abs(ch).toFixed(2) + "%"}</span> <span class="mut">funding ${fu == null || isNaN(fu) ? "–" : Number(fu).toFixed(4) + "%"}</span></span>`; }).join("");
     const html = parts + parts + parts + parts;
     if ($("#ticker").dataset.h !== html) { setHTML($("#ticker"), html); $("#ticker").dataset.h = html; }
     layoutActivity(); layoutTicker();
