@@ -216,7 +216,6 @@
       <div class="big"><div class="lbl">Balance 24/7</div><b class="num" id="payroll">–</b></div>
       <div class="eq"><div class="lbl">Equity live</div><b class="num" id="eqlive">–</b><span class="d num" id="eqd"></span></div>
       <div class="stats" id="stats"></div>
-      <div class="prog"><div class="t num" id="progt"></div><div class="bar"><i id="progb" style="width:0"></i></div></div>
     </div>
     <div class="pills" id="pills"></div>
     <div class="act"><span class="lbl">Activity</span><div class="acts" id="acts"></div></div>
@@ -626,14 +625,13 @@
     flash("#stats", nightPnl);
     const perpsNow = (r.perps_cash || 0) + pos.filter((p) => p.kind === "perp").reduce((a, p) => a + (p.pnl_usd || 0), 0);
     const tx = Number(d.session_target_x || 3), x = startCash > 0 ? perpsNow / startCash : null;
-    $("#progt").innerHTML = startCash > 0 ? `Perps <b>${x.toFixed(2)}x</b> from ${usd(startCash)} → ${usd(startCash * tx)} (${tx}x) · ${st.length} trade${st.length === 1 ? "" : "s"} · <span class="pos">${wins}W</span>/<span class="neg">${st.length - wins}L</span>` : "Session start cash not set yet";
-    $("#progb").style.width = startCash > 0 ? Math.max(0, Math.min(100, (perpsNow - startCash) / (startCash * tx - startCash) * 100)) + "%" : "0";
+    if ($("#progt")) $("#progt").innerHTML = startCash > 0 ? `Perps <b>${x.toFixed(2)}x</b> from ${usd(startCash)} → ${usd(startCash * tx)} (${tx}x) · ${st.length} trade${st.length === 1 ? "" : "s"} · <span class="pos">${wins}W</span>/<span class="neg">${st.length - wins}L</span>` : "Session start cash not set yet";
+    if ($("#progb")) $("#progb").style.width = startCash > 0 ? Math.max(0, Math.min(100, (perpsNow - startCash) / (startCash * tx - startCash) * 100)) + "%" : "0";
     const age = Math.round(now - d.ts);
     const pills = [`<span class="badge ${esc(mode)}">${esc(mode)}${mode === "SIGNALS" ? "" : " · " + esc(String(d.level || "AUTO").replace(/ \(L\d\)/, ""))}</span>`,
       `<span class="pill">${esc(d.profile)}${d.shadow ? " · Schatten: " + esc(d.shadow) : ""}</span>`,
-      `<span class="pill ${d.schedule.inside ? "ok" : "warn"}">${esc(d.schedule.text)}</span>`,
       `<span class="pill ${age < 180 ? "ok" : age < 900 ? "warn" : "bad"}">Stand ${hms(d.ts)} (${age < 120 ? age + " s" : Math.round(age / 60) + " min"})${tick && now - tick.ts < 15 ? " · <span class=\"ldot\"></span>live" : ""}</span>`];
-    if (r.hip3_cash != null) { const hOpen = pos.filter((p) => p.kind === "hip3").reduce((a, p) => a + (p.pnl_usd || 0), 0); pills.push('<span class="pill">HIP-3 Cash <b>' + usd((r.hip3_cash || 0) + hOpen) + "</b></span>"); }
+    
     if (r.red && r.red.red) pills.push(`<span class="pill bad">RED: ${esc((r.red.why || []).join(", "))} · halbes Risiko</span>`);
     if (r.halted) pills.push(`<span class="pill bad">Halt: ${esc(r.halted)}</span>`); if (r.stopped) pills.push(`<span class="pill warn">STOP</span>`); if (r.killed) pills.push(`<span class="pill bad">KILL</span>`);
     $("#pills").innerHTML = pills.join("");
@@ -685,7 +683,7 @@
     const tdur = (tk.scrollWidth / 2 / MARQUEE_SPEED).toFixed(2) + "s"; if (tk.style.animationDuration !== tdur) tk.style.animationDuration = tdur;
   }
 
-  // ---------------------------------------------------------------- GB-120: modern animated daily session view (24h shift = Kalendertag, 00:00 Berlin)
+  // ---------------------------------------------------------------- GB-120: daily session view (00:00 Berlin)
   let dayRing = null;
   const RING_C = 2 * Math.PI * 30;
   function renderDay(d, st, s0, s1, now) {
@@ -717,15 +715,11 @@
     const legend = [[items.some((it) => !it.open && it.pnl > 0), "w", "Gewinn"], [items.some((it) => !it.open && !(it.pnl > 0)), "l", "Verlust"], [items.some((it) => it.open), "o", "Offen"]]
       .filter((x) => x[0]).map((x) => `<span><i class="k ${x[1]}"></i>${x[2]}</span>`).join("");
     const day = d.schedule && d.schedule.mode === "24h";
-    const html = `<div class="dvring"><svg viewBox="0 0 72 72" aria-hidden="true"><defs><linearGradient id="dvg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3ad1e6"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs>` +
-      `<circle class="trk" cx="36" cy="36" r="30"/><circle class="prg" id="dayring" cx="36" cy="36" r="30" stroke="url(#dvg)" stroke-dasharray="${RING_C.toFixed(2)}" stroke-dashoffset="${(dayRing == null ? RING_C : dayRing).toFixed(2)}"/></svg>` +
-      `<div class="drtxt"><b class="num" id="daypct">–</b><span>vom Tag</span></div></div>` +
-      `<div class="dvmeta"><div class="lbl">${day ? "24h Shift · Kalendertag" : "Shift"} <span class="mut">${esc(String(r.session || "").slice(0, 10))}</span></div>` +
-      `<div class="dvcd">${day ? "Nächster Tag" : "Shift-Ende"} in <b class="num" id="daycd">–</b></div><div class="mut num">${hm(s0)} – ${hm(s1)} · Berlin</div></div>` +
+    const html = `<div class="dvtop">` +
       `<div class="dvpnl"><div class="lbl">Tages-PnL</div><b class="num ${cls(pnl)}" id="daypnl">–</b><div class="mut num">${st.length} Trade${st.length === 1 ? "" : "s"} · <span class="pos">${wins}W</span>/<span class="neg">${st.length - wins}L</span> · offen <span class="${cls(r.open_pnl)}">${susd(r.open_pnl)}</span></div></div>` +
       `<div class="dvloss"><div class="lbl">Tages-Verlustbudget${pct != null ? " (" + pct.toFixed(pct % 1 ? 1 : 0) + " %)" : ""} <b class="num ${used >= 0.8 ? "neg" : used >= 0.5 ? "org" : ""}">${Math.round(used * 100)} %</b></div>` +
       `<div class="lbar"><i id="dlossb" class="${used >= 0.8 ? "hot" : used >= 0.5 ? "warn" : ""}" style="width:${(used * 100).toFixed(1)}%"></i></div>` +
-      `<div class="mut num">${usd(usedUsd)} von ${usd(lim)} verbraucht${r.stopped ? ' · <span class="org">Session-Stop aktiv</span>' : ""}</div></div>` +
+      `<div class="mut num">${usd(usedUsd)} von ${usd(lim)} verbraucht${r.stopped ? ' · <span class="org">Session-Stop aktiv</span>' : ""}</div></div></div>` +
       (items.length ? `<div class="dvtl">` +
       `<div class="dtl" style="height:${(up + down) * 26 + 30}px"><span class="dnow" id="daynow" style="left:${xp(now).toFixed(2)}%"></span>${dots}</div><div class="dhrs num">${hours}</div>` +
       (legend ? `<div class="dleg">${legend}</div>` : "") + `</div>` : "");
@@ -738,13 +732,13 @@
     dayTick();
   }
   function dayTick() {
-    const d = D(); if (!d || !$("#dayv") || !$("#dayring")) return;
+    const d = D(); if (!d || !$("#dayv")) return;
     const s0 = d.session_start_ts, s1 = d.session_end_ts, now = Date.now() / 1000, span = Math.max(1, s1 - s0);
     const frac = Math.max(0, Math.min(1, (now - s0) / span)), off = RING_C * (1 - frac);
-    const ring = $("#dayring"); ring.style.strokeDashoffset = off.toFixed(2); dayRing = off;
-    $("#daypct").textContent = Math.round(frac * 100) + "%";
+    const ring = $("#dayring"); if (ring) { ring.style.strokeDashoffset = off.toFixed(2); dayRing = off; }
+    if ($("#daypct")) $("#daypct").textContent = Math.round(frac * 100) + "%";
     const left = Math.max(0, s1 - now), hh = Math.floor(left / 3600), mm = Math.floor(left % 3600 / 60), ss = Math.floor(left % 60);
-    $("#daycd").textContent = `${hh}h ${String(mm).padStart(2, "0")}m ${String(ss).padStart(2, "0")}s`;
+    if ($("#daycd")) $("#daycd").textContent = `${hh}h ${String(mm).padStart(2, "0")}m ${String(ss).padStart(2, "0")}s`;
     const n = $("#daynow"); if (n) n.style.left = (frac * 100).toFixed(2) + "%";
   }
   function renderBoard(d, pos, st, s0, s1, now) {
@@ -776,7 +770,7 @@
     const rows = [];
     const youSt = d.risk.killed ? ["out", "Killed"] : d.risk.stopped ? ["blocked", "Stopped (no new entries)"] : inside ? ["executing", `${d.mode} · ${String(d.level || "").replace(/ \(L\d\)/, "")}`] : ["out", "Clocked out"];
     rows.push(`<tr class="you"><td><span class="ag"><span class="av">o</span>You · olli81</span></td><td class="hide-m num">${hms(s0)}</td><td class="num">${onShift}</td>
-      <td class="hide-m"><span class="mut">${d.schedule.mode === "24h" ? "24h shift (Kalendertag)" : inside ? "Shift " + esc(d.schedule.start) + "–" + esc(d.schedule.end) : "Next shift " + esc(d.schedule.start)}</span></td><td class="hide-m">${btcSpark}</td>
+      <td class="hide-m"><span class="mut">${d.schedule.mode === "24h" ? "24/7" : inside ? "Shift " + esc(d.schedule.start) + "–" + esc(d.schedule.end) : "Next shift " + esc(d.schedule.start)}</span></td><td class="hide-m">${btcSpark}</td>
       <td class="r num">${st.length}</td><td class="r num hide-m">${st.filter((c) => c.pnl_usd > 0).length}/${st.filter((c) => c.pnl_usd <= 0).length}</td><td class="r num ${cls(d.risk.session_pnl)}">${susd(d.risk.session_pnl)}</td><td><span class="st ${youSt[0]}">${esc(youSt[1])}</span></td></tr>`);
     let top = null;
     for (const a of av) {
