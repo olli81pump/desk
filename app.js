@@ -725,23 +725,22 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=101" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=101" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=101" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=102" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=102" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=102" alt="" decoding="async">' +
         '</div>' +
       '</div>' +
       '<div class="kb-trays">' +
-        '<div class="kb-tray kb-tray-win" data-kbtray="win">' +
-          '<button type="button" class="kb-th" data-kbmood="win"><span class="kb-dot w"></span><span>Gewinn</span><b class="kb-tn num" id="kb-wn">0</b><span class="kb-vault" id="kb-vault">VAULT</span><span class="kb-tv pos num" id="kb-ws">+$0.00</span></button>' +
-          '<div class="kb-slots" id="kb-wc"></div>' +
-        '</div>' +
-        '<div class="kb-tray kb-tray-open" data-kbtray="open">' +
-          '<button type="button" class="kb-th" data-kbmood="open"><span class="kb-dot o"></span><span>Offen</span><b class="kb-tn num" id="kb-on">0</b><span class="kb-tv num" id="kb-os">Wartet</span></button>' +
-          '<div class="kb-slots" id="kb-oc"></div>' +
-        '</div>' +
-        '<div class="kb-tray kb-tray-loss" data-kbtray="loss">' +
-          '<button type="button" class="kb-th" data-kbmood="loss"><span class="kb-dot l"></span><span>Verlust</span><b class="kb-tn num" id="kb-ln">0</b><span class="kb-tv neg num" id="kb-ls">-$0.00</span></button>' +
-          '<div class="kb-slots" id="kb-lc"></div>' +
+        '<div class="kb-tray kb-tray-all" id="kb-box">' +
+          '<div class="kb-th kb-th-all"><span class="kb-all-t">Coins</span><b class="kb-tn num" id="kb-an">0</b>' +
+            '<span class="kb-cnts">' +
+              '<button type="button" class="kb-cnt" data-kbmood="win" title="Gewinn"><span class="kb-dot w"></span><b class="num" id="kb-wn">0</b></button>' +
+              '<button type="button" class="kb-cnt" data-kbmood="open" title="Offen"><span class="kb-dot o"></span><b class="num" id="kb-on">0</b></button>' +
+              '<button type="button" class="kb-cnt" data-kbmood="loss" title="Verlust"><span class="kb-dot l"></span><b class="num" id="kb-ln">0</b></button>' +
+            '</span>' +
+            '<span class="kb-vault" id="kb-vault" title="Gewinn-Vault">VAULT</span>' +
+          '</div>' +
+          '<div class="kb-slots" id="kb-all"></div>' +
         '</div>' +
       '</div>' +
       '<canvas class="kb-cv kb-cv-fg" id="kb-fg" aria-hidden="true"></canvas>' +
@@ -847,10 +846,10 @@
     const el = $("#kbot"); if (!el || !key) return;
     const c = el.querySelector('[data-kcoin="' + CSS.escape(key) + '"]');
     if (c) { c.classList.remove("placed"); void c.offsetWidth; c.classList.add("placed"); }
-    const tray = el.querySelector('[data-kbtray="' + mood + '"]');
+    const tray = $("#kb-box");
     if (tray) {
       const clsFx = mood === "win" ? "kb-vault-hit" : mood === "loss" ? "kb-loss-thud" : "kb-open-pulse";
-      tray.classList.remove(clsFx); void tray.offsetWidth; tray.classList.add(clsFx);
+      tray.classList.remove("kb-vault-hit", "kb-loss-thud", "kb-open-pulse"); void tray.offsetWidth; tray.classList.add(clsFx);
     }
     if (mood === "win") {
       const v = $("#kb-vault");
@@ -906,9 +905,8 @@
   }
 
   function kbArmFor(it, sx) {
-    if (it.mood === "win") return sx < kb.w * 0.16 ? 0 : sx < kb.w * 0.25 ? 1 : 2;
-    if (it.mood === "open") return sx < kb.w * 0.5 ? 3 : 4;
-    return sx > kb.w * 0.84 ? 7 : sx > kb.w * 0.75 ? 6 : 5;
+    const rel = (sx - (kb.w * 0.5 + kb.swX)) / Math.max(1, kb.w * 0.5);
+    return Math.max(0, Math.min(7, Math.round(3.5 + rel * 4.2)));
   }
 
   function kbStep(dtMs, sec) {
@@ -1038,10 +1036,13 @@
   }
 
   function kbDrawCircuits(ctx, hubX, hubY, w, h, sec) {
+    const bx = $("#kb-box"), er = $("#kbot");
+    let by = h * 0.62, bl = w * 0.1, bw = w * 0.8;
+    if (bx && er) { const r = bx.getBoundingClientRect(), r0 = er.getBoundingClientRect(); by = r.top - r0.top; bl = r.left - r0.left; bw = r.width; }
     const tracks = [
-      { rgb: KB_COL.win,  pts: [[hubX - 24, hubY + 12], [hubX - 78, hubY + 12], [hubX - 110, hubY + 44], [w * 0.16, hubY + 44], [w * 0.16, h * 0.72]], ph: 0.0 },
-      { rgb: KB_COL.open, pts: [[hubX, hubY + 20], [hubX, hubY + 56], [w * 0.50, h * 0.68]], ph: 0.35 },
-      { rgb: KB_COL.loss, pts: [[hubX + 24, hubY + 12], [hubX + 78, hubY + 12], [hubX + 110, hubY + 44], [w * 0.84, hubY + 44], [w * 0.84, h * 0.72]], ph: 0.68 },
+      { rgb: KB_COL.win,  pts: [[hubX - 20, hubY + 10], [hubX - 60, hubY + 10], [hubX - 84, hubY + 34], [bl + bw * 0.22, hubY + 34], [bl + bw * 0.22, by]], ph: 0.0 },
+      { rgb: KB_COL.open, pts: [[hubX, hubY + 18], [hubX, hubY + 44], [bl + bw * 0.5, hubY + 44], [bl + bw * 0.5, by]], ph: 0.35 },
+      { rgb: KB_COL.loss, pts: [[hubX + 20, hubY + 10], [hubX + 60, hubY + 10], [hubX + 84, hubY + 34], [bl + bw * 0.78, hubY + 34], [bl + bw * 0.78, by]], ph: 0.68 },
     ];
     ctx.save();
     ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -1282,9 +1283,11 @@
       ? list.map((it) => '<button type="button" class="kb-slot m-' + m + (it.key === curKey ? " ghost" : "") + '" data-kcoin="' + esc(it.key) + '" title="' + esc(it.market) + " " + susd(it.pnl) + '">' + coin(it.market, false, it.o) + "</button>").join("")
       : '<span class="mut kb-empty">–</span>';
 
-    setHTML($("#kb-wc"), renderSlots(kb.data.win, "win"));
-    setHTML($("#kb-oc"), renderSlots(kb.data.open, "open"));
-    setHTML($("#kb-lc"), renderSlots(kb.data.loss, "loss"));
+    const allHtml = kb.data.win.length + kb.data.open.length + kb.data.loss.length
+      ? [["win", kb.data.win], ["open", kb.data.open], ["loss", kb.data.loss]].map(([m, l]) => l.length ? renderSlots(l, m) : "").join("")
+      : '<span class="mut kb-empty">–</span>';
+    setHTML($("#kb-all"), allHtml);
+    setT("#kb-an", String(kb.data.win.length + kb.data.open.length + kb.data.loss.length));
 
     if (kb.cur) {
       const fresh = (kb.data[kb.cur.mood] || []).find((x) => x.key === kb.cur.key);
