@@ -103,7 +103,7 @@
     } else if (box.parentNode === document.body && st.fsHome) {
       st.fsHome.appendChild(box); box.classList.remove("od-fs-portal");
     }
-    st.root.classList.toggle("od-cockpit", cockpit);
+    st.root.classList.toggle("od-cockpit", cockpit); box.classList.toggle("od-cockpit", cockpit);
     st.root.classList.toggle("od-karten", narrow && view === "karten");
     st.root.classList.toggle("od-fs", !!(cockpit && st.fs));
     if (tb) tb.querySelectorAll("[data-odv]").forEach((b) => b.classList.toggle("on", b.getAttribute("data-odv") === view));

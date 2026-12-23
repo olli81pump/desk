@@ -260,32 +260,32 @@
   .od-tb.on{color:#04241a;background:#22e58b;border-color:#22e58b;box-shadow:0 0 12px rgba(34,229,139,.35)}
   .od-tb-fs{margin-left:auto;color:#dbe7f3}
   .od-karten .od-tb-fs{display:none}
-  .od-cockpit .od-scale-box{overflow:hidden;width:100%}
-  .od-cockpit .od-deck{max-width:none;will-change:transform}
+.od-cockpit .od-scale-box, .od-scale-box.od-cockpit .od-scale-box{overflow:hidden;width:100%}
+.od-cockpit .od-deck, .od-scale-box.od-cockpit .od-deck{max-width:none;will-change:transform}
   /* keep the exact desktop grid inside the scaled cockpit */
-  .od-cockpit .od-hero{grid-template-columns:auto 1fr auto;gap:18px;padding:14px 18px}
-  .od-cockpit .od-eq-val{font-size:40px}
-  .od-cockpit .od-kpis{flex-direction:column;justify-content:flex-start;flex-wrap:nowrap}
-  .od-cockpit .od-row-top,.od-cockpit .od-row-bot{grid-template-columns:1fr 1fr}
-  .od-cockpit .od-row-mid{grid-template-columns:26% 1fr 26%}
-  .od-cockpit .od-arena{order:0;min-height:372px;margin-bottom:0}
-  .od-cockpit .od-head-wrap{width:118px;height:118px}
-  .od-cockpit .od-head-aura{inset:-46px}
-  .od-cockpit .od-race-hdr,.od-cockpit .od-race-row{grid-template-columns:82px 1fr 64px}
+.od-cockpit .od-hero, .od-scale-box.od-cockpit .od-hero{grid-template-columns:auto 1fr auto;gap:18px;padding:14px 18px}
+.od-cockpit .od-eq-val, .od-scale-box.od-cockpit .od-eq-val{font-size:40px}
+.od-cockpit .od-kpis, .od-scale-box.od-cockpit .od-kpis{flex-direction:column;justify-content:flex-start;flex-wrap:nowrap}
+.od-cockpit .od-row-top, .od-cockpit .od-row-bot, .od-scale-box.od-cockpit .od-row-top, .od-scale-box.od-cockpit .od-row-bot{grid-template-columns:1fr 1fr}
+.od-cockpit .od-row-mid, .od-scale-box.od-cockpit .od-row-mid{grid-template-columns:26% 1fr 26%}
+.od-cockpit .od-arena, .od-scale-box.od-cockpit .od-arena{order:0;min-height:372px;margin-bottom:0}
+.od-cockpit .od-head-wrap, .od-scale-box.od-cockpit .od-head-wrap{width:118px;height:118px}
+.od-cockpit .od-head-aura, .od-scale-box.od-cockpit .od-head-aura{inset:-46px}
+.od-cockpit .od-race-hdr, .od-cockpit .od-race-row, .od-scale-box.od-cockpit .od-race-hdr, .od-scale-box.od-cockpit .od-race-row{grid-template-columns:82px 1fr 64px}
   /* legibility boosts for ~0.5x scale */
-  .od-cockpit .od-hd b{font-size:14px}
-  .od-cockpit .od-hd .mut{font-size:12.5px}
-  .od-cockpit .od-chk{font-size:11.5px}
-  .od-cockpit .od-chk span{font-size:10.5px}
-  .od-cockpit .od-chk b{font-size:11px}
-  .od-cockpit .od-exit-disc{font-size:18px}
-  .od-cockpit .od-exit-pnl{font-size:22px}
-  .od-cockpit .od-vault-win{font-size:32px}
-  .od-cockpit .od-vault-loss{font-size:21px}
-  .od-cockpit .od-race-sym,.od-cockpit .od-race-pnl{font-size:12.5px}
-  .od-cockpit .od-kpi b{font-size:16px}
-  .od-cockpit .od-kpi span{font-size:13px}
-  .od-cockpit .od-brand b{font-size:15px}
+.od-cockpit .od-hd b, .od-scale-box.od-cockpit .od-hd b{font-size:14px}
+.od-cockpit .od-hd .mut, .od-scale-box.od-cockpit .od-hd .mut{font-size:12.5px}
+.od-cockpit .od-chk, .od-scale-box.od-cockpit .od-chk{font-size:11.5px}
+.od-cockpit .od-chk span, .od-scale-box.od-cockpit .od-chk span{font-size:10.5px}
+.od-cockpit .od-chk b, .od-scale-box.od-cockpit .od-chk b{font-size:11px}
+.od-cockpit .od-exit-disc, .od-scale-box.od-cockpit .od-exit-disc{font-size:18px}
+.od-cockpit .od-exit-pnl, .od-scale-box.od-cockpit .od-exit-pnl{font-size:22px}
+.od-cockpit .od-vault-win, .od-scale-box.od-cockpit .od-vault-win{font-size:32px}
+.od-cockpit .od-vault-loss, .od-scale-box.od-cockpit .od-vault-loss{font-size:21px}
+.od-cockpit .od-race-sym, .od-cockpit .od-race-pnl, .od-scale-box.od-cockpit .od-race-sym, .od-scale-box.od-cockpit .od-race-pnl{font-size:12.5px}
+.od-cockpit .od-kpi b, .od-scale-box.od-cockpit .od-kpi b{font-size:16px}
+.od-cockpit .od-kpi span, .od-scale-box.od-cockpit .od-kpi span{font-size:13px}
+.od-cockpit .od-brand b, .od-scale-box.od-cockpit .od-brand b{font-size:15px}
   /* fullscreen overlay */
   .od-scale-box.od-fs-portal{
     position:fixed;inset:0;z-index:9999;display:block;overflow:hidden;
@@ -301,3 +301,12 @@ html.od-fs-lock,html.od-fs-lock body{overflow:hidden!important}
 
 /* v116: Shift-board hero/footer set display:grid/flex, which overrode the hidden attribute while Octo Deck is open */
 .sb-hero[hidden],#sbfoot[hidden],#sb[hidden]{display:none!important}
+
+/* v116: 760px cockpit — give the narrow side cards room so scanner values stay readable */
+.od-cockpit .od-row-mid, .od-scale-box.od-cockpit .od-row-mid{grid-template-columns:30% 1fr 30%;gap:10px}
+.od-cockpit .od-scan-grid, .od-scale-box.od-cockpit .od-scan-grid{grid-template-columns:58px 1fr;gap:8px}
+.od-cockpit .od-reticle, .od-scale-box.od-cockpit .od-reticle{height:92px}
+.od-cockpit .od-hd b, .od-scale-box.od-cockpit .od-hd b{white-space:nowrap}
+.od-cockpit .od-card, .od-scale-box.od-cockpit .od-card{padding:10px 10px}
+.od-cockpit .od-chk span, .od-scale-box.od-cockpit .od-chk span{min-width:36px}
+.od-cockpit .od-exit-sub, .od-scale-box.od-cockpit .od-exit-sub{white-space:nowrap}
