@@ -585,7 +585,7 @@
         (m.n > 1 ? '<g transform="translate(' + (R * 0.95).toFixed(1) + "," + (-R * 0.95).toFixed(1) + ')"><rect x="-1" y="-6" width="' + (String(m.n - 1).length * 5.5 + 9) + '" height="11" rx="5.5" fill="#15171b" stroke="#3a3f47" stroke-width=".8"/><text x="' + (String(m.n - 1).length * 2.75 + 3.5) + '" y="2.6" text-anchor="middle" font-size="8" font-weight="700" fill="#cfd3da">+' + (m.n - 1) + "</text></g>" : "") + "</g>";
     }).join("") + "</g>";
   }
-  let EQM = { d: null, ci: null };
+  const EQM = { d: null, ci: null, bound: 0 };
   function eqMarksDraw() {
     const box = $("#m_eq"); if (!box || !minis.eq || !series.eq) return;
     let ov = box.querySelector(".eqmk"); if (!ov) { ov = document.createElement("div"); ov.className = "eqmk"; box.appendChild(ov); }
@@ -1531,7 +1531,7 @@
     if (curve.length) {
       const pts = []; let last = 0; curve.forEach(([t, v]) => { if (t > last) { pts.push({ time: t, value: base + v }); last = t; } });
       series.eq.setData(pts); minis.eq.timeScale().fitContent();
-      EQM = { d, ci: cmIndex(d) }; if (!EQM.bound) { EQM.bound = 1; minis.eq.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(eqMarksDraw)); addEventListener("resize", () => requestAnimationFrame(eqMarksDraw)); }
+      EQM.d = d; EQM.ci = cmIndex(d); if (!EQM.bound) { EQM.bound = 1; minis.eq.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(eqMarksDraw)); addEventListener("resize", () => requestAnimationFrame(eqMarksDraw)); }
       requestAnimationFrame(() => requestAnimationFrame(eqMarksDraw));
       let peak = base, mdd = 0; const dd = pts.map((p) => { peak = Math.max(peak, p.value); const x = (p.value - peak) / peak * 100; mdd = Math.min(mdd, x); return { time: p.time, value: x }; });
       series.dd.setData(dd); minis.dd.timeScale().fitContent(); $("#ddmax").innerHTML = `<span class="mut">max</span> <span class="neg">${mdd.toFixed(1)}%</span>`;
