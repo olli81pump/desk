@@ -696,7 +696,7 @@
     cur: null, armIdx: 3, sx: 0, sy: 0, px: 0, py: 0, tipX: 0, tipY: 0,
     headTilt: 0, headShift: 0, prevCounts: null,
     bgCtx: null, fgCtx: null, w: 0, h: 0, dpr: 1, reduced: false,
-    swX: 0, swY: 0, vx: 0, swT: 0, bag: [], lastKey: null, lastMood: null, picks: [],
+    swX: 0, swY: 0, vx: 0, swT: 0, lookX: 0, lookY: 0, eyeT: 0, blinkAt: 3, blinkT: -1, dbl: false, peekAt: 2, peekX: 0, peekY: 0, eyeWide: 0, eyeKey: null, bag: [], lastKey: null, lastMood: null, picks: [],
   };
   const kbEase = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   const kbEaseOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -728,6 +728,14 @@
           '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=104" alt="" decoding="async">' +
           '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=104" alt="" decoding="async">' +
           '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=104" alt="" decoding="async">' +
+          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=104" alt="" decoding="async">' +
+          '<svg class="kb-eyes" viewBox="0 0 360 360" aria-hidden="true"><defs>' +
+            '<radialGradient id="kbEyeG" cx="45%" cy="38%" r="70%"><stop offset="0" stop-color="#2a3442"/><stop offset=".55" stop-color="#07090d"/><stop offset="1" stop-color="#000"/></radialGradient>' +
+            '<clipPath id="kbFace"><circle cx="180" cy="178" r="146"/></clipPath></defs>' +
+            '<g clip-path="url(#kbFace)">' +
+            '<g id="kbEyeL"><ellipse rx="20" ry="28" fill="url(#kbEyeG)" stroke="rgba(0,0,0,.35)" stroke-width="2"/><ellipse cx="-6" cy="-11" rx="6" ry="4" fill="rgba(255,255,255,.18)"/><path class="kb-star" d="M5,-6 L7,-1 L12,1 L7,3 L5,8 L3,3 L-2,1 L3,-1Z" fill="#bff3ff"/></g>' +
+            '<g id="kbEyeR"><ellipse rx="20" ry="28" fill="url(#kbEyeG)" stroke="rgba(0,0,0,.35)" stroke-width="2"/><ellipse cx="-6" cy="-11" rx="6" ry="4" fill="rgba(255,255,255,.18)"/><path class="kb-star" d="M5,-6 L7,-1 L12,1 L7,3 L5,8 L3,3 L-2,1 L3,-1Z" fill="#bff3ff"/></g>' +
+            '</g></svg>' +
         '</div>' +
       '</div>' +
       '<canvas class="kb-cv kb-cv-fg" id="kb-fg" aria-hidden="true"></canvas>' +
@@ -784,7 +792,7 @@
       sx: Math.round(kb.sx), sy: Math.round(kb.sy),
       px: Math.round(kb.px), py: Math.round(kb.py),
       tipX: Math.round(kb.tipX), tipY: Math.round(kb.tipY),
-      swX: Math.round(kb.swX), picks: kb.picks.slice(),
+      swX: Math.round(kb.swX), picks: kb.picks.slice(), lookX: +kb.lookX.toFixed(2), lookY: +kb.lookY.toFixed(2),
     });
 
     kb.lastT = performance.now();
@@ -794,6 +802,7 @@
       kb.lastT = now;
       if (document.hidden || !kb.visible || !kb.w) return;
       kbStep(dtMs, now / 1000);
+      kbEye(dtMs, now / 1000);
       kbDraw(now / 1000);
     };
     kb.raf = requestAnimationFrame(loop);
@@ -910,6 +919,48 @@
   function kbArmFor(it, sx) {
     const rel = (sx - (kb.w * 0.5 + kb.swX)) / Math.max(1, kb.w * 0.5);
     return Math.max(0, Math.min(7, Math.round(3.5 + rel * 4.2)));
+  }
+
+  function kbEye(dtMs, sec) {
+    const mob = kb.w < 520, hs = mob ? 74 : 88;
+    const hx = kb.w * 0.5 + kb.swX, hy = (mob ? 6 : 8) + hs / 2 + kb.swY;
+    let tx, ty;
+    const near = (x, y) => { const dx = x - hx, dy = y - hy; return [Math.max(-1, Math.min(1, dx / (kb.w * 0.28))), Math.max(-1, Math.min(1, dy / 90))]; };
+    if (kb.cur && (kb.phase === "REACH" || kb.phase === "GRAB" || kb.phase === "RETURN" || kb.phase === "PLACE")) {
+      [tx, ty] = near(kb.phase === "RETURN" ? kb.tipX : kb.sx, kb.phase === "RETURN" ? kb.tipY : kb.h);
+      ty = Math.max(ty, 0.6);
+    } else if (kb.cur && (kb.phase === "LIFT" || kb.phase === "HOLD")) {
+      [tx, ty] = near(kb.tipX, kb.tipY);
+    } else {
+      if (sec > kb.peekAt) {
+        kb.peekAt = sec + 1.6 + Math.random() * 2.4;
+        const r = Math.random();
+        kb.peekX = r < 0.35 ? (Math.random() * 2 - 1) * 0.9 : 0;
+        kb.peekY = r > 0.65 ? 0.7 : (Math.random() * 0.4 - 0.15);
+      }
+      tx = Math.max(-1, Math.min(1, kb.vx / 140)) * 0.7 + kb.peekX * 0.6;
+      ty = kb.peekY;
+    }
+    const k = Math.min(1, dtMs / 110);
+    kb.lookX += (tx - kb.lookX) * k; kb.lookY += (ty - kb.lookY) * k;
+    if (kb.cur && kb.eyeKey !== kb.cur.key && kb.phase === "LIFT") { kb.eyeKey = kb.cur.key; kb.eyeWide = 1; }
+    kb.eyeWide = Math.max(0, kb.eyeWide - dtMs / 900);
+    // blink
+    if (kb.blinkT < 0 && sec > kb.blinkAt) { kb.blinkT = 0; kb.dbl = Math.random() < 0.22; }
+    let lid = 1;
+    if (kb.blinkT >= 0) {
+      kb.blinkT += dtMs;
+      const p = kb.blinkT / 150;
+      lid = p < 0.5 ? 1 - p * 1.84 : 0.08 + (p - 0.5) * 1.84;
+      if (p >= 1) { lid = 1; kb.blinkT = -1; kb.blinkAt = kb.dbl ? sec + 0.18 : sec + 2.6 + Math.random() * 2.6; kb.dbl = false; }
+    }
+    const wide = 1 + kb.eyeWide * 0.12 + (kb.phase === "HOLD" ? 0.05 : 0);
+    const ox = kb.lookX * 24, oy = kb.lookY * 16;
+    const L = $("#kbEyeL"), R = $("#kbEyeR"); if (!L || !R) return;
+    const sxL = 1 - Math.max(0, -kb.lookX) * 0.0 - Math.max(0, kb.lookX) * 0.22;
+    const sxR = 1 - Math.max(0, -kb.lookX) * 0.22;
+    L.setAttribute("transform", "translate(" + (119 + ox).toFixed(1) + "," + (178 + oy).toFixed(1) + ") scale(" + (sxL * wide).toFixed(3) + "," + (Math.max(0.08, lid) * wide).toFixed(3) + ")");
+    R.setAttribute("transform", "translate(" + (242 + ox).toFixed(1) + "," + (178 + oy).toFixed(1) + ") scale(" + (sxR * wide).toFixed(3) + "," + (Math.max(0.08, lid) * wide).toFixed(3) + ")");
   }
 
   function kbStep(dtMs, sec) {
@@ -1040,49 +1091,6 @@
     }
   }
 
-  function kbDrawCircuits(ctx, hubX, hubY, w, h, sec) {
-    const by = h - 1, bl = w * 0.08, bw = w * 0.84, cy = KB_COL.open;
-    const tracks = [
-      { rgb: cy, pts: [[hubX - 20, hubY + 10], [hubX - 60, hubY + 10], [hubX - 84, hubY + 34], [bl + bw * 0.18, hubY + 34], [bl + bw * 0.18, by]], ph: 0.0 },
-      { rgb: cy, pts: [[hubX, hubY + 18], [hubX, by]], ph: 0.35 },
-      { rgb: cy, pts: [[hubX + 20, hubY + 10], [hubX + 60, hubY + 10], [hubX + 84, hubY + 34], [bl + bw * 0.82, hubY + 34], [bl + bw * 0.82, by]], ph: 0.68 },
-    ];
-    ctx.save();
-    ctx.lineCap = "round"; ctx.lineJoin = "round";
-    for (const tr of tracks) {
-      const [r, g, b] = tr.rgb;
-      ctx.beginPath();
-      tr.pts.forEach((p, idx) => idx ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
-      ctx.strokeStyle = "rgba(" + r + "," + g + "," + b + ",0.16)";
-      ctx.lineWidth = 1.5; ctx.stroke();
-      for (let i = 1; i < tr.pts.length - 1; i++) {
-        ctx.beginPath(); ctx.arc(tr.pts[i][0], tr.pts[i][1], 2.2, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(" + r + "," + g + "," + b + ",0.35)"; ctx.fill();
-      }
-      // Subtle traveling light pulse along the polyline
-      let total = 0; const segs = [];
-      for (let i = 0; i < tr.pts.length - 1; i++) {
-        const d = Math.hypot(tr.pts[i + 1][0] - tr.pts[i][0], tr.pts[i + 1][1] - tr.pts[i][1]);
-        segs.push(d); total += d;
-      }
-      let target = ((sec * 0.38 + tr.ph) % 1) * total;
-      for (let i = 0; i < segs.length; i++) {
-        if (target <= segs[i] || i === segs.length - 1) {
-          const f = segs[i] ? target / segs[i] : 0;
-          const px = kbLerp(tr.pts[i][0], tr.pts[i + 1][0], f);
-          const py = kbLerp(tr.pts[i][1], tr.pts[i + 1][1], f);
-          ctx.beginPath(); ctx.arc(px, py, 3.0, 0, Math.PI * 2);
-          ctx.fillStyle = "rgba(" + r + "," + g + "," + b + ",0.85)"; ctx.fill();
-          ctx.beginPath(); ctx.arc(px, py, 7.0, 0, Math.PI * 2);
-          ctx.fillStyle = "rgba(" + r + "," + g + "," + b + ",0.22)"; ctx.fill();
-          break;
-        }
-        target -= segs[i];
-      }
-    }
-    ctx.restore();
-  }
-
   function kbDrawLoupe(ctx, x, y, sec) {
     ctx.save();
     ctx.translate(x, y);
@@ -1177,7 +1185,6 @@
     const drag = Math.max(-40, Math.min(40, -kb.vx * 0.18));
     const rgb = KB_COL[kb.headMood] || KB_COL.open;
 
-    kbDrawCircuits(bg, hubX, hubY, w, h, sec);
     if (kb.cur && (kb.phase === "REACH" || kb.phase === "GRAB" || kb.phase === "LIFT" || kb.phase === "RETURN" || kb.phase === "PLACE")) {
       const gx = kb.sx, gy = h - 1, gr = fg.createRadialGradient(gx, gy, 0, gx, gy, 34);
       gr.addColorStop(0, "rgba(56,189,248,0.55)"); gr.addColorStop(1, "rgba(56,189,248,0)");
