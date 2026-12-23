@@ -673,11 +673,11 @@
     const heads = (d.wire || []).filter((w) => (w.seen || w.ts) >= s0).length;
     // header
     tween($("#payroll"), realizedEq, usd); /* GB-153: no green/red flash at the top */
-    tween($("#eqlive"), eqLive, usd); setHTML($("#eqd"), `<span class="${cls(openPnl)}">${susd(openPnl)}</span>`;
+    tween($("#eqlive"), eqLive, usd); setHTML($("#eqd"), `<span class="${cls(openPnl)}">${susd(openPnl)}</span>`);
     const nightPnl = r.session_pnl;
     setHTML($("#stats"), [["24/7 P&L", `<span class="${cls(nightPnl)}">${susd(nightPnl)}</span>`], ["Win rate", st.length ? Math.round(100 * wins / st.length) + "%" : "–"],
       ["Trades", st.length], ["Open", `<span class="${pos.length ? "org" : ""}">${pos.length}</span>`], ["Blocked", `<span class="${blocked ? "neg" : ""}">${blocked}</span>`], ["Headlines", heads]]
-      .map(([a, b]) => `<div class="stat"><span>${a}</span><b class="num">${b}</b></div>`).join("");
+      .map(([a, b]) => `<div class="stat"><span>${a}</span><b class="num">${b}</b></div>`).join(""));
     /* GB-153: top stats row no longer flashes green/red */
     const perpsNow = (r.perps_cash || 0) + pos.filter((p) => p.kind === "perp").reduce((a, p) => a + (p.pnl_usd || 0), 0);
     const tx = Number(d.session_target_x || 3), x = startCash > 0 ? perpsNow / startCash : null;
