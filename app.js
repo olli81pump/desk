@@ -950,18 +950,50 @@
     layoutActivity(); layoutTicker();
   }
 
+  let liveOriginTs = 0;
+  async function refreshLiveOrigin(force) {
+    const now = Date.now();
+    if (!force && liveOrigin && now - liveOriginTs < 30000) return liveOrigin;
+    if (force && now - liveOriginTs < 5000) return liveOrigin;
+    liveOriginTs = now;
+    try {
+      const r = await fetchT("live.json?ts=" + now, 5000);
+      if (r.ok) {
+        const j = await r.json();
+        if (j && /^https:\/\/[a-z0-9.-]+$/i.test(j.origin || "")) {
+          liveOrigin = j.origin;
+          localStorage.setItem("desk_live_origin", liveOrigin);
+        }
+      }
+    } catch (e) {}
+    return liveOrigin;
+  }
   async function loadState() {
     const dp = dataPath(); if (!dp) return gate();
-    try { const r = await fetchT(`d/${encodeURIComponent(dp)}/state.json?ts=${Date.now()}`, 12000); if (!r.ok) throw 0; state = await r.json(); render(); }
-    catch (e) { if (!state) $("#app").innerHTML = `<div class="gate"><h1>Keine Daten</h1><p class="mut">state.json konnte nicht geladen werden. Stimmt der Zugangscode?</p><button onclick="localStorage.removeItem('${LS_KEY}');location.reload()">Code neu eingeben</button></div>`; }
+    const enc = encodeURIComponent(dp);
+    if (liveOrigin) {
+      try {
+        const r = await fetchT(liveOrigin + "/d/" + enc + "/state.json?ts=" + Date.now(), 4000);
+        if (r.ok) { state = await r.json(); render(); return; }
+        refreshLiveOrigin(true);
+      } catch (e) { refreshLiveOrigin(true); }
+    } else {
+      refreshLiveOrigin(false);
+    }
+    try { const r = await fetchT("d/" + enc + "/state.json?ts=" + Date.now(), 12000); if (!r.ok) throw 0; state = await r.json(); render(); }
+    catch (e) { if (!state) $("#app").innerHTML = '<div class="gate"><h1>Keine Daten</h1><p class="mut">state.json konnte nicht geladen werden. Stimmt der Zugangscode?</p><button onclick="localStorage.removeItem(\'' + LS_KEY + '\');location.reload()">Code neu eingeben</button></div>'; }
   }
   async function loadTick() {
     const dp = localStorage.getItem(LS_KEY); if (!dp) return;
-    try { const j = await (await fetchT("live.json?ts=" + Date.now(), 6000)).json(); if (j && /^https:\/\/[a-z0-9.-]+$/i.test(j.origin || "")) { liveOrigin = j.origin; localStorage.setItem("desk_live_origin", liveOrigin); } } catch (e) {}
+    if (!liveOrigin) await refreshLiveOrigin(false);
     if (!liveOrigin) return;
-    try { const r = await fetchT(`${liveOrigin}/d/${encodeURIComponent(dp)}/live?ts=${Date.now()}`, 6000); if (r.ok) { tick = await r.json(); render(); } } catch (e) {}
+    try {
+      const r = await fetchT(liveOrigin + "/d/" + encodeURIComponent(dp) + "/live?ts=" + Date.now(), 5000);
+      if (r.ok) { tick = await r.json(); render(); }
+      else refreshLiveOrigin(true);
+    } catch (e) { refreshLiveOrigin(true); }
   }
   if (window.__DESK_PREVIEW__) { state = window.__DESK_PREVIEW__; render(); loadMarket(); loadCandles(true); return; }
-  loadState().then(() => { loadMarket(); loadCandles(true); });
-  setInterval(loadState, 20000); setInterval(() => loadCandles(false), 5000); setInterval(loadMarket, 30000); setInterval(loadTick, 4000); loadTick();
+  refreshLiveOrigin(true).finally(() => loadState().then(() => { loadMarket(); loadCandles(true); }));
+  setInterval(loadState, 8000); setInterval(() => loadCandles(false), 5000); setInterval(loadMarket, 30000); setInterval(loadTick, 4000); loadTick();
 })();
