@@ -1,0 +1,771 @@
+/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=114) */
+(function () {
+  "use strict";
+  const HL_ICON = "https://app.hyperliquid.xyz/coins/";
+  const DARK_ICONS = new Set(["FARTCOIN"]);
+  const IMG_CACHE = new Map();
+  const RM = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const usd = (v) => { const n = Number(v); return !isFinite(n) ? "–" : "$" + n.toFixed(2); };
+  const susd = (v) => { const n = Number(v); return !isFinite(n) ? "–" : (n >= 0 ? "+" : "-") + "$" + Math.abs(n).toFixed(2); };
+  const usdK = (v) => { const n = Number(v); if (!isFinite(n) || n <= 0) return "–"; return "$" + (n >= 1e9 ? (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(0) + "k" : n.toFixed(0)); };
+  const px = (v) => { const n = Number(v); if (!isFinite(n)) return "–"; return n >= 1000 ? n.toFixed(1) : n >= 10 ? n.toFixed(2) : n >= 1 ? n.toFixed(3) : n.toPrecision(3); };
+  const cleanSym = (m) => String(m || "?").replace(/^[a-z0-9]+:/i, "");
+  const hue = (s) => { let h = 0; const t = String(s || ""); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) % 360; return "hsl(" + h + ",56%,40%)"; };
+
+  function iconInfo(sym, obj, ctx) {
+    const raw = String(sym || "?");
+    const short = cleanSym(raw);
+    const k = /^k[A-Z]/.test(short) ? short.slice(1) : short;
+    const LOGOS = ctx && ctx.LOGOS;
+    const coinImg = ctx && ctx.coinImg;
+    const isMeme = !!(obj && obj.kind === "meme");
+    const lgo = isMeme ? ((coinImg && coinImg(obj)) || (LOGOS && (LOGOS.get(raw) || (obj && obj.mint && LOGOS.get(obj.mint)) || LOGOS.get(short))) || "") : "";
+    let src = lgo;
+    if (!src && !DARK_ICONS.has(k) && /^[A-Za-z0-9:_.-]+$/.test(raw)) {
+      const enc = encodeURIComponent(/^k[A-Z]/.test(raw) ? raw.slice(1) : raw);
+      src = HL_ICON + enc + ".svg";
+    }
+    return { src, bg: hue(short), letter: short.replace(/^k(?=[A-Z])/, "").slice(0, 1).toUpperCase() || "?", short };
+  }
+
+  function getImg(src) {
+    if (!src) return null;
+    let e = IMG_CACHE.get(src);
+    if (e) return e;
+    const img = new Image();
+    img.referrerPolicy = "no-referrer";
+    e = { img, ok: false, fail: false };
+    img.onload = () => { if (img.naturalWidth > 0) e.ok = true; else e.fail = true; };
+    img.onerror = () => { e.fail = true; };
+    img.src = src;
+    IMG_CACHE.set(src, e);
+    return e;
+  }
+
+  function coinHtml(sym, obj, ctx, cls) {
+    const info = iconInfo(sym, obj, ctx);
+    const im = info.src ? '<img src="' + esc(info.src) + '" alt="" decoding="async" referrerpolicy="no-referrer" onload="this.classList.add(\'ok\')" onerror="this.remove()">' : "";
+    return '<span class="od-coin' + (cls ? " " + cls : "") + '" style="background:' + info.bg + '"><b>' + esc(info.letter) + "</b>" + im + "</span>";
+  }
+
+  function drawToken(g, x, y, r, info, rimCol) {
+    g.save();
+    g.beginPath(); g.arc(x, y, r + 1.6, 0, Math.PI * 2);
+    g.fillStyle = "#070c12"; g.fill();
+    g.lineWidth = 1.8; g.strokeStyle = rimCol || "rgba(148,184,210,.55)"; g.stroke();
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.clip();
+    const cached = info.src ? getImg(info.src) : null;
+    if (cached && cached.ok) {
+      g.fillStyle = "#e8edf3"; g.fillRect(x - r, y - r, r * 2, r * 2);
+      g.drawImage(cached.img, x - r, y - r, r * 2, r * 2);
+    } else {
+      g.fillStyle = info.bg; g.fillRect(x - r, y - r, r * 2, r * 2);
+      g.fillStyle = "#fff"; g.font = "800 " + Math.round(r * 1.05) + "px Inter,sans-serif";
+      g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(info.letter, x, y + 0.5);
+    }
+    g.restore();
+  }
+
+  const st = {
+    root: null, active: false, raf: 0, lastT: 0, sec: 0, ctx: null,
+    bubbles: [], pops: [], vaultCoins: [], vaultKey: "", pills: [], comets: [],
+    scanIdx: 0, scanT: 0, nextPillT: 0.4, nextPopT: 1.5, nextCometT: 2.2, nextDropT: 2.8,
+    blinkAt: 2.6, blinkT: -1, eyeReact: 0, chartTip: { x: 0.85, y: 0.45 }, exitPulse: 0, lastCloseId: null,
+    radarAng: 0
+  };
+
+  function mount(el) {
+    if (!el || st.root === el) return;
+    st.root = el;
+    el.innerHTML =
+      '<div class="od-deck" id="odDeck">' +
+        '<div class="od-bar">' +
+          '<div class="od-brand"><span class="od-mark"><i></i><i></i></span><b>Grok Bot</b><span id="odRunMode">octo deck · paper run</span></div>' +
+          '<div class="od-bar-r"><span class="od-clk od-mono" id="odClk">--:--:-- CET</span><span class="od-arms-tag"><i></i>ALL ARMS ON</span></div>' +
+        "</div>" +
+        '<div class="od-hero">' +
+          '<div><div class="od-eq-val od-mono" id="odEqVal">–</div><div class="od-eq-sub"><span class="od-pill neu" id="odEqDelta">–</span><span id="odEqFrom">–</span></div></div>' +
+          '<canvas class="od-mini-cv" id="odMiniCv"></canvas>' +
+          '<div class="od-kpis">' +
+            '<div class="od-kpi"><span>won</span><b class="od-mono" id="odWon">–</b></div>' +
+            '<div class="od-kpi"><span>win rate</span><b class="od-mono" id="odWr">–</b></div>' +
+            '<div class="od-kpi"><span>holding</span><b class="od-mono" id="odHold">–</b></div>' +
+          "</div>" +
+        "</div>" +
+        '<div class="od-body" id="odBody">' +
+          '<canvas class="od-cv" id="odArmsCv"></canvas>' +
+          '<div class="od-row-top">' +
+            '<div class="od-card" id="od-bubble"><div class="od-hd"><b>Bubble tank</b><span class="mut od-mono" id="odBubCnt">0 watching</span></div><canvas class="od-tank-cv" id="odTankCv"></canvas></div>' +
+            '<div class="od-card" id="od-chart"><div class="od-hd"><b>Arm draws the chart</b><span class="od-ch-meta" id="odChCoin">–</span></div><canvas class="od-ch-cv" id="odChCv"></canvas></div>' +
+          "</div>" +
+          '<div class="od-row-mid">' +
+            '<div class="od-col">' +
+              '<div class="od-card" id="od-scan"><div class="od-hd"><b>Filter scanner</b><span class="mut red od-mono" id="odScanCnt">0 blocked</span></div><div id="odScanBody"></div></div>' +
+              '<div class="od-card" id="od-sonar"><div class="od-hd"><b>Signal sonar</b><span class="mut od-mono" id="odSonarCnt">0 active</span></div><div class="od-sonar-wrap"><canvas class="od-sonar-cv" id="odSonarCv"></canvas><div class="od-sonar-cap od-mono" id="odSonarCap">–</div></div></div>' +
+            "</div>" +
+            '<div class="od-arena" id="odArena">' +
+              '<div class="od-head-wrap" id="odHeadWrap"><div class="od-head-aura"></div>' +
+                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=114" alt="" decoding="async">' +
+                '<svg class="od-eyes" viewBox="0 0 360 360" aria-hidden="true">' +
+                  '<g id="odEyeL" transform="translate(148,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
+                  '<g id="odEyeR" transform="translate(212,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
+                "</svg>" +
+              "</div>" +
+            "</div>" +
+            '<div class="od-col">' +
+              '<div class="od-card" id="od-exit"><div class="od-hd"><b>Exit monitor</b><span class="mut od-mono" id="odExitCnt">0 hits</span></div><div class="od-exit-box" id="odExitBody"></div></div>' +
+              '<div class="od-card" id="od-throt"><div class="od-hd"><b>Throttle</b><span class="mut od-mono" id="odThrotMode">–</span></div>' +
+                '<div class="od-throt-grid">' +
+                  '<div class="od-slider" id="odSlider"><div class="od-track"><div class="od-fill" id="odFill" style="height:50%"></div></div><div class="od-thumb" id="odThumb" style="bottom:50%"></div></div>' +
+                  '<div class="od-gauge-wrap"><canvas class="od-gauge-cv" id="odGaugeCv"></canvas><div class="od-gauge-sub od-mono" id="odGaugeSub">–</div></div>' +
+                "</div>" +
+              "</div>" +
+            "</div>" +
+          "</div>" +
+          '<div class="od-row-bot">' +
+            '<div class="od-card" id="od-race"><div class="od-hd"><b>Coin race</b><span class="mut od-mono" id="odRaceLead">–</span></div><div id="odRaceBody"></div></div>' +
+            '<div class="od-card" id="od-vault"><div class="od-hd"><b>Vault</b><span class="mut od-mono" id="odVaultBest">–</span></div>' +
+              '<div class="od-vault-nums"><div><div class="od-vault-win od-mono" id="odVaultWin">+$0.00</div><span class="od-vault-lbl">dropped in</span></div><div style="text-align:right"><div class="od-vault-loss od-mono" id="odVaultLoss">-$0.00</div><span class="od-vault-lbl">lost on stops</span></div></div>' +
+              '<canvas class="od-vault-cv" id="odVaultCv"></canvas>' +
+            "</div>" +
+          "</div>" +
+        "</div>" +
+      "</div>";
+  }
+
+  function q(id) { return st.root ? st.root.querySelector("#" + id) : null; }
+
+  function fitCv(cv) {
+    if (!cv) return null;
+    const w = Math.max(1, Math.round(cv.clientWidth)), h = Math.max(1, Math.round(cv.clientHeight));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    }
+    const g = cv.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { g, w, h };
+  }
+
+  function syncBubbles(ctx) {
+    const items = (ctx && ctx.watchItems) || [];
+    const target = Math.min(16, Math.max(items.length, 0));
+    if (!target) { st.bubbles = []; return; }
+    while (st.bubbles.length < target) {
+      const it = items[st.bubbles.length % items.length];
+      st.bubbles.push({
+        x: 0.08 + Math.random() * 0.84, y: 0.18 + Math.random() * 0.72,
+        vx: (Math.random() - 0.5) * 0.03, vy: -0.015 - Math.random() * 0.025,
+        r: 12 + Math.random() * 4, ph: Math.random() * 6.28, item: it
+      });
+    }
+    st.bubbles.length = target;
+  }
+
+  function syncVault(ctx) {
+    const closed = ((ctx && ctx.d && ctx.d.closed_list) || []).slice(0, 50);
+    const key = closed.map((c) => c.id + ":" + c.closed_at).join(",");
+    if (key === st.vaultKey) return;
+    st.vaultKey = key;
+    const prev = st.vaultCoins.length;
+    st.vaultCoins = closed.map((c, i) => ({
+      x: 0.1 + ((i * 37) % 80) / 100, y: 0.88 - Math.floor(i / 14) * 0.11,
+      vx: 0, vy: 0, r: 10.5, pnl: Number(c.pnl_usd || 0),
+      info: iconInfo(c.market, c, ctx)
+    }));
+    if (prev && closed.length > prev) {
+      st.vaultCoins[0].y = 0.08; st.vaultCoins[0].x = 0.56;
+    }
+  }
+
+  function updateDom(ctx) {
+    if (!st.root || !ctx || !ctx.d) return;
+    const d = ctx.d, r = ctx.r || d.risk || {}, pos = ctx.pos || [], closed = d.closed_list || [], sigs = d.signals || [];
+    const openPnl = pos.reduce((a, p) => a + Number(p.pnl_usd || 0), 0);
+    const realizedEq = Number(r.perps_cash || 0) + Number(r.meme_cash || 0) + Number(r.hip3_cash || 0);
+    const eqLive = realizedEq + openPnl;
+    const baseEq = realizedEq - Number(r.total_pnl || 0);
+    const totPnl = Number(r.total_pnl || 0) + openPnl;
+    const modeStr = String(d.mode || "PAPER").toLowerCase();
+
+    const rmEl = q("odRunMode"); if (rmEl) rmEl.textContent = "octo deck · " + modeStr + " run";
+    const clkEl = q("odClk"); if (clkEl) clkEl.textContent = new Date().toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " CET";
+    const eqEl = q("odEqVal"); if (eqEl) eqEl.textContent = usd(eqLive);
+    const dlEl = q("odEqDelta");
+    if (dlEl) { dlEl.textContent = susd(totPnl); dlEl.className = "od-pill " + (totPnl >= 0 ? "pos" : "neg"); }
+    const frEl = q("odEqFrom"); if (frEl) frEl.textContent = "from " + usd(baseEq) + " · 24/7 " + susd(r.session_pnl || 0);
+
+    const wins = closed.filter((c) => Number(c.pnl_usd || 0) > 0).length;
+    const totalTr = Number(r.trades || closed.length);
+    const wr = r.win_rate != null ? Math.round(Number(r.win_rate)) : (closed.length ? Math.round(100 * wins / closed.length) : 0);
+    const maxHold = Number(r.max_perps || 10);
+    const wEl = q("odWon"); if (wEl) wEl.innerHTML = (r.win_rate != null && totalTr ? Math.round(totalTr * wr / 100) : wins) + "<small>/" + totalTr + "</small>";
+    const wrEl = q("odWr"); if (wrEl) wrEl.textContent = wr + "%";
+    const hEl = q("odHold"); if (hEl) hEl.innerHTML = pos.length + "<small>/" + maxHold + "</small>";
+
+    // Module 1 count
+    const bubEl = q("odBubCnt"); if (bubEl) bubEl.textContent = ((ctx.watchItems || []).length) + " watching";
+
+    // Module 2 header
+    const sel = ctx.sel || "BTC";
+    const chEl = q("odChCoin");
+    if (chEl) chEl.innerHTML = coinHtml(sel, null, ctx, "neu") + '<b class="od-mono">' + esc(cleanSym(sel)) + "</b>";
+
+    // Module 3: Filter Scanner
+    const blockedCnt = sigs.filter((s) => s.verdict === "skip").length;
+    const scCnt = q("odScanCnt"); if (scCnt) scCnt.textContent = blockedCnt + " blocked";
+    renderScanner(ctx);
+
+    // Module 4: Exit Monitor (display-only)
+    const exCnt = q("odExitCnt"); if (exCnt) exCnt.textContent = totalTr + " hits";
+    const lastC = closed[0] || null;
+    if (lastC && st.lastCloseId !== lastC.id) {
+      if (st.lastCloseId != null) { st.exitPulse = 1; st.eyeReact = Number(lastC.pnl_usd || 0) >= 0 ? 1 : -1; }
+      st.lastCloseId = lastC.id;
+    }
+    const exBody = q("odExitBody");
+    if (exBody) {
+      const lp = lastC ? Number(lastC.pnl_usd || 0) : 0;
+      const dCls = !lastC ? "hold" : lp >= 0 ? "" : "loss";
+      const dLab = !lastC ? "HOLD" : (String(lastC.reason || "").toLowerCase().includes("tp") ? "TP1" : "EXIT");
+      const pnlCol = !lastC ? "#7dd3fc" : lp >= 0 ? "#22e58b" : "#ff4769";
+      const sub = lastC ? (cleanSym(lastC.market) + " · " + wins + "W/" + (closed.length - wins) + "L · Nur Anzeige") : "Nur Anzeige · auto exit";
+      exBody.innerHTML =
+        '<div class="od-exit-pnl" style="color:' + pnlCol + '">' + (lastC ? susd(lp) : "–") + "</div>" +
+        '<div class="od-exit-disc ' + dCls + '">' + dLab + "</div>" +
+        '<div class="od-exit-sub od-mono">' + esc(sub) + "</div>";
+    }
+
+    // Module 5: Signal Sonar caption
+    const goCnt = sigs.filter((s) => s.verdict === "go").length;
+    const snCnt = q("odSonarCnt"); if (snCnt) snCnt.textContent = pos.length + " open · " + goCnt + " go";
+    const snCap = q("odSonarCap");
+    if (snCap) {
+      if (pos.length) {
+        const p0 = pos[0];
+        snCap.innerHTML = esc(String(p0.agent || "").toUpperCase()) + " <b>" + esc(String(p0.side || "").toUpperCase()) + "</b> " + esc(cleanSym(p0.market)) + " " + susd(p0.pnl_usd);
+      } else if (sigs.length) {
+        const s0 = sigs[0];
+        snCap.innerHTML = esc(String(s0.agent || "").toUpperCase()) + " <b>" + esc(String(s0.verdict || "").toUpperCase()) + "</b> " + esc(cleanSym(s0.market));
+      } else snCap.textContent = "Scanning watchlists…";
+    }
+
+    // Module 6: Throttle
+    const isRed = !!(r.red && r.red.red);
+    const ratio = Math.max(0.08, Math.min(1, pos.length / Math.max(1, maxHold)));
+    const pctH = Math.round((isRed ? Math.min(0.5, ratio) : ratio) * 100);
+    const tmEl = q("odThrotMode"); if (tmEl) tmEl.textContent = isRed ? "defensive · ½" : ratio > 0.65 ? "full gas" : "cruising";
+    const flEl = q("odFill"); if (flEl) { flEl.style.height = pctH + "%"; flEl.className = "od-fill" + (isRed ? " red" : ""); }
+    const thEl = q("odThumb"); if (thEl) thEl.style.bottom = pctH + "%";
+    const gsEl = q("odGaugeSub"); if (gsEl) gsEl.textContent = "F&G " + (r.fng == null ? "–" : r.fng) + " · " + pos.length + "/" + maxHold + " open";
+
+    // Module 7: Coin Race
+    renderRace(ctx);
+
+    // Module 8: Vault numbers
+    const sumW = closed.reduce((a, c) => a + (Number(c.pnl_usd || 0) > 0 ? Number(c.pnl_usd) : 0), 0);
+    const sumL = closed.reduce((a, c) => a + (Number(c.pnl_usd || 0) < 0 ? Number(c.pnl_usd) : 0), 0);
+    const best = closed.slice().sort((a, b) => Number(b.pnl_usd || 0) - Number(a.pnl_usd || 0))[0];
+    const vwEl = q("odVaultWin"); if (vwEl) vwEl.textContent = susd(sumW);
+    const vlEl = q("odVaultLoss"); if (vlEl) vlEl.textContent = susd(sumL);
+    const vbEl = q("odVaultBest"); if (vbEl) vbEl.textContent = best ? ("best " + cleanSym(best.market) + " " + susd(best.pnl_usd)) : "–";
+
+    syncBubbles(ctx);
+    syncVault(ctx);
+    drawMiniCurve(ctx);
+    drawChart(ctx);
+    drawGauge(ctx);
+  }
+
+  function renderScanner(ctx) {
+    const body = q("odScanBody"); if (!body || !ctx || !ctx.d) return;
+    const sigs = ctx.d.signals || [], top = ((ctx.d.memessniff || {}).top) || [];
+    const pool = sigs.length ? sigs.slice(0, 12).map((s) => ({ kind: "sig", s })) : top.slice(0, 8).map((m) => ({ kind: "meme", m }));
+    if (!pool.length) { body.innerHTML = '<div class="mut" style="padding:16px 0">Keine Signale im Feed.</div>'; return; }
+    const pick = pool[st.scanIdx % pool.length];
+    const AG = ctx.AG_NAME || {};
+    let sym = "?", obj = null, stampCls = "obs", stampTxt = "WATCH", rows = [];
+    if (pick.kind === "sig") {
+      const s = pick.s; sym = s.market; obj = s;
+      const v = String(s.verdict || "").toLowerCase();
+      stampCls = v === "go" ? "go" : v === "skip" ? "skip" : "obs";
+      stampTxt = v === "go" ? "CLEAN" : v === "skip" ? "BLOCKED" : "SHADOW";
+      rows = [
+        { k: "AGENT", v: AG[s.agent] || s.agent || "–", d: "c" },
+        { k: "SIDE", v: String(s.side || "–").toUpperCase(), d: s.side === "long" ? "g" : "r" },
+        { k: "ENTRY", v: px(s.entry), d: "c" },
+        { k: "STOP", v: px(s.stop), d: s.stop ? "g" : "m" },
+        { k: "LEV", v: s.lev ? s.lev + "x" : "–", d: "c" },
+        { k: "FILTER", v: String(s.reason || (v === "go" ? "rules ok" : "–")).slice(0, 22), d: v === "go" ? "g" : "r" }
+      ];
+    } else {
+      const m = pick.m; sym = m.symbol; obj = Object.assign({ kind: "meme" }, m);
+      rows = [
+        { k: "VOL 1H", v: usdK(m.vol1), d: Number(m.vol1 || 0) >= 150000 ? "g" : "r" },
+        { k: "MC", v: usdK(m.mc), d: Number(m.mc || 0) > 0 ? "g" : "m" },
+        { k: "POSTS", v: (m.posts_1h || 0) + " / 1h", d: Number(m.posts_1h || 0) > 0 ? "g" : "m" },
+        { k: "PF 1H", v: String(m.pf_1h || 0), d: "c" },
+        { k: "SRC", v: String(m.source || "–").slice(0, 14), d: "c" },
+        { k: "VERIF", v: m.verified ? "yes" : "no", d: m.verified ? "g" : "m" }
+      ];
+    }
+    body.innerHTML =
+      '<div class="od-scan-grid">' +
+        '<div class="od-reticle' + (stampCls === "skip" ? " blk" : "") + '"><i></i><i></i><i></i><i></i>' + coinHtml(sym, obj, ctx, "lg " + (stampCls === "go" ? "pos" : stampCls === "skip" ? "neg" : "neu")) + "</div>" +
+        '<div class="od-checks">' + rows.map((x) => '<div class="od-chk"><i class="' + x.d + '"></i><span>' + x.k + "</span><b>" + esc(x.v) + "</b></div>").join("") + "</div>" +
+      "</div>" +
+      '<div class="od-scan-ft"><span class="od-scan-sym">' + esc(cleanSym(sym)) + '</span><span class="od-stamp ' + stampCls + '">' + stampTxt + "</span></div>";
+  }
+
+  function renderRace(ctx) {
+    const body = q("odRaceBody"), leadEl = q("odRaceLead");
+    if (!body || !ctx || !ctx.d) return;
+    const pos = (ctx.pos || []).map((p) => {
+      const margin = p.size_usd && p.lev ? p.size_usd / p.lev : (p.size_usd || 100);
+      const pct = p.roe != null && isFinite(p.roe) ? Number(p.roe) : (Number(p.pnl_usd || 0) / Math.max(1, margin) * 100);
+      return { sym: p.market, obj: p, pnl: Number(p.pnl_usd || 0), pct, open: true };
+    });
+    const closed = ((ctx.d.closed_list || []).slice(0, Math.max(0, 10 - pos.length))).map((c) => {
+      const margin = c.size_usd && c.lev ? c.size_usd / c.lev : (c.size_usd || 100);
+      const pct = Number(c.pnl_usd || 0) / Math.max(1, margin) * 100;
+      return { sym: c.market, obj: c, pnl: Number(c.pnl_usd || 0), pct, open: false };
+    });
+    const rows = pos.concat(closed).slice(0, 10);
+    const maxPct = Math.max(5, ...rows.map((x) => Math.abs(x.pct)));
+    const scaleMax = maxPct <= 6 ? 6 : maxPct <= 15 ? 15 : maxPct <= 30 ? 30 : maxPct <= 60 ? 60 : Math.ceil(maxPct / 20) * 20;
+    const entryX = 20; // % from left
+    const mapX = (p) => Math.max(4, Math.min(96, entryX + (p / scaleMax) * (100 - entryX - 4)));
+
+    const leader = rows.slice().sort((a, b) => b.pnl - a.pnl)[0];
+    if (leadEl) leadEl.textContent = leader ? ("leader " + cleanSym(leader.sym) + " " + (leader.pct >= 0 ? "+" : "") + leader.pct.toFixed(1) + "%") : "–";
+
+    const t1 = Math.round(scaleMax * 0.25), t2 = Math.round(scaleMax * 0.5), t3 = Math.round(scaleMax * 0.9);
+    let html =
+      '<div class="od-race-hdr"><span></span><div class="od-race-scale">' +
+        '<span style="left:' + entryX + '%">ENTRY</span>' +
+        '<span style="left:' + mapX(t1).toFixed(1) + '%">+' + t1 + "%</span>" +
+        '<span style="left:' + mapX(t2).toFixed(1) + '%">+' + t2 + "%</span>" +
+        '<span style="left:' + mapX(t3).toFixed(1) + '%">+' + t3 + "%</span>" +
+      "</div><span></span></div>" +
+      '<div class="od-race-rows"><div class="od-race-entry" style="left:calc(82px + 8px + (100% - 82px - 64px - 16px) * ' + (entryX / 100) + ')"></div>';
+
+    rows.forEach((rw, idx) => {
+      const x = mapX(rw.pct), isPos = rw.pnl >= 0;
+      const barL = isPos ? entryX : x, barW = Math.max(1.5, Math.abs(x - entryX));
+      html +=
+        '<div class="od-race-row' + (rw.open ? "" : " closed") + '">' +
+          '<div class="od-race-sym"><span class="od-race-tag ' + (rw.open ? "op" : "cl") + '">' + (rw.open ? "OPEN" : "ZU") + "</span>" + esc(cleanSym(rw.sym)) + "</div>" +
+          '<div class="od-race-lane">' +
+            '<div class="od-race-bar ' + (isPos ? "pos" : "neg") + '" style="left:' + barL.toFixed(1) + "%;width:" + barW.toFixed(1) + '%"></div>' +
+            '<div class="od-race-dot" style="left:' + x.toFixed(1) + '%">' + coinHtml(rw.sym, rw.obj, ctx, isPos ? "pos" : "neg") + "</div>" +
+          "</div>" +
+          '<div class="od-race-pnl" style="color:' + (isPos ? "#22e58b" : "#ff4769") + '">' + susd(rw.pnl) + "</div>" +
+        "</div>";
+      if (idx === Math.min(3, rows.length - 1) && ctx.d.closed_list && ctx.d.closed_list[0]) {
+        const lc = ctx.d.closed_list[0], lp = Number(lc.pnl_usd || 0);
+        html += '<div class="od-race-banner' + (lp < 0 ? " neg" : "") + '">' + esc(cleanSym(lc.market)) + " CLOSED " + susd(lp) + "</div>";
+      }
+    });
+    for (let k = rows.length; k < 8; k++) {
+      html += '<div class="od-race-row ghost"><div class="od-race-sym">open lane</div><div class="od-race-lane"></div><div class="od-race-pnl">–</div></div>';
+    }
+    html += "</div>";
+    body.innerHTML = html;
+  }
+
+  function drawMiniCurve(ctx) {
+    const f = fitCv(q("odMiniCv")); if (!f || !ctx || !ctx.d) return;
+    const { g, w, h } = f; g.clearRect(0, 0, w, h);
+    const cv = (ctx.d.curve || []).map((p) => Number(p[1]));
+    if (cv.length < 2) return;
+    const lo = Math.min(...cv), hi = Math.max(...cv), span = Math.max(1e-6, hi - lo);
+    const up = cv[cv.length - 1] >= cv[0], col = up ? "#22e58b" : "#ff4769";
+    const X = (i) => 4 + (i / (cv.length - 1)) * (w - 14);
+    const Y = (v) => 8 + (1 - (v - lo) / span) * (h - 14);
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, up ? "rgba(34,229,139,.32)" : "rgba(255,71,105,.3)");
+    gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.beginPath(); g.moveTo(X(0), h);
+    cv.forEach((v, i) => g.lineTo(X(i), Y(v)));
+    g.lineTo(X(cv.length - 1), h); g.closePath(); g.fillStyle = gr; g.fill();
+    g.beginPath(); cv.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)));
+    g.strokeStyle = col; g.lineWidth = 2; g.stroke();
+    const lx = X(cv.length - 1), ly = Y(cv[cv.length - 1]);
+    g.beginPath(); g.arc(lx, ly, 4.5, 0, Math.PI * 2); g.fillStyle = col; g.shadowColor = col; g.shadowBlur = 10; g.fill(); g.shadowBlur = 0;
+  }
+
+  function drawChart(ctx) {
+    const f = fitCv(q("odChCv")); if (!f || !ctx || !ctx.d) return;
+    const { g, w, h } = f; g.clearRect(0, 0, w, h);
+    const cs = (ctx.candles && ctx.candles.length >= 6) ? ctx.candles.slice(-46) :
+      ((ctx.spark && ctx.sel && ctx.spark[ctx.sel] && ctx.spark[ctx.sel].length >= 6) ? ctx.spark[ctx.sel].slice(-46) : null);
+    const padL = 8, padR = 54, padT = 22, padB = 10, pw = w - padL - padR, ph = h - padT - padB;
+
+    if (cs && cs.length >= 2) {
+      const highs = cs.map((c) => Number(c.high != null ? c.high : Math.max(c.open, c.close)));
+      const lows = cs.map((c) => Number(c.low != null ? c.low : Math.min(c.open, c.close)));
+      const lo = Math.min(...lows), hi = Math.max(...highs), span = Math.max(1e-9, hi - lo);
+      const Y = (v) => padT + (1 - (v - lo) / span) * ph;
+      const baseY = Y(cs[0].open);
+      g.setLineDash([3, 3]); g.strokeStyle = "rgba(148,184,210,.22)"; g.beginPath(); g.moveTo(padL, baseY); g.lineTo(w - padR, baseY); g.stroke(); g.setLineDash([]);
+      const step = pw / cs.length, bw = Math.max(2, step * 0.58);
+      cs.forEach((c, i) => {
+        const cx = padL + (i + 0.5) * step, up = c.close >= c.open, col = up ? "#22e58b" : "#ff4769";
+        const yH = Y(highs[i]), yL = Y(lows[i]), yO = Y(c.open), yC = Y(c.close);
+        g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); g.moveTo(cx, yH); g.lineTo(cx, yL); g.stroke();
+        g.fillStyle = col; g.fillRect(cx - bw / 2, Math.min(yO, yC), bw, Math.max(1.6, Math.abs(yC - yO)));
+      });
+      const last = cs[cs.length - 1], pct = cs[0].open ? ((last.close - cs[0].open) / cs[0].open * 100) : 0;
+      const lx = padL + (cs.length - 0.5) * step, ly = Y(last.close);
+      st.chartTip = { x: lx / w, y: ly / h };
+      const col = pct >= 0 ? "#22e58b" : "#ff4769";
+      // top-left real label
+      const pMatch = (ctx.pos || []).find((p) => p.market === ctx.sel);
+      g.font = "700 10px ui-monospace,monospace"; g.fillStyle = pMatch ? (pMatch.pnl_usd >= 0 ? "#22e58b" : "#ff4769") : "#8a99ad";
+      g.fillText(pMatch ? ("OPEN " + susd(pMatch.pnl_usd)) : ("MARK " + px(last.close)), 8, 13);
+      // right % pill
+      const tag = (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%";
+      const by = Math.max(14, Math.min(h - 14, ly));
+      g.fillStyle = col; g.beginPath(); g.roundRect(w - 50, by - 9, 46, 18, 5); g.fill();
+      g.fillStyle = pct >= 0 ? "#042414" : "#fff"; g.font = "800 10px ui-monospace,monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(tag, w - 27, by + 0.5); g.textAlign = "start";
+    } else {
+      // Fallback to real equity curve so chart is never blank
+      const cv = (ctx.d.curve || []).map((p) => Number(p[1]));
+      if (cv.length >= 2) {
+        const lo = Math.min(...cv), hi = Math.max(...cv), span = Math.max(1e-6, hi - lo);
+        const X = (i) => padL + (i / (cv.length - 1)) * pw, Y = (v) => padT + (1 - (v - lo) / span) * ph;
+        const up = cv[cv.length - 1] >= cv[0], col = up ? "#22e58b" : "#ff4769";
+        g.beginPath(); cv.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)));
+        g.strokeStyle = col; g.lineWidth = 2; g.stroke();
+        st.chartTip = { x: X(cv.length - 1) / w, y: Y(cv[cv.length - 1]) / h };
+        g.font = "700 10px ui-monospace,monospace"; g.fillStyle = col; g.fillText("CURVE " + susd(cv[cv.length - 1]), 8, 13);
+      }
+    }
+  }
+
+  function drawGauge(ctx) {
+    const f = fitCv(q("odGaugeCv")); if (!f || !ctx || !ctx.d) return;
+    const { g, w, h } = f; g.clearRect(0, 0, w, h);
+    const r = ctx.r || ctx.d.risk || {};
+    const fng = r.fng != null ? Math.max(0, Math.min(100, Number(r.fng))) : 50;
+    const trades24 = (ctx.st || []).length;
+    const cx = w * 0.5, cy = h * 0.62, rad = Math.min(w * 0.36, h * 0.48);
+    const a0 = Math.PI * 0.78, a1 = Math.PI * 2.22, span = a1 - a0;
+    const isRed = !!(r.red && r.red.red);
+    const frac = Math.max(0.06, Math.min(1, fng / 100));
+    g.lineCap = "round"; g.lineWidth = 7;
+    g.strokeStyle = "rgba(148,184,210,.14)"; g.beginPath(); g.arc(cx, cy, rad, a0, a1); g.stroke();
+    g.strokeStyle = isRed ? "#ff4769" : "#22e58b"; g.shadowColor = g.strokeStyle; g.shadowBlur = 10;
+    g.beginPath(); g.arc(cx, cy, rad, a0, a0 + span * frac); g.stroke(); g.shadowBlur = 0;
+    // needle
+    const na = a0 + span * frac;
+    g.strokeStyle = "#f8fafc"; g.lineWidth = 2.2; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(na) * (rad - 8), cy + Math.sin(na) * (rad - 8)); g.stroke();
+    g.fillStyle = "#f8fafc"; g.beginPath(); g.arc(cx, cy, 3.5, 0, Math.PI * 2); g.fill();
+    // big number = real trades 24h
+    g.fillStyle = "#f8fafc"; g.font = "800 18px InterDisplay,Inter,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(String(trades24), cx, cy + 16);
+    g.fillStyle = "#6b7d93"; g.font = "600 9px ui-monospace,monospace"; g.fillText("trades 24h", cx, cy + 31);
+  }
+
+  function stepBubbleTank(dt) {
+    const f = fitCv(q("odTankCv")); if (!f) return;
+    const { g, w, h } = f; g.clearRect(0, 0, w, h);
+    // subtle rising micro-bubbles
+    g.fillStyle = "rgba(125,211,252,.16)";
+    for (let i = 0; i < 18; i++) {
+      const mx = ((i * 53 + st.sec * (4 + (i % 4))) % w);
+      const my = h - (((i * 29 + st.sec * (10 + (i % 5) * 3)) % h));
+      g.beginPath(); g.arc(mx, my, 1 + (i % 2), 0, Math.PI * 2); g.fill();
+    }
+    st.bubbles.forEach((b) => {
+      b.x += b.vx * dt + Math.sin(st.sec * 1.1 + b.ph) * 0.008 * dt;
+      b.y += b.vy * dt;
+      if (b.y < 0.14) { b.y = 0.92; b.x = 0.08 + Math.random() * 0.84; }
+      if (b.x < 0.06 || b.x > 0.94) b.vx = -b.vx;
+      const bx = b.x * w, by = b.y * h;
+      const info = iconInfo(b.item.market || b.item.coin, b.item.meme || null, st.ctx);
+      drawToken(g, bx, by, b.r * 0.72, info, "rgba(56,189,248,.6)");
+      // glass bubble sheen
+      g.beginPath(); g.arc(bx, by, b.r, 0, Math.PI * 2);
+      g.strokeStyle = "rgba(125,211,252,.28)"; g.lineWidth = 1; g.stroke();
+      g.beginPath(); g.arc(bx - b.r * 0.3, by - b.r * 0.3, b.r * 0.22, 0, Math.PI * 2);
+      g.fillStyle = "rgba(255,255,255,.32)"; g.fill();
+    });
+    // coral pop burst rings
+    st.pops = st.pops.filter((p) => {
+      p.t += dt * 1.4; if (p.t >= 1) return false;
+      const px0 = p.x * w, py0 = p.y * h, rr = 8 + p.t * 16;
+      g.save(); g.strokeStyle = "rgba(255,71,105," + (1 - p.t).toFixed(2) + ")"; g.lineWidth = 2;
+      g.setLineDash([2.5, 4.5]); g.beginPath(); g.arc(px0, py0, rr, 0, Math.PI * 2); g.stroke(); g.restore();
+      return true;
+    });
+  }
+
+  function stepSonar(dt) {
+    const f = fitCv(q("odSonarCv")); if (!f || !st.ctx || !st.ctx.d) return;
+    const { g, w, h } = f; g.clearRect(0, 0, w, h);
+    const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 3;
+    st.radarAng = (st.radarAng + dt * 1.25) % (Math.PI * 2);
+    g.fillStyle = "#08121c"; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "rgba(56,189,248,.16)"; g.lineWidth = 1;
+    [0.33, 0.66, 1].forEach((k) => { g.beginPath(); g.arc(cx, cy, R * k, 0, Math.PI * 2); g.stroke(); });
+    g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
+    // sweep wedge
+    const sw = g.createConicGradient ? null : null;
+    for (let i = 0; i < 14; i++) {
+      const a = st.radarAng - i * 0.055;
+      g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, a - 0.06, a); g.closePath();
+      g.fillStyle = "rgba(56,189,248," + ((1 - i / 14) * 0.24).toFixed(3) + ")"; g.fill();
+    }
+    // real blips: open positions + go signals + sniff top
+    const pos = st.ctx.pos || [], sigs = (st.ctx.d.signals || []).filter((s) => s.verdict === "go").slice(0, 6);
+    const sn = ((st.ctx.d.memessniff || {}).top || []).slice(0, 5);
+    const blips = [];
+    pos.forEach((p, i) => blips.push({ a: i * 1.3 + 0.4, d: 0.42 + (i % 3) * 0.16, col: Number(p.pnl_usd || 0) >= 0 ? "#22e58b" : "#ff4769", big: true, info: iconInfo(p.market, p, st.ctx) }));
+    sigs.forEach((s, i) => blips.push({ a: i * 1.05 + 2.1, d: 0.52 + (i % 2) * 0.22, col: "#38bdf8", big: false }));
+    sn.forEach((m, i) => blips.push({ a: i * 1.2 + 0.9, d: 0.72, col: "rgba(45,212,191,.75)", big: false }));
+    blips.forEach((b) => {
+      const bx = cx + Math.cos(b.a) * R * b.d, by = cy + Math.sin(b.a) * R * b.d;
+      if (b.big && b.info) drawToken(g, bx, by, 7.5, b.info, b.col);
+      else { g.beginPath(); g.arc(bx, by, 2.8, 0, Math.PI * 2); g.fillStyle = b.col; g.fill(); }
+    });
+  }
+
+  function stepVault(dt) {
+    const f = fitCv(q("odVaultCv")); if (!f) return;
+    const { g, w, h } = f; g.clearRect(0, 0, w, h);
+    const cs = st.vaultCoins;
+    // simple 2D gravity + circle separation so real closed-trade coins stack cleanly at the bottom
+    for (let i = 0; i < cs.length; i++) {
+      const c = cs[i];
+      c.vy += 1.8 * dt;
+      c.y += c.vy * dt; c.x += c.vx * dt;
+      c.vx *= 0.92; c.vy *= 0.96;
+      const minX = (c.r + 3) / w, maxX = 1 - minX, maxY = 1 - (c.r + 3) / h;
+      if (c.x < minX) { c.x = minX; c.vx = Math.abs(c.vx) * 0.3; }
+      if (c.x > maxX) { c.x = maxX; c.vx = -Math.abs(c.vx) * 0.3; }
+      if (c.y > maxY) { c.y = maxY; c.vy = 0; }
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < cs.length; i++) {
+        for (let j = i + 1; j < cs.length; j++) {
+          const a = cs[i], b = cs[j];
+          const dx = (b.x - a.x) * w, dy = (b.y - a.y) * h, dist = Math.hypot(dx, dy) || 0.01, minD = a.r + b.r + 2.2;
+          if (dist < minD) {
+            const ov = (minD - dist) * 0.52, nx = dx / dist, ny = dy / dist;
+            a.x -= (nx * ov) / w; a.y -= (ny * ov) / h;
+            b.x += (nx * ov) / w; b.y += (ny * ov) / h;
+          }
+        }
+      }
+    }
+    cs.forEach((c) => drawToken(g, c.x * w, c.y * h, c.r, c.info, c.pnl >= 0 ? "#22e58b" : "#ff4769"));
+  }
+
+  function bezPt(x0, y0, c1x, c1y, c2x, c2y, x1, y1, t) {
+    const m = 1 - t;
+    return [
+      m * m * m * x0 + 3 * m * m * t * c1x + 3 * m * t * t * c2x + t * t * t * x1,
+      m * m * m * y0 + 3 * m * m * t * c1y + 3 * m * t * t * c2y + t * t * t * y1
+    ];
+  }
+
+  function drawTentacle(g, x0, y0, c1x, c1y, c2x, c2y, x1, y1) {
+    const N = 30, pts = [];
+    for (let i = 0; i <= N; i++) pts.push(bezPt(x0, y0, c1x, c1y, c2x, c2y, x1, y1, i / N));
+    // dark drop shadow
+    g.save(); g.lineCap = "round"; g.lineJoin = "round";
+    g.strokeStyle = "rgba(0,0,0,.55)"; g.lineWidth = 17;
+    g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1] + 5) : g.moveTo(p[0], p[1] + 5)); g.stroke();
+    // tapered dark glossy body (segments)
+    for (let i = 0; i < N; i++) {
+      const t = i / N, w = 15.5 * (1 - t * 0.72);
+      g.strokeStyle = "#0e151f"; g.lineWidth = w + 2.2;
+      g.beginPath(); g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[i + 1][0], pts[i + 1][1]); g.stroke();
+      g.strokeStyle = "#2b3748"; g.lineWidth = w;
+      g.beginPath(); g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[i + 1][0], pts[i + 1][1]); g.stroke();
+      // subtle glossy top highlight
+      g.strokeStyle = "rgba(186,214,242,.18)"; g.lineWidth = Math.max(1.1, w * 0.24);
+      g.beginPath(); g.moveTo(pts[i][0], pts[i][1] - w * 0.2); g.lineTo(pts[i + 1][0], pts[i + 1][1] - w * 0.2); g.stroke();
+    }
+    // hollow oval suction cups along underside
+    for (let i = 3; i < N - 2; i += 3) {
+      const t = i / N, p = pts[i], p2 = pts[i + 1];
+      const ang = Math.atan2(p2[1] - p[1], p2[0] - p[0]);
+      const rr = Math.max(1.6, 3.6 * (1 - t * 0.58));
+      const nx = -Math.sin(ang) * (rr * 1.45), ny = Math.cos(ang) * (rr * 1.45);
+      g.save(); g.translate(p[0] + nx, p[1] + ny); g.rotate(ang);
+      g.beginPath(); g.ellipse(0, 0, rr * 1.15, rr * 0.72, 0, 0, Math.PI * 2);
+      g.fillStyle = "#16202e"; g.fill();
+      g.strokeStyle = "rgba(186,210,235,.48)"; g.lineWidth = 1; g.stroke();
+      g.restore();
+    }
+    g.restore();
+  }
+
+  function stepArmsAndEyes(dt) {
+    const body = q("odBody"), cv = q("odArmsCv"), head = q("odHeadWrap");
+    if (!body || !cv || !head) return;
+    const f = fitCv(cv); if (!f) return;
+    const { g, w, h } = f; g.clearRect(0, 0, w, h);
+
+    // Eyes: strictly upright capsule bars | | with horizontal blink - - (like f5.png)
+    if (st.blinkT < 0 && st.sec > st.blinkAt) { st.blinkT = 0; }
+    let lid = 1;
+    if (st.blinkT >= 0) {
+      st.blinkT += dt * 1000;
+      const p = st.blinkT / 150;
+      lid = p < 0.5 ? 1 - p * 1.78 : 0.11 + (p - 0.5) * 1.78;
+      if (p >= 1) { lid = 1; st.blinkT = -1; st.blinkAt = st.sec + 2.5 + Math.random() * 2.4; }
+    }
+    st.eyeReact *= Math.max(0, 1 - dt * 1.8);
+    const gx = Math.sin(st.sec * 0.7) * 18, gy = Math.cos(st.sec * 0.55) * 10;
+    const reactY = st.eyeReact < -0.15 ? 0.65 : (1 + Math.max(0, st.eyeReact) * 0.12);
+    const eL = q("odEyeL"), eR = q("odEyeR");
+    if (eL && eR) {
+      eL.setAttribute("transform", "translate(" + (148 + gx).toFixed(1) + "," + (176 + gy).toFixed(1) + ") scale(1," + (Math.max(0.1, lid * reactY)).toFixed(3) + ")");
+      eR.setAttribute("transform", "translate(" + (212 + gx).toFixed(1) + "," + (176 + gy).toFixed(1) + ") scale(1," + (Math.max(0.1, lid * reactY)).toFixed(3) + ")");
+    }
+    head.style.transform = "translate3d(0," + (Math.sin(st.sec * 1.8) * 3.5).toFixed(1) + "px,0)";
+
+    const mob = w < 800;
+    const br = body.getBoundingClientRect(), hr = head.getBoundingClientRect();
+    const hx = hr.left - br.left + hr.width / 2, hy = hr.top - br.top + hr.height / 2;
+
+    if (mob) {
+      // Compact waving arms around hero head on mobile so stacked cards stay 100% unobstructed
+      for (let i = 0; i < 8; i++) {
+        const side = i < 4 ? -1 : 1, idx = i < 4 ? i : i - 4;
+        const ang = (side < 0 ? Math.PI : 0) + side * (-0.35 + idx * 0.28);
+        const len = 58 + (idx % 2) * 16;
+        const tx = hx + Math.cos(ang) * len, ty = hy + Math.sin(ang) * len * 0.6 + Math.sin(st.sec * 2 + i) * 5;
+        drawTentacle(g, hx + side * 22, hy + 14, hx + side * 44, hy + 18, tx - side * 12, ty + 8, tx, ty);
+      }
+      return;
+    }
+
+    const rel = (id, fx, fy) => {
+      const el = q(id); if (!el) return [hx, hy];
+      const r = el.getBoundingClientRect();
+      return [r.left - br.left + r.width * fx, r.top - br.top + r.height * fy];
+    };
+    const targets = [
+      rel("odTankCv", 0.56, 0.78),
+      rel("odChCv", st.chartTip.x, st.chartTip.y),
+      rel("od-scan", 0.34, 0.52),
+      rel("od-exit", 0.5, 0.55),
+      rel("odSonarCv", 0.72, 0.45),
+      rel("odThumb", 0.5, 0.5),
+      rel("od-race", 0.46, 0.36),
+      rel("odVaultCv", 0.56, 0.46)
+    ];
+
+    // Subtle comet arcs behind tentacles
+    if (st.sec > st.nextCometT) {
+      st.nextCometT = st.sec + 3.2 + Math.random() * 2.5;
+      const posC = Math.random() < 0.65;
+      st.comets.push({ t: 0, col: posC ? "#22e58b" : "#ff4769", dir: posC ? 1 : -1, y: hy + 46 + (Math.random() - 0.5) * 40 });
+    }
+    st.comets = st.comets.filter((c) => {
+      c.t += dt * 0.75; if (c.t >= 1) return false;
+      const xA = hx - 130 * c.dir, xB = hx + 130 * c.dir;
+      const px0 = xA + (xB - xA) * c.t, py0 = c.y - Math.sin(c.t * Math.PI) * 34;
+      const px1 = xA + (xB - xA) * Math.max(0, c.t - 0.16), py1 = c.y - Math.sin(Math.max(0, c.t - 0.16) * Math.PI) * 34;
+      const gr = g.createLinearGradient(px1, py1, px0, py0);
+      gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, c.col);
+      g.strokeStyle = gr; g.lineWidth = 4; g.lineCap = "round"; g.beginPath(); g.moveTo(px1, py1); g.lineTo(px0, py0); g.stroke();
+      g.fillStyle = "#fff"; g.beginPath(); g.arc(px0, py0, 3, 0, Math.PI * 2); g.fill();
+      return true;
+    });
+
+    const curves = targets.map((tg, i) => {
+      const side = (i === 0 || i === 2 || i === 4 || i === 6) ? -1 : 1;
+      const x0 = hx + side * (16 + (i % 3) * 6), y0 = hy + 10 + (i % 2) * 8;
+      const sway = Math.sin(st.sec * 1.45 + i * 0.9) * 9;
+      const tx = tg[0] + Math.cos(st.sec * 1.2 + i) * 3.5, ty = tg[1] + Math.sin(st.sec * 1.5 + i) * 3.5;
+      const c1x = x0 + (tx - x0) * 0.34 + side * 26, c1y = y0 + (ty - y0) * 0.25 + sway;
+      const c2x = x0 + (tx - x0) * 0.72 - side * 18, c2y = y0 + (ty - y0) * 0.76 - sway * 0.7;
+      drawTentacle(g, x0, y0, c1x, c1y, c2x, c2y, tx, ty);
+      return [x0, y0, c1x, c1y, c2x, c2y, tx, ty];
+    });
+
+    // Spawn real pills gliding along the tentacles
+    if (st.sec > st.nextPillT && st.ctx && st.ctx.d) {
+      st.nextPillT = st.sec + 1.6 + Math.random() * 1.4;
+      const closed = st.ctx.d.closed_list || [], pos = st.ctx.pos || [], wl = st.ctx.watchItems || [];
+      const arm = Math.floor(Math.random() * 8);
+      if (arm === 7 && closed.length) {
+        const c = closed[Math.floor(Math.random() * Math.min(14, closed.length))];
+        const lp = Number(c.pnl_usd || 0);
+        st.pills.push({ arm, t: 0.08, dir: 1, txt: susd(lp), col: lp >= 0 ? "#22e58b" : "#ff4769", info: iconInfo(c.market, c, st.ctx) });
+      } else if (pos.length && Math.random() < 0.5) {
+        const p = pos[Math.floor(Math.random() * pos.length)];
+        const lp = Number(p.pnl_usd || 0);
+        st.pills.push({ arm, t: 0.92, dir: -1, txt: susd(lp), col: lp >= 0 ? "#22e58b" : "#ff4769", info: iconInfo(p.market, p, st.ctx) });
+      } else if (closed.length && Math.random() < 0.65) {
+        const c = closed[Math.floor(Math.random() * Math.min(16, closed.length))];
+        const lp = Number(c.pnl_usd || 0);
+        st.pills.push({ arm, t: 0.92, dir: -1, txt: susd(lp), col: lp >= 0 ? "#22e58b" : "#ff4769", info: iconInfo(c.market, c, st.ctx) });
+      } else if (wl.length) {
+        const w0 = wl[Math.floor(Math.random() * wl.length)];
+        st.pills.push({ arm: 0, t: 0.92, dir: -1, txt: cleanSym(w0.coin), col: "#38bdf8", info: iconInfo(w0.market || w0.coin, w0.meme || null, st.ctx) });
+      }
+    }
+    if (st.sec > st.nextPopT && st.bubbles.length) {
+      st.nextPopT = st.sec + 2.8 + Math.random() * 2;
+      const b = st.bubbles[Math.floor(Math.random() * st.bubbles.length)];
+      st.pops.push({ x: b.x, y: b.y, t: 0 });
+    }
+    st.pills = st.pills.filter((pl) => {
+      pl.t += dt * 0.24 * pl.dir;
+      if (pl.t <= 0.06 || pl.t >= 0.96) return false;
+      const cv0 = curves[pl.arm]; if (!cv0) return false;
+      const [px0, py0] = bezPt(cv0[0], cv0[1], cv0[2], cv0[3], cv0[4], cv0[5], cv0[6], cv0[7], pl.t);
+      if (pl.info) drawToken(g, px0, py0, 9, pl.info, pl.col);
+      g.font = "800 10px ui-monospace,monospace";
+      const tw = g.measureText(pl.txt).width + 12;
+      g.fillStyle = pl.col; g.beginPath(); g.roundRect(px0 + 11, py0 - 9, tw, 18, 5); g.fill();
+      g.fillStyle = pl.col === "#ff4769" ? "#fff" : "#042414";
+      g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(pl.txt, px0 + 11 + tw / 2, py0 + 0.5); g.textAlign = "start";
+      return true;
+    });
+  }
+
+  function frame(ts) {
+    if (!st.active) { st.raf = 0; return; }
+    const dt = Math.min(0.05, st.lastT ? (ts - st.lastT) / 1000 : 0.016);
+    st.lastT = ts; st.sec += dt;
+    st.scanT += dt;
+    if (st.scanT >= 4.2) { st.scanT = 0; st.scanIdx++; renderScanner(st.ctx); }
+    stepBubbleTank(dt);
+    stepSonar(dt);
+    stepVault(dt);
+    stepArmsAndEyes(dt);
+    if (!RM()) st.raf = requestAnimationFrame(frame);
+  }
+
+  function setActive(on) {
+    const next = !!on;
+    if (st.active === next) return;
+    st.active = next;
+    if (next) {
+      st.lastT = 0;
+      if (st.ctx) updateDom(st.ctx);
+      if (!st.raf) st.raf = requestAnimationFrame(frame);
+    } else if (st.raf) {
+      cancelAnimationFrame(st.raf); st.raf = 0;
+    }
+  }
+
+  function update(ctx) {
+    st.ctx = ctx;
+    if (!st.root || !st.active) return;
+    updateDom(ctx);
+    if (RM()) { stepBubbleTank(0.016); stepSonar(0.016); stepVault(0.016); stepArmsAndEyes(0.016); }
+  }
+
+  window.OctoDeck = { mount, update, setActive };
+})();

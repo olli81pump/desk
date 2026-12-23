@@ -220,7 +220,8 @@
     <div class="pills" id="pills"></div>
     <div class="act"><span class="lbl">Activity</span><div class="acts" id="acts"></div></div>
     <div class="card">
-      <div class="tabs" id="sbtabs"><span class="t on" data-t="board">Shift board</span><span class="t" data-t="time">Timesheet</span><span class="t" data-t="pay">Payroll</span><span class="r" id="onshift"></span></div>
+      <div class="tabs" id="sbtabs"><span class="t on" data-t="board">Shift board</span><span class="t" data-t="time">Timesheet</span><span class="t" data-t="pay">Payroll</span><span class="t" data-t="octo">Octo Deck</span><span class="r" id="onshift"></span></div>
+      <div id="octoDeck" class="od-wrap" hidden></div>
       <div class="sb-hero"><div class="dayv" id="dayv"></div><div class="kb-stage" id="kbot"></div></div>
       <div class="tw" id="sb"></div><div class="sbfoot" id="sbfoot"></div>
     </div>
@@ -781,10 +782,10 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=113" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=113" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=113" alt="" decoding="async">' +
-          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=113" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=114" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=114" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=114" alt="" decoding="async">' +
+          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=114" alt="" decoding="async">' +
           '<svg class="kb-eyes" viewBox="0 0 360 360" aria-hidden="true"><defs>' +
             '<radialGradient id="kbEyeG" cx="45%" cy="38%" r="70%"><stop offset="0" stop-color="#2a3442"/><stop offset=".55" stop-color="#07090d"/><stop offset="1" stop-color="#000"/></radialGradient>' +
             '<clipPath id="kbFace"><circle cx="180" cy="178" r="146"/></clipPath></defs>' +
@@ -1459,6 +1460,24 @@
     const n = $("#daynow"); if (n) n.style.left = (frac * 100).toFixed(2) + "%";
   }
   function renderBoard(d, pos, st, s0, s1, now) {
+    const odEl = $("#octoDeck"), heroEl = document.querySelector(".sb-hero");
+    const isOcto = tabSB === "octo";
+    if (odEl) odEl.hidden = !isOcto;
+    if (heroEl) heroEl.hidden = isOcto;
+    if ($("#sb")) $("#sb").hidden = isOcto;
+    if ($("#sbfoot")) $("#sbfoot").hidden = isOcto;
+    if (window.OctoDeck && odEl) {
+      if (isOcto) {
+        window.OctoDeck.mount(odEl);
+        window.OctoDeck.setActive(true);
+        window.OctoDeck.update({ d, pos, st, r: d.risk || {}, candles: lastCandles, spark, sel, watchItems: kbWatchItems(d, pos), coinImg, LOGOS, AG_NAME });
+        const av0 = d.agent_view || [], ins0 = d.schedule && d.schedule.inside;
+        $("#onshift").innerHTML = '<span class="dot" style="' + (ins0 ? "" : "background:#5a5f68;box-shadow:none") + '"></span>' + av0.filter((a) => a.enabled && a.status !== "off" && a.status !== "off shift").length + " on shift";
+        return;
+      } else {
+        window.OctoDeck.setActive(false);
+      }
+    }
     renderKraken(d, pos, st, s0);
     renderDay(d, st, s0, s1, now);
     const tl = d.timeline || {}, av = d.agent_view || [], inside = d.schedule.inside;
