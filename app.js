@@ -685,10 +685,10 @@
   }
 
 
-  // ---------------------------------------------------------------- GB-151 v99: Photoreal 3D Kraken-Bot + 8 articulated canvas tentacles + pick-up/display/put-back choreography
+  // ---------------------------------------------------------------- GB-151 v100: White-sphere 3D Kraken-Bot + circuit tracks + Vault/Loss drop FX + multitasking idle arms
   const KB_MOOD_TXT = { win: "Glücklich", open: "Hoffnungsvoll", loss: "Ärgerlich" };
   const KB_COL = { win: [34, 197, 94], open: [56, 189, 248], loss: [244, 63, 94] };
-  const KB_DUR = { IDLE: 350, REACH: 650, GRAB: 350, LIFT: 750, HOLD: 2200, RETURN: 750, PLACE: 300, RETRACT: 450 };
+  const KB_DUR = { IDLE: 350, REACH: 650, GRAB: 350, LIFT: 750, HOLD: 2200, RETURN: 750, PLACE: 320, RETRACT: 450 };
   const kb = {
     inited: false, visible: true, raf: 0, lastT: 0,
     phase: "IDLE", phaseT: 0, mood: "open", headMood: "open",
@@ -725,14 +725,14 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=99" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=99" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=99" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=100" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=100" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=100" alt="" decoding="async">' +
         '</div>' +
       '</div>' +
       '<div class="kb-trays">' +
         '<div class="kb-tray kb-tray-win" data-kbtray="win">' +
-          '<button type="button" class="kb-th" data-kbmood="win"><span class="kb-dot w"></span><span>Gewinn</span><b class="kb-tn num" id="kb-wn">0</b><span class="kb-tv pos num" id="kb-ws">+$0.00</span></button>' +
+          '<button type="button" class="kb-th" data-kbmood="win"><span class="kb-dot w"></span><span>Gewinn</span><b class="kb-tn num" id="kb-wn">0</b><span class="kb-vault" id="kb-vault">VAULT</span><span class="kb-tv pos num" id="kb-ws">+$0.00</span></button>' +
           '<div class="kb-slots" id="kb-wc"></div>' +
         '</div>' +
         '<div class="kb-tray kb-tray-open" data-kbtray="open">' +
@@ -826,10 +826,10 @@
 
   function kbShowcasePos(mood) {
     const w = kb.w, mob = w < 520;
-    const hx = w * 0.5, hy = mob ? 68 : 74;
-    if (mood === "win")  return { x: Math.max(46, hx - (mob ? 94 : 114)), y: hy + (mob ? 4 : 2) };
-    if (mood === "loss") return { x: Math.min(w - 46, hx + (mob ? 94 : 114)), y: hy + (mob ? 4 : 2) };
-    return { x: Math.max(46, hx - (mob ? 88 : 108)), y: hy + (mob ? 20 : 18) };
+    const hx = w * 0.5, hy = mob ? 56 : 72;
+    if (mood === "win")  return { x: Math.max(44, hx - (mob ? 88 : 118)), y: hy + (mob ? 2 : 0) };
+    if (mood === "loss") return { x: Math.min(w - 44, hx + (mob ? 88 : 118)), y: hy + (mob ? 2 : 0) };
+    return { x: Math.max(44, hx - (mob ? 84 : 112)), y: hy + (mob ? 6 : 12) };
   }
 
   function kbSetGhost(key, on) {
@@ -841,11 +841,19 @@
     }
   }
 
-  function kbPulsePlaced(key) {
+  function kbPulsePlaced(key, mood) {
     const el = $("#kbot"); if (!el || !key) return;
     const c = el.querySelector('[data-kcoin="' + CSS.escape(key) + '"]');
-    if (!c) return;
-    c.classList.remove("placed"); void c.offsetWidth; c.classList.add("placed");
+    if (c) { c.classList.remove("placed"); void c.offsetWidth; c.classList.add("placed"); }
+    const tray = el.querySelector('[data-kbtray="' + mood + '"]');
+    if (tray) {
+      const clsFx = mood === "win" ? "kb-vault-hit" : mood === "loss" ? "kb-loss-thud" : "kb-open-pulse";
+      tray.classList.remove(clsFx); void tray.offsetWidth; tray.classList.add(clsFx);
+    }
+    if (mood === "win") {
+      const v = $("#kb-vault");
+      if (v) { v.classList.remove("hit"); void v.offsetWidth; v.classList.add("hit"); }
+    }
   }
 
   function kbUpdateReadout(show) {
@@ -857,9 +865,16 @@
     if (sEl) sEl.textContent = String(it.market || "?").replace(/^xyz:/, "");
     if (pEl) { pEl.textContent = susd(it.pnl); pEl.className = "kb-ro-pnl num " + cls(it.pnl); }
     if (subEl) subEl.textContent = (AG_NAME[it.agent] || String(it.agent || "").toUpperCase()) + (it.side ? " · " + String(it.side).toUpperCase() : "") + (it.mood === "open" ? " · OFFEN" : "");
-    const leftSide = kb.px < kb.w * 0.5;
-    ro.style.left = Math.max(8, Math.min(kb.w - 204, kb.px - (leftSide ? 92 : 104))) + "px";
-    ro.style.top = Math.max(6, Math.min(kb.h - 58, kb.py + 34)) + "px";
+    const mob = kb.w < 520;
+    const roW = ro.offsetWidth || 186;
+    if (mob) {
+      ro.style.left = Math.max(8, Math.round((kb.w - roW) * 0.5)) + "px";
+      ro.style.top = "108px";
+    } else {
+      const leftSide = kb.px < kb.w * 0.5;
+      ro.style.left = Math.max(8, Math.min(kb.w - roW - 8, kb.px - (leftSide ? 96 : 100))) + "px";
+      ro.style.top = Math.max(6, Math.min(kb.h - 58, kb.py + 34)) + "px";
+    }
     ro.classList.add("show");
   }
 
@@ -890,6 +905,8 @@
 
   function kbStep(dtMs, sec) {
     const car = $("#kb-carried");
+    const mob = kb.w < 520;
+    const holdSc = mob ? 1.65 : 1.88;
     if (kb.reduced) {
       if (!kb.cur && kb.queue.length) {
         kb.cur = kb.queue[0];
@@ -898,7 +915,7 @@
         kb.px = sh.x; kb.py = sh.y; kb.tipX = sh.x; kb.tipY = sh.y;
         kb.armIdx = kbArmFor(kb.cur, kb.sx);
         kb.phase = "HOLD"; kbSetHeadMood(kb.cur.mood); kbSetGhost(kb.cur.key, true);
-        if (car) { setHTML(car, coin(kb.cur.market, true, kb.cur.o)); car.className = "kb-carried show m-" + kb.cur.mood; car.style.transform = "translate3d(" + (kb.px - 14) + "px," + (kb.py - 14) + "px,0) scale(1.85)"; }
+        if (car) { setHTML(car, coin(kb.cur.market, true, kb.cur.o)); car.className = "kb-carried show m-" + kb.cur.mood; car.style.transform = "translate3d(" + (kb.px - 14) + "px," + (kb.py - 14) + "px,0) scale(" + holdSc + ")"; }
         kbUpdateReadout(true);
       }
       return;
@@ -946,10 +963,10 @@
     } else if (kb.phase === "LIFT") {
       const e = kbEase(u);
       const midX = (kb.sx + kb.px) * 0.5 + (kb.sx < kb.w * 0.5 ? -18 : 18);
-      const midY = Math.min(kb.sy, kb.py) - 24;
+      const midY = Math.min(kb.sy, kb.py) - 22;
       const x = (1 - e) * (1 - e) * kb.sx + 2 * (1 - e) * e * midX + e * e * kb.px;
       const y = (1 - e) * (1 - e) * kb.sy + 2 * (1 - e) * e * midY + e * e * kb.py;
-      const sc = kbLerp(1.0, 1.88, kbEaseOut(u));
+      const sc = kbLerp(1.0, holdSc, kbEaseOut(u));
       kb.tipX = x; kb.tipY = y;
       const dir = kb.px < kb.w * 0.5 ? -1 : 1;
       kb.headTilt = kbLerp(kb.headTilt, dir * 7.5, 0.12);
@@ -957,26 +974,26 @@
       if (car) car.style.transform = "translate3d(" + (x - 14).toFixed(1) + "px," + (y - 14).toFixed(1) + "px,0) scale(" + sc.toFixed(3) + ")";
       if (u >= 1) { kb.phase = "HOLD"; kb.phaseT = 0; kbUpdateReadout(true); }
     } else if (kb.phase === "HOLD") {
-      const swayX = Math.sin(sec * 2.8) * 3.2, swayY = Math.cos(sec * 2.1) * 3.8;
+      const swayX = Math.sin(sec * 2.8) * 3.0, swayY = Math.cos(sec * 2.1) * 3.4;
       kb.tipX = kb.px + swayX; kb.tipY = kb.py + swayY;
-      if (car) car.style.transform = "translate3d(" + (kb.tipX - 14).toFixed(1) + "px," + (kb.tipY - 14).toFixed(1) + "px,0) scale(1.88)";
+      if (car) car.style.transform = "translate3d(" + (kb.tipX - 14).toFixed(1) + "px," + (kb.tipY - 14).toFixed(1) + "px,0) scale(" + holdSc + ")";
       kbUpdateReadout(true);
       if (u >= 1) { kb.phase = "RETURN"; kb.phaseT = 0; kbUpdateReadout(false); }
     } else if (kb.phase === "RETURN") {
       const sp = kbSocketPos(kb.cur.key); if (sp) { kb.sx = sp.x; kb.sy = sp.y; }
       const e = kbEase(u);
       const midX = (kb.px + kb.sx) * 0.5 + (kb.sx < kb.w * 0.5 ? -14 : 14);
-      const midY = Math.min(kb.sy, kb.py) - 18;
+      const midY = Math.min(kb.sy, kb.py) - 16;
       const x = (1 - e) * (1 - e) * kb.px + 2 * (1 - e) * e * midX + e * e * kb.sx;
       const y = (1 - e) * (1 - e) * kb.py + 2 * (1 - e) * e * midY + e * e * kb.sy;
-      const sc = kbLerp(1.88, 1.0, e);
+      const sc = kbLerp(holdSc, 1.0, e);
       kb.tipX = x; kb.tipY = y;
       if (car) car.style.transform = "translate3d(" + (x - 14).toFixed(1) + "px," + (y - 14).toFixed(1) + "px,0) scale(" + sc.toFixed(3) + ")";
       if (u >= 1) {
         kb.phase = "PLACE"; kb.phaseT = 0;
         if (car) car.classList.remove("show");
         kbSetGhost(kb.cur.key, false);
-        kbPulsePlaced(kb.cur.key);
+        kbPulsePlaced(kb.cur.key, kb.cur.mood);
       }
     } else if (kb.phase === "PLACE") {
       kb.tipX = kb.sx; kb.tipY = kb.sy;
@@ -996,6 +1013,62 @@
     }
   }
 
+  function kbDrawCircuits(ctx, hubX, hubY, w, h, sec) {
+    const tracks = [
+      { rgb: KB_COL.win,  pts: [[hubX - 24, hubY + 12], [hubX - 78, hubY + 12], [hubX - 110, hubY + 44], [w * 0.16, hubY + 44], [w * 0.16, h * 0.72]], ph: 0.0 },
+      { rgb: KB_COL.open, pts: [[hubX, hubY + 20], [hubX, hubY + 56], [w * 0.50, h * 0.68]], ph: 0.35 },
+      { rgb: KB_COL.loss, pts: [[hubX + 24, hubY + 12], [hubX + 78, hubY + 12], [hubX + 110, hubY + 44], [w * 0.84, hubY + 44], [w * 0.84, h * 0.72]], ph: 0.68 },
+    ];
+    ctx.save();
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (const tr of tracks) {
+      const [r, g, b] = tr.rgb;
+      ctx.beginPath();
+      tr.pts.forEach((p, idx) => idx ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+      ctx.strokeStyle = "rgba(" + r + "," + g + "," + b + ",0.16)";
+      ctx.lineWidth = 1.5; ctx.stroke();
+      for (let i = 1; i < tr.pts.length - 1; i++) {
+        ctx.beginPath(); ctx.arc(tr.pts[i][0], tr.pts[i][1], 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(" + r + "," + g + "," + b + ",0.35)"; ctx.fill();
+      }
+      // Subtle traveling light pulse along the polyline
+      let total = 0; const segs = [];
+      for (let i = 0; i < tr.pts.length - 1; i++) {
+        const d = Math.hypot(tr.pts[i + 1][0] - tr.pts[i][0], tr.pts[i + 1][1] - tr.pts[i][1]);
+        segs.push(d); total += d;
+      }
+      let target = ((sec * 0.38 + tr.ph) % 1) * total;
+      for (let i = 0; i < segs.length; i++) {
+        if (target <= segs[i] || i === segs.length - 1) {
+          const f = segs[i] ? target / segs[i] : 0;
+          const px = kbLerp(tr.pts[i][0], tr.pts[i + 1][0], f);
+          const py = kbLerp(tr.pts[i][1], tr.pts[i + 1][1], f);
+          ctx.beginPath(); ctx.arc(px, py, 3.0, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(" + r + "," + g + "," + b + ",0.85)"; ctx.fill();
+          ctx.beginPath(); ctx.arc(px, py, 7.0, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(" + r + "," + g + "," + b + ",0.22)"; ctx.fill();
+          break;
+        }
+        target -= segs[i];
+      }
+    }
+    ctx.restore();
+  }
+
+  function kbDrawLoupe(ctx, x, y, sec) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-0.35 + Math.sin(sec * 2.1) * 0.08);
+    ctx.beginPath(); ctx.moveTo(5.5, 5.5); ctx.lineTo(12.5, 12.5);
+    ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 2.6; ctx.lineCap = "round"; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(56,189,248,0.18)"; ctx.fill();
+    ctx.strokeStyle = "rgba(56,189,248,0.92)"; ctx.lineWidth = 1.9; ctx.stroke();
+    ctx.beginPath(); ctx.arc(-2.2, -2.2, 2.2, 0, Math.PI * 1.1);
+    ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.restore();
+  }
+
   function kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, x3, y3, rgb, active, sec, gripR) {
     const N = 30;
     const pts = [];
@@ -1005,14 +1078,14 @@
       const y = mt * mt * mt * y0 + 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t * t * t * y3;
       pts.push([x, y]);
     }
-    const baseW = active ? 13.5 : 11.0, tipW = active ? 4.0 : 3.2;
+    const baseW = active ? 13.8 : 11.4, tipW = active ? 4.2 : 3.4;
 
     ctx.save();
     ctx.lineCap = "round"; ctx.lineJoin = "round";
     for (let i = 0; i < N; i++) {
       const t = i / N, w = baseW * (1 - t * 0.72) + tipW * t * 0.72;
       ctx.beginPath(); ctx.moveTo(pts[i][0] + 2, pts[i][1] + 5); ctx.lineTo(pts[i + 1][0] + 2, pts[i + 1][1] + 5);
-      ctx.strokeStyle = "rgba(0,0,0,0.34)"; ctx.lineWidth = w + 2; ctx.stroke();
+      ctx.strokeStyle = "rgba(0,0,0,0.38)"; ctx.lineWidth = w + 2.2; ctx.stroke();
     }
 
     for (let i = 0; i < N; i++) {
@@ -1021,20 +1094,20 @@
       const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
       const nx = -dy / len, ny = dx / len;
       ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
-      ctx.strokeStyle = "#111724"; ctx.lineWidth = w + 1.8; ctx.stroke();
+      ctx.strokeStyle = "#101724"; ctx.lineWidth = w + 1.8; ctx.stroke();
 
       ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
-      ctx.strokeStyle = active ? "#29364d" : "#1f293b"; ctx.lineWidth = w * 0.78; ctx.stroke();
+      ctx.strokeStyle = active ? "#33435e" : "#263348"; ctx.lineWidth = w * 0.78; ctx.stroke();
 
-      ctx.beginPath(); ctx.moveTo(ax + nx * w * 0.16, ay + ny * w * 0.16); ctx.lineTo(bx + nx * w * 0.16, by + ny * w * 0.16);
-      ctx.strokeStyle = active ? "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ",0.55)" : "rgba(180,205,235,0.22)";
-      ctx.lineWidth = Math.max(1.2, w * 0.22); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ax + nx * w * 0.17, ay + ny * w * 0.17); ctx.lineTo(bx + nx * w * 0.17, by + ny * w * 0.17);
+      ctx.strokeStyle = active ? "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ",0.65)" : "rgba(210,226,248,0.28)";
+      ctx.lineWidth = Math.max(1.3, w * 0.24); ctx.stroke();
 
       if (i > 2 && i < N - 2 && i % 4 === 0) {
         ctx.beginPath();
         ctx.moveTo(ax - nx * w * 0.45, ay - ny * w * 0.45);
         ctx.lineTo(ax + nx * w * 0.45, ay + ny * w * 0.45);
-        ctx.strokeStyle = "rgba(8,12,20,0.7)"; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.strokeStyle = "rgba(8,12,20,0.72)"; ctx.lineWidth = 1.4; ctx.stroke();
       }
     }
 
@@ -1045,9 +1118,9 @@
       const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
       const nx = dy / len, ny = -dx / len;
       const cx = ax + nx * w * 0.44, cy = ay + ny * w * 0.44;
-      const cr = Math.max(1.5, w * 0.22);
+      const cr = Math.max(1.6, w * 0.23);
       const dist = Math.abs(t - pulsePos);
-      const glow = active ? Math.max(0.32, 1 - dist * 4.5) : 0.18;
+      const glow = active ? Math.max(0.38, 1 - dist * 4.5) : 0.26;
       ctx.beginPath(); ctx.arc(cx, cy, cr + 0.7, 0, Math.PI * 2);
       ctx.fillStyle = "#0b0f18"; ctx.fill();
       ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2);
@@ -1056,10 +1129,10 @@
 
     if (gripR > 0) {
       ctx.beginPath(); ctx.arc(x3, y3, gripR, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ",0.85)";
+      ctx.strokeStyle = "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ",0.88)";
       ctx.lineWidth = 2.6; ctx.stroke();
       ctx.beginPath(); ctx.arc(x3, y3, gripR + 4, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ",0.28)";
+      ctx.strokeStyle = "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ",0.30)";
       ctx.lineWidth = 1.5; ctx.stroke();
     }
     ctx.restore();
@@ -1072,18 +1145,20 @@
     fg.setTransform(dpr, 0, 0, dpr, 0, 0); fg.clearRect(0, 0, w, h);
 
     const mob = w < 520;
-    const hubX = w * 0.5, hubY = mob ? 112 : 122;
+    const hubX = w * 0.5, hubY = mob ? 86 : 106;
     const rgb = KB_COL[kb.headMood] || KB_COL.open;
 
+    kbDrawCircuits(bg, hubX, hubY, w, h, sec);
+
     const anchors = [
-      { ox: -28, oy: -4, tx: w * 0.14, ty: h * 0.44, side: -1, mood: "win",  ph: 0.0 },
-      { ox: -22, oy:  2, tx: w * 0.22, ty: h * 0.62, side: -1, mood: "win",  ph: 1.1 },
+      { ox: -28, oy: -4, tx: w * 0.08, ty: h * 0.42, side: -1, mood: "win",  ph: 0.0 },
+      { ox: -22, oy:  2, tx: w * 0.21, ty: h * 0.62, side: -1, mood: "win",  ph: 1.1 },
       { ox: -14, oy:  6, tx: w * 0.30, ty: h * 0.78, side: -1, mood: "win",  ph: 2.3 },
-      { ox:  -6, oy:  8, tx: w * 0.42, ty: h * 0.80, side: -1, mood: "open", ph: 3.1 },
-      { ox:   6, oy:  8, tx: w * 0.58, ty: h * 0.80, side:  1, mood: "open", ph: 4.0 },
+      { ox:  -6, oy:  8, tx: w * 0.42, ty: h * 0.76, side: -1, mood: "open", ph: 3.1 },
+      { ox:   6, oy:  8, tx: w * 0.58, ty: mob ? h * 0.44 : h * 0.56, side:  1, mood: "open", ph: 4.0 },
       { ox:  14, oy:  6, tx: w * 0.70, ty: h * 0.78, side:  1, mood: "loss", ph: 4.9 },
-      { ox:  22, oy:  2, tx: w * 0.78, ty: h * 0.62, side:  1, mood: "loss", ph: 5.7 },
-      { ox:  28, oy: -4, tx: w * 0.86, ty: h * 0.44, side:  1, mood: "loss", ph: 0.6 },
+      { ox:  22, oy:  2, tx: w * 0.79, ty: h * 0.62, side:  1, mood: "loss", ph: 5.7 },
+      { ox:  28, oy: -4, tx: w * 0.88, ty: h * 0.42, side:  1, mood: "loss", ph: 0.6 },
     ];
 
     const dur = KB_DUR[kb.phase] || 500;
@@ -1107,11 +1182,11 @@
         } else if (kb.phase === "GRAB") {
           tx = kb.sx; ty = kb.sy; gripR = 14 + Math.sin(u * Math.PI) * 3;
         } else if (kb.phase === "LIFT") {
-          tx = kb.tipX; ty = kb.tipY; gripR = kbLerp(14, 26, kbEaseOut(u));
+          tx = kb.tipX; ty = kb.tipY; gripR = kbLerp(14, mob ? 22 : 26, kbEaseOut(u));
         } else if (kb.phase === "HOLD") {
-          tx = kb.tipX; ty = kb.tipY; gripR = 26.5 + Math.sin(sec * 4) * 1.2;
+          tx = kb.tipX; ty = kb.tipY; gripR = (mob ? 22.5 : 26.5) + Math.sin(sec * 4) * 1.2;
         } else if (kb.phase === "RETURN") {
-          tx = kb.tipX; ty = kb.tipY; gripR = kbLerp(26, 14, kbEase(u));
+          tx = kb.tipX; ty = kb.tipY; gripR = kbLerp(mob ? 22 : 26, 14, kbEase(u));
         } else if (kb.phase === "PLACE") {
           tx = kb.sx; ty = kb.sy; gripR = 14 * (1 - u);
         } else if (kb.phase === "RETRACT") {
@@ -1129,6 +1204,19 @@
 
       const ctx = isAct ? fg : bg;
       kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, tx, ty, isAct ? (KB_COL[kb.cur.mood] || rgb) : aRgb, isAct, sec, gripR);
+
+      // Multitasking idle arm props (hidden cleanly whenever that arm is actively grabbing!)
+      if (!isAct && i === 4 && !mob) {
+        kbDrawLoupe(bg, tx, ty, sec);
+      } else if (!isAct && i === 0 && !mob) {
+        const pulse = 0.55 + 0.35 * Math.sin(sec * 3.1);
+        bg.save();
+        bg.beginPath(); bg.arc(tx, ty, 3.0, 0, Math.PI * 2);
+        bg.fillStyle = "rgba(56,189,248," + pulse.toFixed(2) + ")"; bg.fill();
+        bg.beginPath(); bg.arc(tx, ty, 6.5, 0, Math.PI * 2);
+        bg.fillStyle = "rgba(56,189,248," + (pulse * 0.28).toFixed(2) + ")"; bg.fill();
+        bg.restore();
+      }
     }
   }
 
@@ -1222,7 +1310,7 @@
     const day = d.schedule && d.schedule.mode === "24h";
     const html = `<div class="dvtop">` +
       `<div class="dvpnl"><div class="lbl">Tages-PnL</div><b class="num ${cls(pnl)}" id="daypnl">–</b><div class="mut num">${st.length} Trade${st.length === 1 ? "" : "s"} · <span class="pos">${wins}W</span>/<span class="neg">${st.length - wins}L</span> · offen <span class="${cls(r.open_pnl)}">${susd(r.open_pnl)}</span></div></div>` +
-      `<div class="dvloss"><div class="lbl">Tages-Verlustbudget${pct != null ? " (" + pct.toFixed(pct % 1 ? 1 : 0) + " %)" : ""} <b class="num ${used >= 0.8 ? "neg" : used >= 0.5 ? "org" : ""}">${Math.round(used * 100)} %</b></div>` +
+      `<div class="dvloss"><div class="lbl"><span>Tages-Verlustbudget${pct != null ? " (" + pct.toFixed(pct % 1 ? 1 : 0) + " %)" : ""}</span><b class="num ${used >= 0.8 ? "neg" : used >= 0.5 ? "org" : ""}">${Math.round(used * 100)} %</b></div>` +
       `<div class="lbar"><i id="dlossb" class="${used >= 0.8 ? "hot" : used >= 0.5 ? "warn" : ""}" style="width:${(used * 100).toFixed(1)}%"></i></div>` +
       `<div class="mut num">${usd(usedUsd)} von ${usd(lim)} verbraucht${r.stopped ? ' · <span class="org">Session-Stop aktiv</span>' : ""}</div></div></div>`;
     if (el.dataset.h !== html) {
