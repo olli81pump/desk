@@ -780,12 +780,12 @@
     el.innerHTML =
       '<canvas class="kb-cv kb-cv-bg" id="kb-bg" aria-hidden="true"></canvas>' +
       '<div class="kb-head-box" id="kb-head">' +
-        '<div class="kb-glow"></div>' +
+        '<div class="kb-glow"></div><div class="kb-aura"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=117" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=117" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=117" alt="" decoding="async">' +
-          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=117" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=118" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=118" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=118" alt="" decoding="async">' +
+          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=118" alt="" decoding="async">' +
           '<svg class="kb-eyes" viewBox="0 0 360 360" aria-hidden="true"><defs>' +
             '<radialGradient id="kbEyeG" cx="45%" cy="38%" r="70%"><stop offset="0" stop-color="#2a3442"/><stop offset=".55" stop-color="#07090d"/><stop offset="1" stop-color="#000"/></radialGradient>' +
             '<clipPath id="kbFace"><circle cx="180" cy="178" r="146"/></clipPath></defs>' +
@@ -1031,6 +1031,16 @@
       if (p >= 1) { lid = 1; kb.blinkT = -1; kb.blinkAt = kb.dbl ? sec + 0.18 : sec + 2.4 + Math.random() * 2.0; kb.dbl = false; }
     }
     const wide = 1 + kb.eyeWide * 0.12 + (kb.phase === "HOLD" ? 0.05 : 0);
+    {
+      const L0 = $("#kbEyeL"), R0 = $("#kbEyeR");
+      if (L0 && R0 && !L0.querySelector("path")) {
+        L0.insertAdjacentHTML("beforeend", '<path class="kb-chev" d="M-9 -26 L11 0 L-9 26" fill="none" stroke="#0b0e14" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" style="display:none"/>');
+        R0.insertAdjacentHTML("beforeend", '<path class="kb-chev" d="M9 -26 L-11 0 L9 26" fill="none" stroke="#0b0e14" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" style="display:none"/>');
+      }
+      const straining = (kb.strain || 0) > 0.35;
+      [L0, R0].forEach((e) => { if (!e) return; const rc = e.querySelector(".kb-cap"), pc = e.querySelector("path"); if (rc) rc.style.display = straining ? "none" : ""; if (pc) pc.style.display = straining ? "" : "none"; });
+      if ((kb.breath || 0) > 0.05) lid = Math.min(lid, 1 - kb.breath * 0.72);
+    }
     const ox = kb.lookX * 60, oy = kb.lookY * 52;
     const L = $("#kbEyeL"), R = $("#kbEyeR"); if (!L || !R) return;
     const sxL = 1 - Math.max(0, -kb.lookX) * 0.0 - Math.max(0, kb.lookX) * 0.22;
@@ -1067,6 +1077,16 @@
     kb.swX += (tgt - kb.swX) * Math.min(1, dtMs / 380);
     kb.vx = kbLerp(kb.vx, (kb.swX - prevX) / Math.max(1, dtMs) * 1000, 0.15);
     kb.swY = Math.sin(kb.swT * 1.3) * (mob ? 6 : 8);
+    // GB-157 v118: strain beat (> <) every ~8-9s and calm breath beat every ~18-20s, like Octo Deck
+    const secN = sec;
+    if (kb.strainT == null) { kb.strainT = -1; kb.strainAt = secN + 6; kb.breathT = -1; kb.breathAt = secN + 14; }
+    if (kb.strainT < 0 && secN > kb.strainAt) kb.strainT = 0;
+    kb.strain = 0;
+    if (kb.strainT >= 0) { kb.strainT += dtMs / 1000; const p = kb.strainT / 0.75; kb.strain = p < 1 ? Math.sin(Math.PI * p) : 0; if (p >= 1) { kb.strainT = -1; kb.strainAt = secN + 8 + Math.random() * 1.2; } }
+    if (kb.breathT < 0 && secN > kb.breathAt) kb.breathT = 0;
+    kb.breath = 0;
+    if (kb.breathT >= 0) { kb.breathT += dtMs / 1000; const p = kb.breathT / 2.0; kb.breath = p < 1 ? Math.sin(Math.PI * p) : 0; if (p >= 1) { kb.breathT = -1; kb.breathAt = secN + 18 + Math.random() * 2; } }
+    kb.swY += kb.breath * 5;
     const hb = $("#kb-head");
     if (hb) hb.style.transform = "translate(calc(-50% + " + kb.swX.toFixed(1) + "px)," + kb.swY.toFixed(1) + "px)";
     if (kb.cur && (kb.phase === "LIFT" || kb.phase === "HOLD")) { const sh = kbShowcasePos(kb.cur.mood); kb.px = sh.x; kb.py = sh.y; }
@@ -1163,40 +1183,105 @@
       let bobY = Math.sin(sec * 2.2) * 2.2, rot = 0 /* v107: eyes stay upright, no head roll */, tx = kb.headShift;
       if (kb.phase === "HOLD" && kb.headMood === "win") bobY = -Math.abs(Math.sin(sec * 5.2)) * 5.5;
       if (kb.phase === "HOLD" && kb.headMood === "loss") { const sh = Math.sin(sec * 22) * (Math.sin(sec * 2.5) > 0.4 ? 2.2 : 0); tx += sh; }
-      bust.style.transform = "translate3d(" + tx.toFixed(1) + "px," + bobY.toFixed(1) + "px,0) rotate(" + rot.toFixed(2) + "deg)";
+      const bp = Math.sin(sec * 1.7);
+      bobY = bp * (mob ? 5 : 7);
+      let sqx = 1 - bp * 0.045, sqy = 1 + bp * 0.05;
+      sqx += (kb.strain || 0) * 0.09; sqy -= (kb.strain || 0) * 0.10;
+      sqx += (kb.breath || 0) * 0.02; sqy -= (kb.breath || 0) * 0.02;
+      bobY += (kb.breath || 0) * 4;
+      bust.style.transformOrigin = "50% 70%";
+      bust.style.transform = "translate3d(" + tx.toFixed(1) + "px," + bobY.toFixed(1) + "px,0) rotate(" + rot.toFixed(2) + "deg) scale(" + sqx.toFixed(3) + "," + sqy.toFixed(3) + ")";
     }
   }
 
-  function kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, x3, y3, rgb, active, sec, gripR) {
-    const N = 34, pts = [];
-    for (let i = 0; i <= N; i++) {
-      const t = i / N, mt = 1 - t;
-      pts.push([mt * mt * mt * x0 + 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t * t * t * x3,
-                mt * mt * mt * y0 + 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t * t * t * y3]);
+  // GB-157 v118: Shift-board tentacles drawn exactly like the Octo Deck v117 tentacles (obsidian ribbon, suction cups, bulges)
+  function kbWave(t, sec, i, amp) {
+    const ph = i * 0.9;
+    const base = Math.sin(t * 6.0 - sec * 2.45 + ph);
+    const harm = 0.42 * Math.sin(t * 11.0 - sec * 3.9 + ph * 1.7) * Math.max(0, (t - 0.3) / 0.7);
+    return (base + harm) * amp;
+  }
+  function kbBulgeAt(t, arm) {
+    let s = 0;
+    for (const b of (kb.bulges || [])) if (b.arm === arm) s += b.amp * Math.exp(-Math.pow((t - b.t) / 0.065, 2)) * Math.min(1, b.life * 2);
+    return s;
+  }
+  function kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, x3, y3, rgb, active, sec, gripR, arm) {
+    const N0 = 44, pts = [];
+    const i = arm || 0;
+    const amp = (kb.w < 520 ? 7.5 : 11) * (active ? 0.7 : 1) * (1 - (kb.breath || 0) * 0.3);
+    for (let k = 0; k <= N0; k++) {
+      const t = k / N0, mt = 1 - t;
+      const px = mt * mt * mt * x0 + 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t * t * t * x3;
+      const py = mt * mt * mt * y0 + 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t * t * t * y3;
+      const dx = 3 * mt * mt * (c1x - x0) + 6 * mt * t * (c2x - c1x) + 3 * t * t * (x3 - c2x);
+      const dy = 3 * mt * mt * (c1y - y0) + 6 * mt * t * (c2y - c1y) + 3 * t * t * (y3 - c2y);
+      const dl = Math.hypot(dx, dy) || 1;
+      const env = Math.sin(Math.PI * t) * (0.25 + 0.75 * t);
+      const off = kbWave(t, sec, i, amp) * env;
+      pts.push([px + (-dy / dl) * off, py + (dx / dl) * off]);
     }
-    const s = kb.w < 520 ? 0.82 : 1, W0 = 12 * s, W1 = 3.2 * s;
-    const wAt = (t) => W0 + (W1 - W0) * Math.pow(t, 0.85);
-    ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
-    const pass = (col, mul, off) => {
-      for (let i = 0; i < N; i++) {
-        const t = i / N, w = wAt(t), [ax, ay] = pts[i], [bx, by] = pts[i + 1];
-        const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
-        ctx.beginPath(); ctx.moveTo(ax + nx * w * off, ay + ny * w * off); ctx.lineTo(bx + nx * w * off, by + ny * w * off);
-        ctx.strokeStyle = col; ctx.lineWidth = Math.max(0.8, w * mul); ctx.stroke();
-      }
+    // idle tip curl: small lively hook at the tip
+    if (!active) {
+      let ang = Math.atan2(pts[N0][1] - pts[N0 - 2][1], pts[N0][0] - pts[N0 - 2][0]);
+      let cx = pts[N0][0], cy = pts[N0][1];
+      const hook = (i < 4 ? 1 : -1) * (0.8 + 0.5 * Math.sin(sec * 1.9 + i));
+      for (let k = 1; k <= 6; k++) { ang += hook / 6; cx += Math.cos(ang) * 2.2; cy += Math.sin(ang) * 2.2; pts.push([cx, cy]); }
+    }
+    const N = pts.length - 1;
+    const sc = kb.w < 520 ? 0.8 : 1;
+    const W = (t) => ((3.8 + 19.2 * Math.pow(1 - Math.min(1, t * (pts.length / (N0 + 1))), 1.5)) * sc / 2) * (1 + kbBulgeAt(t, i));
+    const nrm = [];
+    for (let k = 0; k <= N; k++) {
+      const a = pts[Math.max(0, k - 1)], b = pts[Math.min(N, k + 1)];
+      const dx = b[0] - a[0], dy = b[1] - a[1], dl = Math.hypot(dx, dy) || 1;
+      nrm.push([-dy / dl, dx / dl]);
+    }
+    const side = (s) => pts.map((p, k) => { const w = W(k / N); return [p[0] + nrm[k][0] * w * s, p[1] + nrm[k][1] * w * s]; });
+    const ribbon = (L, R, tipR) => {
+      ctx.beginPath();
+      L.forEach((p, k) => k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+      const e = pts[N]; ctx.arc(e[0], e[1], Math.max(0.8, tipR), Math.atan2(L[N][1] - e[1], L[N][0] - e[0]), Math.atan2(R[N][1] - e[1], R[N][0] - e[0]), false);
+      for (let k = N; k >= 0; k--) ctx.lineTo(R[k][0], R[k][1]);
+      ctx.closePath();
     };
-    pass("rgba(10,14,22,0.85)", 1.0 + 2.2 / W0, 0);
-    pass("#232a36", 0.96, 0);
-    pass("#4c5666", 0.72, -0.08);
-    pass("#7d8898", 0.26, -0.24);
-    // hollow suction cups along the underside
-    for (let i = 3; i < N - 1; i += 2) {
-      const t = i / N, w = wAt(t), [ax, ay] = pts[i], [bx, by] = pts[i + 1];
-      const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, nx = dy / l, ny = -dx / l;
-      const cx = ax + nx * w * 0.36, cy = ay + ny * w * 0.36, rr = Math.max(0.9, w * 0.2);
-      ctx.beginPath(); ctx.ellipse(cx, cy, rr * 1.25, rr, Math.atan2(dy, dx), 0, Math.PI * 2);
-      ctx.fillStyle = "#1b222e"; ctx.fill();
-      ctx.strokeStyle = "#9aa5b5"; ctx.lineWidth = Math.max(0.7, rr * 0.55); ctx.stroke();
+    ctx.save(); ctx.lineJoin = "round"; ctx.lineCap = "round";
+    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.85)"; ctx.shadowBlur = 16 * sc; ctx.shadowOffsetY = 8 * sc; ctx.shadowOffsetX = 2 * sc;
+    ctx.fillStyle = "rgba(0,2,5,.92)"; ribbon(side(1), side(-1), W(1)); ctx.fill(); ctx.restore();
+    const L = side(1), R = side(-1);
+    const m = Math.round(N * 0.3);
+    const mx = (L[m][0] + R[m][0]) / 2, my = (L[m][1] + R[m][1]) / 2;
+    const gr = ctx.createLinearGradient(mx + nrm[0][0] * 10, my + nrm[0][1] * 10, mx - nrm[0][0] * 10, my - nrm[0][1] * 10);
+    gr.addColorStop(0, "#1c2733"); gr.addColorStop(0.42, "#121a24"); gr.addColorStop(1, "#080d13");
+    ctx.fillStyle = gr; ribbon(L, R, W(1)); ctx.fill();
+    ctx.beginPath();
+    for (let k = 0; k <= N; k++) {
+      const w = W(k / N), x = pts[k][0] + nrm[k][0] * w * 0.62, y = pts[k][1] + nrm[k][1] * w * 0.62;
+      k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.strokeStyle = "rgba(176,214,236,.26)"; ctx.lineWidth = Math.max(0.8, 1.3 * sc); ctx.stroke();
+    // smooth glossy swelling highlight over swallowing lumps (soft radial glow, no hard ring)
+    for (const b of (kb.bulges || [])) {
+      if (b.arm !== i || b.t < 0.04 || b.t > 0.97) continue;
+      const k = Math.round(b.t * N), w = W(b.t);
+      const hg = ctx.createRadialGradient(pts[k][0], pts[k][1], 0, pts[k][0], pts[k][1], w * 1.05);
+      hg.addColorStop(0, "rgba(150,220,235," + (0.30 * Math.min(1, b.life * 2)).toFixed(3) + ")");
+      hg.addColorStop(1, "rgba(150,220,235,0)");
+      ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(pts[k][0], pts[k][1], w * 1.05, 0, Math.PI * 2); ctx.fill();
+    }
+    for (let k = 4; k < N - 2; k += 3) {
+      const t = k / N, w = W(t), rr = Math.max(0.9, w * 0.46);
+      const slope = (pts[Math.min(N, k + 1)][1] - pts[k - 1][1]) / ((pts[Math.min(N, k + 1)][0] - pts[k - 1][0]) || 1);
+      const shift = Math.max(-0.18, Math.min(0.18, slope * 0.25));
+      const cx = pts[k][0] - nrm[k][0] * w * (0.28 + shift), cy = pts[k][1] - nrm[k][1] * w * (0.28 + shift);
+      const ang = Math.atan2(pts[Math.min(N, k + 1)][1] - pts[k - 1][1], pts[Math.min(N, k + 1)][0] - pts[k - 1][0]);
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
+      const cg = ctx.createRadialGradient(-rr * 0.25, -rr * 0.25, rr * 0.1, 0, 0, rr * 1.1);
+      cg.addColorStop(0, "rgba(92,112,136,.42)"); cg.addColorStop(0.55, "rgba(40,52,68,.45)"); cg.addColorStop(1, "rgba(10,15,22,.2)");
+      ctx.beginPath(); ctx.ellipse(0, 0, rr * 1.2, rr * 0.82, 0, 0, Math.PI * 2);
+      ctx.fillStyle = cg; ctx.fill();
+      ctx.strokeStyle = "rgba(150,176,200,.20)"; ctx.lineWidth = 0.7; ctx.stroke();
+      ctx.restore();
     }
     if (gripR > 0) {
       ctx.beginPath(); ctx.arc(x3, y3, gripR, 0, Math.PI * 2);
@@ -1205,6 +1290,7 @@
       ctx.strokeStyle = "rgba(56,189,248,0.2)"; ctx.lineWidth = 2.5; ctx.stroke();
     }
     ctx.restore();
+    (kb.tipLog = kb.tipLog || [])[i] = [pts[N][0], pts[N][1]];
   }
 
   function kbDraw(sec) {
@@ -1214,9 +1300,19 @@
     fg.setTransform(dpr, 0, 0, dpr, 0, 0); fg.clearRect(0, 0, w, h);
 
     const mob = w < 520;
-    const hubX = w * 0.5 + kb.swX, hubY = (mob ? 70 : 80) + kb.swY;
+    const hubX = w * 0.5 + kb.swX, hubY = (mob ? 44 : 52) + kb.swY; // roots tucked behind the sphere
     const drag = Math.max(-40, Math.min(40, -kb.vx * 0.18));
-    const rgb = KB_COL[kb.headMood] || KB_COL.open;
+
+    // bulges advance
+    kb.bulges = kb.bulges || [];
+    if (kb.nextBulgeT == null) kb.nextBulgeT = sec + 0.6;
+    if (sec > kb.nextBulgeT) {
+      kb.nextBulgeT = sec + 0.4 + Math.random() * 0.5;
+      const arm = Math.floor(Math.random() * 8);
+      kb.bulges.push({ arm, t: arm === kb.armIdx && kb.cur ? 0.06 : 0.94, dir: arm === kb.armIdx && kb.cur ? 1 : -1, amp: 0.55 + Math.random() * 0.35, life: 1 });
+    }
+    const dts = Math.min(0.05, kb.lastDrawSec ? sec - kb.lastDrawSec : 0.016); kb.lastDrawSec = sec;
+    kb.bulges = kb.bulges.filter((b) => { b.t += dts * 0.55 * b.dir; if (b.t <= -0.05 || b.t >= 1.05) b.life -= dts * 3; return b.life > 0; });
 
     if (kb.cur && (kb.phase === "REACH" || kb.phase === "GRAB" || kb.phase === "LIFT" || kb.phase === "RETURN" || kb.phase === "PLACE")) {
       const gx = kb.sx, gy = h - 1, gr = fg.createRadialGradient(gx, gy, 0, gx, gy, 34);
@@ -1225,28 +1321,33 @@
       fg.fillStyle = "rgba(125,211,252,0.9)"; fg.fillRect(gx - 16, gy - 1, 32, 2); fg.restore();
     }
 
+    // Octo-Deck-like radial spread: arms leave the head sideways/down and curl to rest tips
     const anchors = [
-      { ox: -28, oy: -4, tx: w * 0.08, ty: h * 0.42, side: -1, mood: "win",  ph: 0.0 },
-      { ox: -22, oy:  2, tx: w * 0.21, ty: h * 0.62, side: -1, mood: "win",  ph: 1.1 },
-      { ox: -14, oy:  6, tx: w * 0.30, ty: h * 0.78, side: -1, mood: "win",  ph: 2.3 },
-      { ox:  -6, oy:  8, tx: w * 0.42, ty: h * 0.76, side: -1, mood: "open", ph: 3.1 },
-      { ox:   6, oy:  8, tx: w * 0.58, ty: mob ? h * 0.44 : h * 0.56, side:  1, mood: "open", ph: 4.0 },
-      { ox:  14, oy:  6, tx: w * 0.70, ty: h * 0.78, side:  1, mood: "loss", ph: 4.9 },
-      { ox:  22, oy:  2, tx: w * 0.79, ty: h * 0.62, side:  1, mood: "loss", ph: 5.7 },
-      { ox:  28, oy: -4, tx: w * 0.88, ty: h * 0.42, side:  1, mood: "loss", ph: 0.6 },
+      { ang: 196, len: 0.40, tx: w * 0.06, ty: h * 0.40, side: -1, ph: 0.0 },
+      { ang: 166, len: 0.36, tx: w * 0.20, ty: h * 0.66, side: -1, ph: 1.1 },
+      { ang: 140, len: 0.34, tx: w * 0.31, ty: h * 0.84, side: -1, ph: 2.3 },
+      { ang: 112, len: 0.32, tx: w * 0.42, ty: h * 0.80, side: -1, ph: 3.1 },
+      { ang: 68,  len: 0.32, tx: w * 0.58, ty: mob ? h * 0.50 : h * 0.62, side:  1, ph: 4.0 },
+      { ang: 40,  len: 0.34, tx: w * 0.69, ty: h * 0.84, side:  1, ph: 4.9 },
+      { ang: 14,  len: 0.36, tx: w * 0.80, ty: h * 0.66, side:  1, ph: 5.7 },
+      { ang: -16, len: 0.40, tx: w * 0.94, ty: h * 0.40, side:  1, ph: 0.6 },
     ];
 
     const dur = KB_DUR[kb.phase] || 500;
     const u = Math.min(1, kb.phaseT / dur);
     const activePhase = kb.cur && kb.phase !== "IDLE";
+    const hr = (mob ? 74 : 88) * 0.47;
+    const breath = kb.breath || 0;
 
     for (let i = 0; i < 8; i++) {
       const a = anchors[i];
-      const x0 = hubX + a.ox, y0 = hubY + a.oy;
-      const idleX = a.tx + kb.swX * 0.55 + drag * (0.6 + Math.abs(a.ox) / 40) + Math.sin(sec * 1.4 + a.ph) * 7;
-      const idleY = a.ty + Math.cos(sec * 1.2 + a.ph) * 5;
+      const ar = a.ang * Math.PI / 180;
+      const x0 = hubX + Math.cos(ar) * hr * 0.55, y0 = hubY + Math.sin(ar) * hr * 0.55;
+      let idleX = a.tx + kb.swX * 0.55 + drag * (0.6 + Math.abs(Math.cos(ar))) + Math.sin(sec * 1.4 + a.ph) * 7;
+      let idleY = a.ty + Math.cos(sec * 1.2 + a.ph) * 6;
+      // breathing: relax idle tips ~25% toward head
+      idleX += (hubX - idleX) * breath * 0.25; idleY += (hubY - idleY) * breath * 0.25;
       const isAct = activePhase && i === kb.armIdx;
-      const aRgb = KB_COL[a.mood] || rgb;
 
       let tx = idleX, ty = idleY, gripR = 0;
       if (isAct) {
@@ -1270,27 +1371,18 @@
         }
       }
 
-      const dx = tx - x0, dy = ty - y0;
-      const wave = Math.sin(sec * 2.0 + a.ph) * (isAct ? 4 : 9);
-      const c1x = x0 + dx * 0.28 + a.side * (isAct ? 32 : 28);
-      const c1y = y0 + dy * 0.42 + (isAct ? 34 : 28) + wave;
-      const c2x = x0 + dx * 0.74 - a.side * (isAct ? 12 : 14);
-      const c2y = y0 + dy * 0.78 - (isAct ? 24 : 18) - wave * 0.6;
+      const dx = tx - x0, dy = ty - y0, len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+      const bow1 = a.side * (isAct ? 30 : 40), bow2 = -a.side * (isAct ? 14 : 26);
+      const c1x = x0 + ux * len * 0.32 + nx * bow1;
+      const c1y = y0 + uy * len * 0.32 + ny * bow1 + (isAct ? 10 : 6);
+      const c2x = x0 + ux * len * 0.72 + nx * bow2;
+      const c2y = y0 + uy * len * 0.72 + ny * bow2;
 
       const ctx = isAct ? fg : bg;
-      kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, tx, ty, isAct ? (KB_COL[kb.cur.mood] || rgb) : aRgb, isAct, sec, gripR);
-
-      // Multitasking idle arm props (hidden cleanly whenever that arm is actively grabbing!)
-      if (!isAct && i === 0 && !mob) {
-        const pulse = 0.55 + 0.35 * Math.sin(sec * 3.1);
-        bg.save();
-        bg.beginPath(); bg.arc(tx, ty, 3.0, 0, Math.PI * 2);
-        bg.fillStyle = "rgba(56,189,248," + pulse.toFixed(2) + ")"; bg.fill();
-        bg.beginPath(); bg.arc(tx, ty, 6.5, 0, Math.PI * 2);
-        bg.fillStyle = "rgba(56,189,248," + (pulse * 0.28).toFixed(2) + ")"; bg.fill();
-        bg.restore();
-      }
+      kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, tx, ty, null, isAct, sec, gripR, i);
     }
+    window.__kbMotion = { tips: (kb.tipLog || []).map((t) => t ? [Math.round(t[0]), Math.round(t[1])] : null), bulges: kb.bulges.length, breath: +(kb.breath || 0).toFixed(2), strain: +(kb.strain || 0).toFixed(2), swY: +kb.swY.toFixed(1), lookX: +kb.lookX.toFixed(2), lookY: +kb.lookY.toFixed(2), phase: kb.phase };
   }
 
   function kbAv(it) {
