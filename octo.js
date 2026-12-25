@@ -1,4 +1,4 @@
-/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=118) */
+/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=120) */
 (function () {
   "use strict";
   const HL_ICON = "https://app.hyperliquid.xyz/coins/";
@@ -150,6 +150,7 @@
     const tb = q("odToolbar");
     if (tb) tb.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
+      const vm = b.getAttribute("data-vm"); if (vm && window.setDeskViewMode) { window.setDeskViewMode(vm); return; }
       if (b.id === "odFsBtn") { setFs(true); return; }
       const v = b.getAttribute("data-odv"); if (!v) return;
       saveView(v); st.fs = false; applyView();
@@ -168,6 +169,11 @@
       '<div class="od-toolbar" id="odToolbar" role="group" aria-label="Octo Deck Ansicht">' +
         '<button type="button" class="od-tb" data-odv="cockpit">Cockpit</button>' +
         '<button type="button" class="od-tb" data-odv="karten">Karten</button>' +
+        '<div class="vm-seg od-vm-seg" id="odVmToggle" role="group" aria-label="Ansicht umschalten">' +
+          '<button type="button" class="vm-btn on on-live" data-vm="LIVE" aria-pressed="true">LIVE</button>' +
+          '<button type="button" class="vm-btn" data-vm="PAPER" aria-pressed="false">PAPER</button>' +
+        '</div>' +
+        '<span class="od-vm-hint">Ansicht · /mode in Telegram</span>' +
         '<button type="button" class="od-tb od-tb-fs" id="odFsBtn" aria-label="Vollbild">\u2922 Vollbild</button>' +
       "</div>" +
       '<div class="od-scale-box" id="odScaleBox">' +
@@ -199,7 +205,7 @@
             "</div>" +
             '<div class="od-arena" id="odArena">' +
               '<div class="od-head-wrap" id="odHeadWrap"><div class="od-head-aura"></div>' +
-                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=118" alt="" decoding="async">' +
+                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=120" alt="" decoding="async">' +
                 '<svg class="od-eyes" viewBox="0 0 360 360" aria-hidden="true">' +
                   '<g id="odEyeL" transform="translate(148,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
                   '<g id="odEyeR" transform="translate(212,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
@@ -260,7 +266,7 @@
   }
 
   function syncVault(ctx) {
-    const closed = ((ctx && ctx.d && ctx.d.closed_list) || []).slice(0, 50);
+    const closed = ((ctx && ctx.closed) || (ctx && ctx.d && ctx.d.closed_list) || []).slice(0, 50);
     const key = closed.map((c) => c.id + ":" + c.closed_at).join(",");
     if (key === st.vaultKey) return;
     st.vaultKey = key;
@@ -277,15 +283,15 @@
 
   function updateDom(ctx) {
     if (!st.root || !ctx || !ctx.d) return;
-    const d = ctx.d, r = ctx.r || d.risk || {}, pos = ctx.pos || [], closed = d.closed_list || [], sigs = d.signals || [];
-    const openPnl = pos.reduce((a, p) => a + Number(p.pnl_usd || 0), 0);
-    const realizedEq = Number(r.perps_cash || 0) + Number(r.meme_cash || 0) + Number(r.hip3_cash || 0);
-    const eqLive = realizedEq + openPnl;
-    const baseEq = realizedEq - Number(r.total_pnl || 0);
-    const totPnl = Number(r.total_pnl || 0) + openPnl;
-    const modeStr = String(d.mode || "PAPER").toLowerCase();
-
-    const rmEl = q("odRunMode"); if (rmEl) rmEl.textContent = "octo deck · " + modeStr + " run";
+    const d = ctx.d, r = ctx.r || d.risk || {}, pos = ctx.pos || [], closed = ctx.closed || d.closed_list || [], sigs = d.signals || [];
+    const vm = String(ctx.viewMode || (window.getDeskViewMode ? window.getDeskViewMode() : "LIVE")).toUpperCase();
+    const openPnl = ctx.openPnl != null ? Number(ctx.openPnl) : pos.reduce((a, p) => a + Number(p.pnl_usd || 0), 0);
+    const realizedEq = ctx.realizedEq != null ? Number(ctx.realizedEq) : Number(r.perps_cash || 0);
+    const eqLive = ctx.eqLive != null ? Number(ctx.eqLive) : (realizedEq + openPnl);
+    const baseEq = vm === "LIVE" ? realizedEq : Number(r.session_start_cash || realizedEq || 0);
+    const closedPnl = closed.reduce((a, c) => a + Number(c.pnl_usd || 0), 0);
+    const totPnl = closedPnl + openPnl;
+    const rmEl = q("odRunMode"); if (rmEl) rmEl.textContent = "octo deck · " + vm.toLowerCase() + " ansicht";
     const clkEl = q("odClk"); if (clkEl) clkEl.textContent = new Date().toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " CET";
     const eqEl = q("odEqVal"); if (eqEl) eqEl.textContent = usd(eqLive);
     const dlEl = q("odEqDelta");
@@ -293,10 +299,10 @@
     const frEl = q("odEqFrom"); if (frEl) frEl.textContent = "from " + usd(baseEq) + " · 24/7 " + susd(r.session_pnl || 0);
 
     const wins = closed.filter((c) => Number(c.pnl_usd || 0) > 0).length;
-    const totalTr = Number(r.trades || closed.length);
-    const wr = r.win_rate != null ? Math.round(Number(r.win_rate)) : (closed.length ? Math.round(100 * wins / closed.length) : 0);
+    const totalTr = closed.length;
+    const wr = closed.length ? Math.round(100 * wins / closed.length) : 0;
     const maxHold = Number(r.max_perps || 10);
-    const wEl = q("odWon"); if (wEl) wEl.innerHTML = (r.win_rate != null && totalTr ? Math.round(totalTr * wr / 100) : wins) + "<small>/" + totalTr + "</small>";
+    const wEl = q("odWon"); if (wEl) wEl.innerHTML = wins + "<small>/" + totalTr + "</small>";
     const wrEl = q("odWr"); if (wrEl) wrEl.textContent = wr + "%";
     const hEl = q("odHold"); if (hEl) hEl.innerHTML = pos.length + "<small>/" + maxHold + "</small>";
 
@@ -422,7 +428,7 @@
       const pct = p.roe != null && isFinite(p.roe) ? Number(p.roe) : (Number(p.pnl_usd || 0) / Math.max(1, margin) * 100);
       return { sym: p.market, obj: p, pnl: Number(p.pnl_usd || 0), pct, open: true };
     });
-    const closed = ((ctx.d.closed_list || []).slice(0, Math.max(0, 10 - pos.length))).map((c) => {
+    const closed = (((ctx.closed || ctx.d.closed_list || [])).slice(0, Math.max(0, 10 - pos.length))).map((c) => {
       const margin = c.size_usd && c.lev ? c.size_usd / c.lev : (c.size_usd || 100);
       const pct = Number(c.pnl_usd || 0) / Math.max(1, margin) * 100;
       return { sym: c.market, obj: c, pnl: Number(c.pnl_usd || 0), pct, open: false };
@@ -458,8 +464,9 @@
           "</div>" +
           '<div class="od-race-pnl" style="color:' + (isPos ? "#22e58b" : "#ff4769") + '">' + susd(rw.pnl) + "</div>" +
         "</div>";
-      if (idx === Math.min(3, rows.length - 1) && ctx.d.closed_list && ctx.d.closed_list[0]) {
-        const lc = ctx.d.closed_list[0], lp = Number(lc.pnl_usd || 0);
+      const _cl0 = (ctx.closed || ctx.d.closed_list || [])[0];
+      if (idx === Math.min(3, rows.length - 1) && _cl0) {
+        const lc = _cl0, lp = Number(lc.pnl_usd || 0);
         html += '<div class="od-race-banner' + (lp < 0 ? " neg" : "") + '">' + esc(cleanSym(lc.market)) + " CLOSED " + susd(lp) + "</div>";
       }
     });
@@ -1139,7 +1146,7 @@
         drop = p < 0.5 ? Math.sin(p / 0.5 * Math.PI / 2) : Math.max(0, 1 - (p - 0.5) / 0.5);
         if (p >= 0.5 && !B.hit) {
           B.hit = true;
-          const closed = (st.ctx && st.ctx.d && st.ctx.d.closed_list) || [];
+          const closed = (st.ctx && (st.ctx.closed || (st.ctx.d && st.ctx.d.closed_list))) || [];
           if (closed.length && vaultB) {
             const c = closed[Math.floor(Math.random() * Math.min(12, closed.length))];
             st.fallers.push({ x: 0.46, y: 0.30, vy: 0.2, info: iconInfo(c.market, c, st.ctx), pnl: Number(c.pnl_usd || 0), life: 1.6 });
@@ -1230,7 +1237,7 @@
     // Spawn real pills gliding along the tentacles
     if (S > st.nextPillT && st.ctx && st.ctx.d) {
       st.nextPillT = S + 1.6 + Math.random() * 1.4;
-      const closed = st.ctx.d.closed_list || [], pos = st.ctx.pos || [], wl = st.ctx.watchItems || [];
+      const closed = st.ctx.closed || st.ctx.d.closed_list || [], pos = st.ctx.pos || [], wl = st.ctx.watchItems || [];
       const arm = Math.floor(Math.random() * 8);
       if (arm === 7 && closed.length) {
         const c = closed[Math.floor(Math.random() * Math.min(14, closed.length))];

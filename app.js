@@ -308,6 +308,9 @@
       });
     });
     let rsz = 0; window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { layoutActivity(); layoutTicker(); }, 150); });
+    const vmt = $("#vmtoggle");
+    if (vmt) vmt.onclick = (e) => { const b = e.target.closest(".vm-btn[data-vm]"); if (b) setViewMode(b.dataset.vm); };
+    syncViewButtons();
     uiBuilt = true;
   }
   function clock() { $("#clock").innerHTML = new Date().toLocaleTimeString("de-DE", { timeZone: TZ, hour12: false }) + "<small>Europe/Berlin</small>"; }
@@ -513,7 +516,7 @@
     const label = a.label || a.agent || "?";
     const head = `<div class="schh"><span class="sbadge">${botHead(a.agent, col, 26)}</span><b>${esc(label)}</b>` +
       (a.trades != null ? `<span class="mut">${a.trades} Trade${a.trades === 1 ? "" : "s"}</span>` : "") + `<span class="snet num ${cls(net)}">${susd(net)}</span></div>`;
-    if (!cv.length) return `<div class="scard${big ? " big" : ""}">${head}<div class="mut" style="padding:18px 4px">Noch keine geschlossenen Paper-Trades.</div></div>`;
+    if (!cv.length) return `<div class="scard${big ? " big" : ""}">${head}<div class="mut" style="padding:18px 4px">${viewMode === "LIVE" ? "Noch keine geschlossenen Live-Trades." : "Noch keine geschlossenen Paper-Trades."}</div></div>`;
     const pts = [[cv[0][0], 0]].concat(cv);
     let t0 = pts[0][0], t1 = pts[pts.length - 1][0]; if (t1 <= t0) t1 = t0 + 1;
     let lo = Math.min(0, ...pts.map((p) => p[1])), hi = Math.max(0, ...pts.map((p) => p[1]));
@@ -627,7 +630,7 @@
   function stratSvg(list) {
     // GB-120: each card is an inline <svg> built by curveCard (gradient line, area, bot head)
     for (const k in stratHover) delete stratHover[k];
-    if (!list.some((a) => (a.curve || []).length)) return '<div class="mut" style="padding:12px 4px">Noch keine geschlossenen Paper-Trades.</div>';
+    if (!list.some((a) => (a.curve || []).length)) return '<div class="mut" style="padding:12px 4px">' + (viewMode === "LIVE" ? "Noch keine geschlossenen Live-Trades." : "Noch keine geschlossenen Paper-Trades.") + '</div>';
     const tot = list.reduce((s, a) => s + Number(a.net || 0), 0), n = list.reduce((s, a) => s + (a.trades || 0), 0);
     const all = { agent: "all", label: "Gesamt · alle Strategien", curve: combinedCurve(list), net: tot, trades: n };
     return '<div class="sgrid">' + curveCard(all, 0, true) + list.map((a, i) => curveCard(a, i + 1, false)).join("") + "</div>";
@@ -671,7 +674,7 @@
       '<td class="r">' + usd(a.fees) + '</td><td class="r">' + tr(a.best) + '</td><td class="r">' + tr(a.worst) + "</td></tr>").join("");
     const tot = list.reduce((s, a) => ({ n: s.n + a.trades, net: s.net + a.net, fees: s.fees + a.fees }), { n: 0, net: 0, fees: 0 });
     const table = list.length ? '<table class="stab"><tr><th>Strategie</th><th class="r">Trades</th><th class="r">Treffer</th><th class="r">Ø R</th><th class="r">Netto</th><th class="r">Gebühren</th><th class="r">Bester</th><th class="r">Schlechtester</th></tr>' + rows +
-      '<tr class="sum"><td><b>Gesamt</b></td><td class="r">' + tot.n + '</td><td></td><td></td><td class="r ' + cls(tot.net) + '">' + susd(tot.net) + '</td><td class="r">' + usd(tot.fees) + "</td><td></td><td></td></tr></table>" : '<div class="mut" style="padding:8px 4px">Noch keine geschlossenen Paper-Trades.</div>';
+      '<tr class="sum"><td><b>Gesamt</b></td><td class="r">' + tot.n + '</td><td></td><td></td><td class="r ' + cls(tot.net) + '">' + susd(tot.net) + '</td><td class="r">' + usd(tot.fees) + "</td><td></td><td></td></tr></table>" : '<div class="mut" style="padding:8px 4px">' + (viewMode === "LIVE" ? "Noch keine geschlossenen Live-Trades." : "Noch keine geschlossenen Paper-Trades.") + '</div>';
     const sh = st.shadow || {}; const sr = (x) => x == null ? "–" : rr(x) + "R";
     const card = (title, o, body) => '<div class="shc"><div class="shh"><b>' + title + '</b> <span class="tag">' + esc((o && o.mode) || "–") + "</span></div>" + body + "</div>";
     const prot = (title, o) => card(title, o, o ? '<div class="mut">' + esc(o.cfg || "") + "</div><div>" + o.triggers + " Auslöser · " + o.done + " ausgewertet · " + o.open + ' offen</div><div>Summe <b class="' + cls(o.sum_r) + '">' + sr(o.sum_r) + '</b> <span class="mut">(gerettet minus verloren)</span></div>' : '<div class="mut">–</div>');
@@ -691,8 +694,11 @@
     const d = D(), r = d.risk || {}, mode = (tick && tick.mode) || d.mode;
     const pos = positions();
     const openPnl = pos.reduce((a, p) => a + (p.pnl_usd || 0), 0);
-    const realizedEq = (r.perps_cash || 0) + (r.meme_cash || 0) + (r.hip3_cash || 0);
+    const realizedEq = viewMode === "LIVE"
+      ? Number(r.perps_cash || 0)
+      : Number(r.paper_perps_cash != null ? r.paper_perps_cash : (r.perps_cash || 0));
     const eqLive = realizedEq + openPnl;
+    syncViewButtons();
     const s0 = d.session_start_ts, s1 = d.session_end_ts, now = Date.now() / 1000;
     const startCash = (r.session_start_cash || 0) + ((d.risk || {}).meme_cash != null ? 0 : 0);
     const st = sessionTrades(); const wins = st.filter((c) => c.pnl_usd > 0).length;
@@ -702,7 +708,7 @@
     // header
     tween($("#payroll"), realizedEq, usd); /* GB-153: no green/red flash at the top */
     tween($("#eqlive"), eqLive, usd); setHTML($("#eqd"), `<span class="${cls(openPnl)}">${susd(openPnl)}</span>`);
-    const nightPnl = r.session_pnl;
+    const nightPnl = st.reduce((a, c) => a + Number(c.pnl_usd || 0), 0) + openPnl;
     setHTML($("#stats"), [["24/7 P&L", `<span class="${cls(nightPnl)}">${susd(nightPnl)}</span>`], ["Win rate", st.length ? Math.round(100 * wins / st.length) + "%" : "–"],
       ["Trades", st.length], ["Open", `<span class="${pos.length ? "org" : ""}">${pos.length}</span>`], ["Blocked", `<span class="${blocked ? "neg" : ""}">${blocked}</span>`], ["Headlines", heads]]
       .map(([a, b]) => `<div class="stat"><span>${a}</span><b class="num">${b}</b></div>`).join(""));
@@ -809,10 +815,10 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div><div class="kb-aura"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=118" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=118" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=118" alt="" decoding="async">' +
-          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=118" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=120" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=120" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=120" alt="" decoding="async">' +
+          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=120" alt="" decoding="async">' +
           '<svg class="kb-eyes" viewBox="0 0 360 360" aria-hidden="true"><defs>' +
             '<radialGradient id="kbEyeG" cx="45%" cy="38%" r="70%"><stop offset="0" stop-color="#2a3442"/><stop offset=".55" stop-color="#07090d"/><stop offset="1" stop-color="#000"/></radialGradient>' +
             '<clipPath id="kbFace"><circle cx="180" cy="178" r="146"/></clipPath></defs>' +
@@ -1589,7 +1595,9 @@
       if (isOcto) {
         window.OctoDeck.mount(odEl);
         window.OctoDeck.setActive(true);
-        window.OctoDeck.update({ d, pos, st, r: d.risk || {}, candles: lastCandles, spark, sel, watchItems: kbWatchItems(d, pos), coinImg, LOGOS, AG_NAME });
+        const _r = d.risk || {}, _op = pos.reduce((a, p) => a + (p.pnl_usd || 0), 0);
+        const _req = viewMode === "LIVE" ? Number(_r.perps_cash || 0) : Number(_r.paper_perps_cash != null ? _r.paper_perps_cash : (_r.perps_cash || 0));
+        window.OctoDeck.update({ d, pos, st, closed: closedList(d), viewMode, realizedEq: _req, eqLive: _req + _op, openPnl: _op, r: _r, candles: lastCandles, spark, sel, watchItems: kbWatchItems(d, pos), coinImg, LOGOS, AG_NAME });
         const av0 = d.agent_view || [], ins0 = d.schedule && d.schedule.inside;
         $("#onshift").innerHTML = '<span class="dot" style="' + (ins0 ? "" : "background:#5a5f68;box-shadow:none") + '"></span>' + av0.filter((a) => a.enabled && a.status !== "off" && a.status !== "off shift").length + " on shift";
         return;
@@ -1761,13 +1769,13 @@
         <td class="r num">${usd(p.size_usd)}</td><td class="r num">${px(p.entry)}</td><td class="r num">${px(p.mark)}</td><td class="r num neg">${px(p.stop)}</td><td class="r num pos">${p.tp1 ? px(p.tp1) + (p.tp1_done ? " ✓" : "") : "–"}</td>
         <td class="r num org">${p.liq ? (p.mode === "LIVE" ? "" : "≈") + px(p.liq) : "–"}</td><td class="r num ${cls(p.pnl_usd)}">${susd(p.pnl_usd)} ${p.roe != null ? "(" + sp(p.roe, 1) + ")" : ""}</td>
         <td><a class="mut" target="_blank" rel="noopener" href="${p.kind !== "meme" ? hlUrl(p.market) : "https://dexscreener.com/solana/" + encodeURIComponent(p.mint || "")}">↗</a></td></tr>`).join("")}</table>`
-        : `<div class="empty">Keine offenen Positionen.</div>`;
+        : `<div class="empty">${viewMode === "LIVE" ? "Keine offenen Live-Positionen · Trockenlauf läuft im Hintergrund" : "Keine offenen Paper-Positionen."}</div>`;
     } else if (tabPos === "hist") {
-      const cl = d.closed_list || [];
+      const cl = closedList(d);
       h = cl.length ? `<table><tr><th>Closed</th><th>Coin</th><th>Agent</th><th class="r">Entry</th><th class="r">Exit</th><th class="r">Size</th><th class="r">R</th><th>Rule</th><th class="r">PnL</th></tr>${cl.map((c) => `<tr data-s="${esc(c.kind === "meme" ? (c.mint || "") : c.market)}" style="cursor:pointer">
         <td class="num">${dt(c.closed_at)}</td><td>${coin(c.market, false, c)} <b class="${c.side === "long" ? "pos" : "neg"}">${c.side === "long" ? "Long" : "Short"}</b> ${esc(c.market)} ${esc(c.lev || 1)}x <span class="tag ${esc(c.mode)}">${esc(c.mode)}</span></td>
         <td class="mut">${esc(AG_NAME[c.agent] || c.agent)}</td><td class="r num">${px(c.entry)}</td><td class="r num">${px(c.exit)}</td><td class="r num">${usd(c.size_usd)}</td><td class="r num ${cls(c.r_mult)}">${c.r_mult == null ? "–" : Number(c.r_mult).toFixed(2) + "R"}</td>
-        <td class="why">${esc(c.reason)}</td><td class="r num ${cls(c.pnl_usd)}">${susd(c.pnl_usd)}</td></tr>`).join("")}</table>` : `<div class="empty">Saubere Historie: noch kein geschlossener Trade.</div>`;
+        <td class="why">${esc(c.reason)}</td><td class="r num ${cls(c.pnl_usd)}">${susd(c.pnl_usd)}</td></tr>`).join("")}</table>` : `<div class="empty">${viewMode === "LIVE" ? "Noch keine geschlossenen Live-Trades." : "Noch keine geschlossenen Paper-Trades."}</div>`;
     } else if (tabPos === "sig") {
       const ss = d.signals || [];
       h = ss.length ? `<table><tr><th>Zeit</th><th>Agent</th><th>Setup</th><th>Ergebnis</th></tr>${ss.map((s) => `<tr><td class="num">${dt(s.ts)}</td><td><b>${esc(AG_NAME[s.agent] || s.agent)}</b></td><td>${esc(s.side)} ${coin(s.market, false, s)} ${esc(s.market)} <span class="why">${esc(s.why)}</span></td><td><span class="tag ${s.verdict}">${s.verdict === "go" ? "taken" : s.verdict === "observe" ? "shadow" : "blocked"}</span> <span class="why">${esc(s.reason)}</span></td></tr>`).join("")}</table>`
@@ -1787,7 +1795,8 @@
     $("#ptable").onclick = (e) => { if (e.target.closest("a")) return; const tr = e.target.closest("[data-s]"); if (!tr || !tr.dataset.s) return; sel = tr.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     $("#pcount").textContent = `${pos.length} open`;
     const margin = pos.filter((p) => p.kind === "perp").reduce((a, p) => a + (p.size_usd || 0) / (p.lev || 1), 0);
-    $("#pfoot").innerHTML = `<span>Account equity <b>${usd(eqLive)}</b></span><span>Margin used <b>${r.perps_cash ? Math.round(100 * margin / r.perps_cash) : 0}%</b></span><span>Unrealized <b class="${cls(openPnl)}">${susd(openPnl)}</b></span>`;
+    const baseCash = viewMode === "LIVE" ? Number(r.perps_cash || 0) : Number(r.paper_perps_cash != null ? r.paper_perps_cash : (r.perps_cash || 0));
+    $("#pfoot").innerHTML = `<span>Account equity (${viewMode}) <b>${usd(eqLive)}</b></span><span>Margin used <b>${baseCash ? Math.round(100 * margin / baseCash) : 0}%</b></span><span>Unrealized <b class="${cls(openPnl)}">${susd(openPnl)}</b></span>`;
   }
 
   function renderGrid(st, d) {
