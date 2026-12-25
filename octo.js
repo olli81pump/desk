@@ -174,7 +174,7 @@
       '<button type="button" class="od-fs-close" id="odFsClose" aria-label="Schlie\u00dfen">\u00d7</button>' +
       '<div class="od-deck" id="odDeck">' +
         '<div class="od-bar">' +
-          '<div class="od-brand"><span class="od-mark"><i></i><i></i></span><b>Grok Bot</b><span id="odRunMode">octo deck · paper run</span></div>' +
+          '<div class="od-brand"><span class="od-mark"><i></i><i></i></span><b>Grok Bot</b><span id="odRunMode">octo deck · –</span></div>' +
           '<div class="od-bar-r"><span class="od-clk od-mono" id="odClk">--:--:-- CET</span><span class="od-arms-tag"><i></i>ALL ARMS ON</span></div>' +
         "</div>" +
         '<div class="od-hero">' +

@@ -255,8 +255,8 @@
         <div class="tw" id="ptable"></div><div class="pfoot num" id="pfoot"></div></div>
       <div class="card"><div class="tabs"><span class="t on">Trades</span><span class="t">24/7</span><span class="r num" id="wl"></span></div><div class="grid24" id="grid"></div><div class="pfoot num" id="gfoot"></div></div>
     </div>
-    <div class="card strat"><div class="tabs"><span class="t on">Strategien · Kapitalkurve netto nach Gebühren (Paper)</span></div><div id="strat"></div></div>
-    <div class="foot">olli81 Trading Desk · Perps &amp; Meme desk · Hyperliquid-Agent / Jupiter · PAPER bis /mode live + Bestätigung in Telegram · Charts: TradingView Lightweight Charts™</div>
+    <div class="card strat"><div class="tabs"><span class="t on">Strategien · Kapitalkurve netto nach Gebühren</span></div><div id="strat"></div></div>
+    <div class="foot">olli81 Trading Desk · Perps &amp; Meme desk · Hyperliquid-Agent / Jupiter · Modus: /mode live · /mode paper in Telegram · Charts: TradingView Lightweight Charts™</div>
     <div class="tick"><div class="in num" id="ticker"></div></div>`;
     $("#tfs").innerHTML = Object.keys(TF_MS).map((k) => `<button class="btn ${k === tf ? "on" : ""}" data-tf="${k}">${k}</button>`).join("") + `<span class="mut" style="margin-left:10px;font-size:12px">ƒx EMA · VWAP · BB · RSI</span>`;
     $("#tfs").onclick = (e) => { const b = e.target.closest("[data-tf]"); if (!b) return; tf = b.dataset.tf; localStorage.setItem("desk_tf", tf);
