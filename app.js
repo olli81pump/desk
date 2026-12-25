@@ -7,7 +7,7 @@
   const LS_KEY = "desk_data_path";
   const HL = "https://api.hyperliquid.xyz/info";
   const TF_MS = { "1m": 60e3, "5m": 300e3, "15m": 900e3, "1h": 3600e3, "4h": 14400e3, "1d": 86400e3 };
-  const AG_NAME = { chief: "CHIEF", guard: "GUARD", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memeperp: "MEME PERP", aktienperp: "AKTIEN PERP", memessniff: "MEMES SNIFF", hip3new: "HIP-3 NEW" };
+  const AG_NAME = { chief: "CHIEF", guard: "GUARD", donchian: "DONCHIAN 1D", squeeze: "SQUEEZE 4H", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memeperp: "MEME PERP", aktienperp: "AKTIEN PERP", memessniff: "MEMES SNIFF", hip3new: "HIP-3 NEW" };
   const ngLine = (d) => { const g = d.news_guard; if (!g || !g.line) return "";
     return '<div class="why" style="margin:4px 4px 0">' + (g.macro_active ? '<b class="org">NEWS-Guard</b>: ' : "<b>NEWS-Guard</b>: ") + esc(g.line) + "</div>"; };
   const mpWatchLine = (d) => { const m = d.memeperp; if (!m || !(m.watch || []).length) return "";
@@ -209,7 +209,14 @@
   function build() {
     $("#app").innerHTML = `
     <div class="hdr">
-      <div><div class="brand"><span class="logo">${LOGO}</span><span>olli81</span><span class="sub">Trading Desk</span></div></div>
+      <div><div class="brand"><span class="logo">${LOGO}</span><span>olli81</span><span class="sub">Hyperliquid Desk</span></div></div>
+      <div class="vm-wrap">
+        <div class="vm-seg" id="vmtoggle" role="group" aria-label="Ansicht umschalten">
+          <button type="button" class="vm-btn on on-live" data-vm="LIVE" aria-pressed="true">LIVE</button>
+          <button type="button" class="vm-btn" data-vm="PAPER" aria-pressed="false">PAPER</button>
+        </div>
+        <div class="vm-hint">Ansicht · echter Modus: /mode live | /mode paper in Telegram</div>
+      </div>
       <div class="clock num" id="clock">--:--:--<small>Europe/Berlin</small></div>
     </div>
     <div class="hrow">
@@ -236,7 +243,7 @@
         <div class="posline num" id="posline"></div>
       </div>
       <div class="rcol">
-        <div class="card"><div class="tabs" id="rtabs"><span class="t on" data-t="perps">Perps</span><span class="t" data-t="tokens">Tokens</span><span class="t" data-t="regime">Regime</span></div><div class="tw" id="perps"></div></div>
+        <div class="card"><div class="tabs" id="rtabs"><span class="t on" data-t="perps">Perps</span><span class="t" data-t="regime">Regime</span></div><div class="tw" id="perps"></div></div>
         <div class="card"><div class="tabs"><span class="t on">News wire</span><span class="r mut" id="wiren"></span></div><div class="wire" id="wire"></div></div>
       </div>
     </div>
@@ -319,16 +326,36 @@
 
   // ---------------------------------------------------------------- data helpers
   const D = () => state && state.desk;
+  let viewMode = "LIVE"; /* GB-161 v120: default LIVE on every fresh page load, never persisted */
+  function syncViewButtons() {
+    document.querySelectorAll(".vm-btn[data-vm]").forEach((b) => {
+      const m = b.dataset.vm;
+      b.classList.toggle("on", m === viewMode);
+      b.classList.toggle("on-live", m === "LIVE" && viewMode === "LIVE");
+      b.classList.toggle("on-paper", m === "PAPER" && viewMode === "PAPER");
+      b.setAttribute("aria-pressed", m === viewMode ? "true" : "false");
+    });
+  }
+  function setViewMode(m) {
+    viewMode = (String(m || "").toUpperCase() === "PAPER") ? "PAPER" : "LIVE";
+    syncViewButtons();
+    render();
+  }
+  window.setDeskViewMode = setViewMode;
+  window.getDeskViewMode = () => viewMode;
+  function closedList(d) {
+    return ((d && d.closed_list) || []).filter((c) => String(c.mode || "").toUpperCase() === viewMode);
+  }
   function positions() {
     const d = D(); if (!d) return [];
-    return (d.positions || []).map((p0) => { const p = Object.assign({}, p0); const lv = tick && (tick.positions || []).find((x) => x.id === p.id);
+    return (d.positions || []).filter((p0) => String(p0.mode || "").toUpperCase() === viewMode).map((p0) => { const p = Object.assign({}, p0); const lv = tick && (tick.positions || []).find((x) => x.id === p.id);
       if (lv && lv.mark) { p.mark = lv.mark; p.pnl_usd = lv.pnl_usd_live; } else if (p.kind !== "meme" && ctxs[p.market]) { p.mark = ctxs[p.market].mark; const q = p.size_usd / p.entry; p.pnl_usd = (p0.pnl_usd || 0) + q * (p.mark - (p0.mark || p.entry)) * (p.side === "long" ? 1 : -1); }
       p.roe = p.size_usd && p.lev ? p.pnl_usd / (p.size_usd / p.lev) * 100 : null; return p; });
   }
   function markOf(m) { return (tick && tick.marks && tick.marks[m]) || (ctxs[m] && ctxs[m].mark) || ((D() || {}).marks || {})[m]; }
   function perpsList() { const d = D(); if (!d) return []; return [...new Set([...Object.keys((d.watch || {}).perps || {}), ...(d.positions || []).filter((p) => p.kind !== "meme").map((p) => p.market)])]; }
   function sessionTrades() { const d = D(); if (!d) return []; const s0 = d.session_start_ts || 0;
-    return (d.closed_list || []).filter((c) => c.closed_at >= s0).sort((a, b) => a.closed_at - b.closed_at); }
+    return closedList(d).filter((c) => c.closed_at >= s0).sort((a, b) => a.closed_at - b.closed_at); }
   const RM = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const tw = {};
   function tween(el, v, fmt) {
