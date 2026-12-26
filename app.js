@@ -752,7 +752,9 @@
       ["Trades", st.length], ["Open", `<span class="${pos.length ? "org" : ""}">${pos.length}</span>`], ["Blocked", `<span class="${blocked ? "neg" : ""}">${blocked}</span>`], ["Headlines", heads]]
       .map(([a, b]) => `<div class="stat"><span>${a}</span><b class="num">${b}</b></div>`).join(""));
     /* GB-153: top stats row no longer flashes green/red */
-    const perpsNow = (r.perps_cash || 0) + pos.filter((p) => p.kind === "perp").reduce((a, p) => a + (p.pnl_usd || 0), 0);
+    const perpsNow = r.hyperliquid_cash != null
+      ? Number(r.hyperliquid_cash) + pos.filter((p) => p.kind === "perp" || p.kind === "hip3").reduce((a, p) => a + (p.pnl_usd || 0), 0)
+      : (r.perps_cash || 0) + pos.filter((p) => p.kind === "perp").reduce((a, p) => a + (p.pnl_usd || 0), 0);
     const tx = Number(d.session_target_x || 3), x = startCash > 0 ? perpsNow / startCash : null;
     if ($("#progt")) $("#progt").innerHTML = startCash > 0 ? `Perps <b>${x.toFixed(2)}x</b> from ${usd(startCash)} → ${usd(startCash * tx)} (${tx}x) · ${st.length} trade${st.length === 1 ? "" : "s"} · <span class="pos">${wins}W</span>/<span class="neg">${st.length - wins}L</span>` : "Session start cash not set yet";
     if ($("#progb")) $("#progb").style.width = startCash > 0 ? Math.max(0, Math.min(100, (perpsNow - startCash) / (startCash * tx - startCash) * 100)) + "%" : "0";
@@ -1877,7 +1879,7 @@
     setHTML($("#ptable"), h);
     $("#ptable").onclick = (e) => { if (e.target.closest("a")) return; const tr = e.target.closest("[data-s]"); if (!tr || !tr.dataset.s) return; sel = tr.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     $("#pcount").textContent = `${pos.length} open`;
-    const margin = pos.filter((p) => p.kind === "perp").reduce((a, p) => a + (p.size_usd || 0) / (p.lev || 1), 0);
+    const margin = pos.filter((p) => p.kind === "perp" || p.kind === "hip3").reduce((a, p) => a + (p.size_usd || 0) / (p.lev || 1), 0);
     const baseCash = r.hyperliquid_cash != null ? Number(r.hyperliquid_cash) : (viewMode === "LIVE" ? Number(r.perps_cash || 0) : Number(r.paper_perps_cash != null ? r.paper_perps_cash : (r.perps_cash || 0)));
     $("#pfoot").innerHTML = `<span>Account equity (${viewMode}) <b>${usd(eqLive)}</b></span><span>Margin used <b>${baseCash ? Math.round(100 * margin / baseCash) : 0}%</b></span><span>Unrealized <b class="${cls(openPnl)}">${susd(openPnl)}</b></span>`;
   }
