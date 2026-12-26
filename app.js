@@ -731,9 +731,10 @@
     const d = D(), r = d.risk || {}, mode = syncMode(d);
     const pos = positions();
     const openPnl = pos.reduce((a, p) => a + (p.pnl_usd || 0), 0);
-    const realizedEq = viewMode === "LIVE"
-      ? Number(r.perps_cash || 0)
-      : Number(r.paper_perps_cash != null ? r.paper_perps_cash : (r.perps_cash || 0));
+    // GB-172: one unified Hyperliquid Cash (PAPER: unified paper cash, LIVE: real HL balance)
+    const realizedEq = r.hyperliquid_cash != null ? Number(r.hyperliquid_cash)
+      : (viewMode === "LIVE" ? Number(r.perps_cash || 0)
+      : Number(r.paper_perps_cash != null ? r.paper_perps_cash : (r.perps_cash || 0)));
     const eqLive = realizedEq + openPnl;
     const s0 = d.session_start_ts, s1 = d.session_end_ts, now = Date.now() / 1000;
     const startCash = (r.session_start_cash || 0) + ((d.risk || {}).meme_cash != null ? 0 : 0);
@@ -742,7 +743,7 @@
     const blocked = sigS.filter((s) => s.verdict === "skip").length;
     const heads = (d.wire || []).filter((w) => (w.seen || w.ts) >= s0).length;
     // header
-    if ($("#balLabel")) $("#balLabel").textContent = viewMode === "LIVE" ? "Hyperliquid USDC (LIVE)" : "Balance (PAPER)";
+    if ($("#balLabel")) $("#balLabel").textContent = "Hyperliquid Cash";
     if ($("#eqLabel")) $("#eqLabel").textContent = "Equity (" + viewMode + ")";
     tween($("#payroll"), realizedEq, usd); /* GB-153: no green/red flash at the top */
     tween($("#eqlive"), eqLive, usd); setHTML($("#eqd"), `<span class="${cls(openPnl)}">${susd(openPnl)}</span>`);
@@ -853,10 +854,10 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div><div class="kb-aura"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=122" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=122" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=122" alt="" decoding="async">' +
-          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=122" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=123" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=123" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=123" alt="" decoding="async">' +
+          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=123" alt="" decoding="async">' +
           '<svg class="kb-eyes" viewBox="0 0 360 360" aria-hidden="true"><defs>' +
             '<radialGradient id="kbEyeG" cx="45%" cy="38%" r="70%"><stop offset="0" stop-color="#2a3442"/><stop offset=".55" stop-color="#07090d"/><stop offset="1" stop-color="#000"/></radialGradient>' +
             '<clipPath id="kbFace"><circle cx="180" cy="178" r="146"/></clipPath></defs>' +
@@ -1672,7 +1673,7 @@
         window.OctoDeck.mount(odEl);
         window.OctoDeck.setActive(true);
         const _r = d.risk || {}, _op = pos.reduce((a, p) => a + (p.pnl_usd || 0), 0);
-        const _req = viewMode === "LIVE" ? Number(_r.perps_cash || 0) : Number(_r.paper_perps_cash != null ? _r.paper_perps_cash : (_r.perps_cash || 0));
+        const _req = _r.hyperliquid_cash != null ? Number(_r.hyperliquid_cash) : (viewMode === "LIVE" ? Number(_r.perps_cash || 0) : Number(_r.paper_perps_cash != null ? _r.paper_perps_cash : (_r.perps_cash || 0)));
         window.OctoDeck.update({ d, pos, st, closed: closedList(d), viewMode, realizedEq: _req, eqLive: _req + _op, openPnl: _op, r: _r, candles: lastCandles, spark, sel, watchItems: kbWatchItems(d, pos), coinImg, LOGOS, AG_NAME, markOf });
         const av0 = activeAgents(d), ins0 = d.schedule && d.schedule.inside;
         $("#onshift").innerHTML = '<span class="dot" style="' + (ins0 ? "" : "background:#5a5f68;box-shadow:none") + '"></span>' + av0.filter((a) => a.enabled && a.status !== "off" && a.status !== "off shift").length + " on shift";
@@ -1800,7 +1801,8 @@
 
   function renderMinis(d, r) {
     const curve = d.curve || [];
-    const base = viewMode === "LIVE" ? (r.perps_cash || 0) - (r.total_pnl || 0) : (r.perps_cash || 0) + (r.meme_cash || 0) + (r.hip3_cash || 0) - (r.total_pnl || 0);
+    const hlCash = r.hyperliquid_cash != null ? Number(r.hyperliquid_cash) : (r.perps_cash || 0);
+    const base = hlCash - (r.total_pnl || 0);
     $("#eqfrom").textContent = `from ${usd(base)}`;
     if (curve.length) {
       const pts = []; let last = 0; curve.forEach(([t, v]) => { if (t > last) { pts.push({ time: t, value: base + v }); last = t; } });
@@ -1812,7 +1814,7 @@
       $("#rpn").innerHTML = `<span class="${cls(r.total_pnl)}">${susd(r.total_pnl)}</span> <span class="mut">· ${curve.length} closed</span>`;
       ["#e_eq", "#e_dd", "#e_rp"].forEach((id) => $(id).textContent = ""); ["#m_eq", "#m_dd", "#m_rp"].forEach((id) => $(id).style.display = "");
     } else {
-      $("#e_eq").textContent = `Noch kein geschlossener Trade. Equity jetzt ${usd((r.perps_cash || 0) + (r.meme_cash || 0))}.`;
+      $("#e_eq").textContent = `Noch kein geschlossener Trade. Equity jetzt ${usd(hlCash)}.`;
       $("#e_dd").textContent = "Kein Drawdown: noch kein geschlossener Trade."; $("#e_rp").textContent = "Noch kein realisierter PnL."; $("#ddmax").textContent = ""; $("#rpn").textContent = "";
       ["#m_eq", "#m_dd", "#m_rp"].forEach((id) => $(id).style.display = "none");
     }
@@ -1831,9 +1833,7 @@
   }
 
   function renderRisk(d, r) {
-    const rows = [...(viewMode === "LIVE" ? [["Hyperliquid USDC (LIVE)", usd(r.perps_cash)]] :
-      [["Paper-Cash (Perps)", usd(r.perps_cash)], ...(agentOn(d, "memessniff") ? [["Meme-Cash", usd(r.meme_cash)]] : []),
-       ...(agentOn(d, "hip3new") || positions().some((p) => p.kind === "hip3") ? [["HIP-3 Cash", usd(r.hip3_cash)]] : [])]), ["Session start", `${usd(r.session_start_cash)} · ${esc(r.session || "–")}`],
+    const rows = [["Hyperliquid Cash", usd(r.hyperliquid_cash != null ? r.hyperliquid_cash : r.perps_cash)], ["Session start", `${usd(r.session_start_cash)} · ${esc(r.session || "–")}`],
       ["Session-Stop (R6)", usd(r.session_stop_usd)], ["Risiko/Trade", `${usd(r.risk_usd)} (${esc(r.risk_pct)}%)`], ["Max Hebel · Positionen", `${esc(r.max_lev)}x · ${esc(r.max_perps)} Perps + ${esc(r.max_memes)} Memes`],
       ["Entries · Serie", `${esc(r.entries)}/${esc(r.max_entries)} · ${esc(r.streak)}`], ["Gesamt · Max-DD", `<span class="${cls(r.total_pnl)}">${susd(r.total_pnl)}</span> · ${usd(r.max_dd)}`],
       ["Fear & Greed", esc(r.fng == null ? "–" : r.fng)]];
@@ -1878,7 +1878,7 @@
     $("#ptable").onclick = (e) => { if (e.target.closest("a")) return; const tr = e.target.closest("[data-s]"); if (!tr || !tr.dataset.s) return; sel = tr.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     $("#pcount").textContent = `${pos.length} open`;
     const margin = pos.filter((p) => p.kind === "perp").reduce((a, p) => a + (p.size_usd || 0) / (p.lev || 1), 0);
-    const baseCash = viewMode === "LIVE" ? Number(r.perps_cash || 0) : Number(r.paper_perps_cash != null ? r.paper_perps_cash : (r.perps_cash || 0));
+    const baseCash = r.hyperliquid_cash != null ? Number(r.hyperliquid_cash) : (viewMode === "LIVE" ? Number(r.perps_cash || 0) : Number(r.paper_perps_cash != null ? r.paper_perps_cash : (r.perps_cash || 0)));
     $("#pfoot").innerHTML = `<span>Account equity (${viewMode}) <b>${usd(eqLive)}</b></span><span>Margin used <b>${baseCash ? Math.round(100 * margin / baseCash) : 0}%</b></span><span>Unrealized <b class="${cls(openPnl)}">${susd(openPnl)}</b></span>`;
   }
 

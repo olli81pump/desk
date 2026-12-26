@@ -1,4 +1,4 @@
-/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=122) */
+/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=123) */
 (function () {
   "use strict";
   const HL_ICON = "https://app.hyperliquid.xyz/coins/";
@@ -192,7 +192,7 @@
           '<div class="od-bar-r"><span class="od-clk od-mono" id="odClk">--:--:-- CET</span><span class="od-arms-tag"><i></i>ALL ARMS ON</span></div>' +
         "</div>" +
         '<div class="od-hero">' +
-          '<div><div class="od-eq-val od-mono" id="odEqVal">–</div><div class="od-eq-sub"><span class="od-pill neu" id="odEqDelta">–</span><span id="odEqFrom">–</span></div></div>' +
+          '<div><div class="od-eq-lbl" id="odEqLbl">Hyperliquid Cash</div><div class="od-eq-val od-mono" id="odEqVal">–</div><div class="od-eq-sub"><span class="od-pill neu" id="odEqDelta">–</span><span id="odEqFrom">–</span></div></div>' +
           '<canvas class="od-mini-cv" id="odMiniCv"></canvas>' +
           '<div class="od-kpis">' +
             '<div class="od-kpi"><span>won</span><b class="od-mono" id="odWon">–</b></div>' +
@@ -219,7 +219,7 @@
             '<div class="od-arena" id="odArena">' +
               '<div class="od-arena-scan od-mono" id="odArenaScan" hidden></div>' +
               '<div class="od-head-wrap" id="odHeadWrap"><div class="od-head-aura"></div>' +
-                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=122" alt="" decoding="async">' +
+                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=123" alt="" decoding="async">' +
                 '<svg class="od-eyes" viewBox="0 0 360 360" aria-hidden="true">' +
                   '<g id="odEyeL" transform="translate(148,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
                   '<g id="odEyeR" transform="translate(212,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
@@ -398,7 +398,7 @@
     const totPnl = closedPnl + openPnl;
     const rmEl = q("odRunMode"); if (rmEl) rmEl.textContent = "octo deck · " + vm.toLowerCase();
     const clkEl = q("odClk"); if (clkEl) clkEl.textContent = new Date().toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " CET";
-    const eqEl = q("odEqVal"); if (eqEl) eqEl.textContent = usd(eqLive);
+    const eqEl = q("odEqVal"); if (eqEl) eqEl.textContent = usd(realizedEq); // GB-172: unified Hyperliquid Cash
     const dlEl = q("odEqDelta");
     if (dlEl) { dlEl.textContent = susd(totPnl); dlEl.className = "od-pill " + (totPnl >= 0 ? "pos" : "neg"); }
     const frEl = q("odEqFrom"); if (frEl) frEl.textContent = "from " + usd(baseEq) + " · 24/7 " + susd(r.session_pnl || 0);
