@@ -1,4 +1,4 @@
-/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=120) */
+/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=121) */
 (function () {
   "use strict";
   const HL_ICON = "https://app.hyperliquid.xyz/coins/";
@@ -108,6 +108,14 @@
     st.root.classList.toggle("od-cockpit", cockpit); box.classList.toggle("od-cockpit", cockpit);
     st.root.classList.toggle("od-karten", narrow && view === "karten");
     st.root.classList.toggle("od-fs", !!(cockpit && st.fs));
+    const feed = q("odFeed");
+    if (feed) {
+      if (cockpit && !st.fs) {
+        if (feed.parentNode !== st.root) st.root.insertBefore(feed, box);
+      } else if (feed.parentNode !== deck) {
+        deck.insertBefore(feed, q("odBody"));
+      }
+    }
     if (tb) tb.querySelectorAll("[data-odv]").forEach((b) => b.classList.toggle("on", b.getAttribute("data-odv") === view));
     if (cockpit) {
       deck.style.width = DESIGN_W + "px";
@@ -150,13 +158,18 @@
     const tb = q("odToolbar");
     if (tb) tb.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
-      const vm = b.getAttribute("data-vm"); if (vm && window.setDeskViewMode) { window.setDeskViewMode(vm); return; }
       if (b.id === "odFsBtn") { setFs(true); return; }
       const v = b.getAttribute("data-odv"); if (!v) return;
       saveView(v); st.fs = false; applyView();
       if (st.ctx && st.active) updateDom(st.ctx);
     });
     const cl = q("odFsClose"); if (cl) cl.addEventListener("click", () => setFs(false));
+    const feedGrid = q("odFeedGrid");
+    if (feedGrid) feedGrid.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-od-coin]"); if (!b || !st.ctx) return;
+      const i = scanCoins(st.ctx.d).findIndex((c) => c.coin === b.getAttribute("data-od-coin"));
+      if (i >= 0) { st.scanIdx = i; st.scanT = 0; renderScanner(st.ctx); look(2); }
+    });
     window.addEventListener("keydown", (e) => { if (e.key === "Escape" && st.fs) setFs(false); });
     let rt = 0;
     window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { applyView(); }, 120); });
@@ -169,11 +182,6 @@
       '<div class="od-toolbar" id="odToolbar" role="group" aria-label="Octo Deck Ansicht">' +
         '<button type="button" class="od-tb" data-odv="cockpit">Cockpit</button>' +
         '<button type="button" class="od-tb" data-odv="karten">Karten</button>' +
-        '<div class="vm-seg od-vm-seg" id="odVmToggle" role="group" aria-label="Ansicht umschalten">' +
-          '<button type="button" class="vm-btn on on-live" data-vm="LIVE" aria-pressed="true">LIVE</button>' +
-          '<button type="button" class="vm-btn" data-vm="PAPER" aria-pressed="false">PAPER</button>' +
-        '</div>' +
-        '<span class="od-vm-hint">Ansicht · /mode in Telegram</span>' +
         '<button type="button" class="od-tb od-tb-fs" id="odFsBtn" aria-label="Vollbild">\u2922 Vollbild</button>' +
       "</div>" +
       '<div class="od-scale-box" id="odScaleBox">' +
@@ -192,6 +200,11 @@
             '<div class="od-kpi"><span>holding</span><b class="od-mono" id="odHold">–</b></div>' +
           "</div>" +
         "</div>" +
+        '<div class="od-card od-feed" id="odFeed" hidden>' +
+          '<div class="od-hd"><b><i class="od-feed-dot"></i>Geprüfte Coins</b><span class="mut od-mono" id="odFeedMeta">–</span></div>' +
+          '<div class="od-feed-agents" id="odFeedAgents"></div>' +
+          '<div class="od-feed-grid" id="odFeedGrid"></div>' +
+        '</div>' +
         '<div class="od-body" id="odBody">' +
           '<canvas class="od-cv" id="odArmsCv"></canvas>' +
           '<div class="od-row-top">' +
@@ -204,8 +217,9 @@
               '<div class="od-card" id="od-sonar"><div class="od-hd"><b>Signal sonar</b><span class="mut od-mono" id="odSonarCnt">0 active</span></div><div class="od-sonar-wrap"><canvas class="od-sonar-cv" id="odSonarCv"></canvas><div class="od-sonar-cap od-mono" id="odSonarCap">–</div></div></div>' +
             "</div>" +
             '<div class="od-arena" id="odArena">' +
+              '<div class="od-arena-scan od-mono" id="odArenaScan" hidden></div>' +
               '<div class="od-head-wrap" id="odHeadWrap"><div class="od-head-aura"></div>' +
-                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=120" alt="" decoding="async">' +
+                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=121" alt="" decoding="async">' +
                 '<svg class="od-eyes" viewBox="0 0 360 360" aria-hidden="true">' +
                   '<g id="odEyeL" transform="translate(148,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
                   '<g id="odEyeR" transform="translate(212,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
@@ -250,6 +264,99 @@
     return { g, w, h };
   }
 
+  function scanCoins(d) {
+    if (!d || !d.hl_scan || !Array.isArray(d.hl_scan.coins)) return [];
+    return d.hl_scan.coins.filter((c) => c && c.coin && (!Array.isArray(d.agents) || !Array.isArray(c.agents) || c.agents.some((a) => d.agents.includes(a))));
+  }
+  function scanCurrent(ctx) {
+    const cs = scanCoins(ctx && ctx.d);
+    return cs.length ? cs[st.scanIdx % cs.length] : null;
+  }
+  function scanPrice(c, ctx) {
+    const live = ctx && typeof ctx.markOf === "function" ? ctx.markOf(c.coin) : null;
+    const v = live != null && Number(live) > 0 ? Number(live) : c.price;
+    return v != null && Number(v) > 0 ? Number(v) : null;
+  }
+  function scanPx(v) { return v == null || !isFinite(Number(v)) ? "–" : "$" + px(v); }
+  function scanTime(t) {
+    if (!t) return "–";
+    return new Date(Number(t) * 1000).toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" });
+  }
+  function scanDist(level, price, dir) {
+    if (level == null || price == null || !(price > 0)) return "–";
+    const v = (Number(level) / price - 1) * 100;
+    if (dir > 0 && v < 0) return "über Kanal";
+    if (dir < 0 && v > 0) return "unter Kanal";
+    return (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+  }
+  function scanStatus(c) {
+    const sq = c.squeeze, dc = c.donchian;
+    if (sq && sq.firing) return { text: "Squeeze löst sich", cls: "hot" };
+    if (sq && sq.squeeze_now) return { text: "Squeeze aktiv", cls: "hot" };
+    if (dc && dc.signal) return { text: "Donchian " + (dc.signal === "long" ? "Long" : "Short"), cls: "hot" };
+    if ((!sq || sq.close == null) && (!dc || dc.close == null)) return { text: "Daten werden geladen", cls: "" };
+    return { text: sq ? "kein Squeeze" : "kein Ausbruch", cls: "" };
+  }
+  function scanChannel(ch, price) {
+    if (!ch) return "";
+    const name = ch.timeframe === "1d" ? "Donchian 1d" : "Squeeze 4h";
+    const short = (level, dir) => {
+      const v = scanDist(level, price, dir);
+      return v.endsWith("%") ? (Number(v.slice(0, -1)) >= 0 ? "+" : "") + Number(v.slice(0, -1)).toFixed(1) + "%" : v;
+    };
+    return '<div class="od-feed-line od-feed-ch"><span>' + esc(name) + '</span><b>↑ ' + esc(short(ch.chan_hi, 1)) + ' &nbsp;↓ ' + esc(short(ch.chan_lo, -1)) + '</b></div>';
+  }
+  function scanAgents(d) {
+    if (!d) return [];
+    const names = d.agent_labels || {};
+    const active = Array.isArray(d.agents) ? d.agents : (d.agent_view || []).filter((a) => a.enabled && a.status !== "off").map((a) => a.agent);
+    return active.filter((a) => a !== "chief" && a !== "guard").map((a) => {
+      const v = (d.agent_view || []).find((x) => x.agent === a);
+      return { agent: a, label: names[a] || (AG_FALLBACK[a]) || String(a).toUpperCase(), text: v ? v.text : "", status: v ? v.status : "watching" };
+    });
+  }
+  const AG_FALLBACK = { donchian: "DONCHIAN 1D", squeeze: "SQUEEZE 4H" };
+
+  function renderFeed(ctx) {
+    const feed = q("odFeed"); if (!feed || !ctx || !ctx.d) return;
+    const d = ctx.d, cs = scanCoins(d), cur = scanCurrent(ctx);
+    feed.hidden = !d.hl_scan;
+    const arena = q("odArenaScan");
+    if (!d.hl_scan) { if (arena) arena.hidden = true; return; }
+    const agents = scanAgents(d);
+    const ag = q("odFeedAgents");
+    const agHtml = agents.map((a) => '<span class="od-feed-agent" data-od-agent="' + esc(a.agent) + '" title="' + esc(a.text) + '"><i></i>' + esc(a.label) + '</span>').join("");
+    if (ag && ag.__h !== agHtml) { ag.innerHTML = agHtml; ag.__h = agHtml; }
+
+    // Expanded universes rotate through pages so every coin is shown.
+    const pageSize = 10;
+    const pages = Math.max(1, Math.ceil(cs.length / pageSize));
+    const page = cur ? Math.floor((st.scanIdx % cs.length) / pageSize) : 0;
+    const shown = cs.slice(page * pageSize, (page + 1) * pageSize);
+    const meta = q("odFeedMeta");
+    if (meta) meta.textContent = cs.length ? (cs.length + " Coins · " + (pages > 1 ? "Seite " + (page + 1) + "/" + pages + " · " : "") + "Stand " + scanTime(d.hl_scan.ts)) : "kein aktiver Scan";
+    const html = cs.length ? shown.map((c) => {
+      const on = cur && cur.coin === c.coin, price = scanPrice(c, ctx), status = scanStatus(c);
+      const title = c.coin + " · letzter Check " + scanTime(c.last_check) + (c.stop_pct != null ? " · Stop " + Number(c.stop_pct).toFixed(2) + "%" : "");
+      return '<button type="button" class="od-feed-coin' + (on ? " on" : "") + '" data-od-coin="' + esc(c.coin) + '" title="' + esc(title) + '">' +
+        '<div class="od-feed-top"><span class="od-feed-sym">' + coinHtml(c.coin, null, ctx, "") + '<b>' + esc(cleanSym(c.coin)) + '</b></span><b class="od-mono">' + esc(scanPx(price)) + '</b></div>' +
+        '<div class="od-feed-state ' + status.cls + '">' + esc(on ? "wird geprüft · " + status.text : status.text) + '</div>' +
+        scanChannel(c.squeeze, price) + scanChannel(c.donchian, price) +
+        '<div class="od-feed-line"><span>Check ' + esc(scanTime(c.last_check)) + '</span><b>Stop ' + (c.stop_pct != null ? esc(Number(c.stop_pct).toFixed(1)) + "%" : "–") + '</b></div>' +
+        '</button>';
+    }).join("") : '<div class="mut">Keine Coins aktiv geprüft.</div>';
+    const grid = q("odFeedGrid");
+    if (grid && grid.__h !== html) { grid.innerHTML = html; grid.__h = html; }
+    if (arena) {
+      arena.hidden = !cur;
+      if (cur) arena.textContent = "prüft " + cleanSym(cur.coin) + " · " + scanPx(scanPrice(cur, ctx));
+    }
+    if (isNarrow() && st.view === "cockpit" && !st.fs) {
+      const box = q("odScaleBox"), deck = q("odDeck");
+      if (box && deck) box.style.height = Math.ceil(deck.offsetHeight * (st.scale || 1)) + "px";
+    }
+  }
+
   function syncBubbles(ctx) {
     const items = (ctx && ctx.watchItems) || [];
     const target = Math.min(16, Math.max(items.length, 0));
@@ -263,6 +370,7 @@
       });
     }
     st.bubbles.length = target;
+    st.bubbles.forEach((b, i) => { b.item = items[i % items.length]; });
   }
 
   function syncVault(ctx) {
@@ -284,14 +392,14 @@
   function updateDom(ctx) {
     if (!st.root || !ctx || !ctx.d) return;
     const d = ctx.d, r = ctx.r || d.risk || {}, pos = ctx.pos || [], closed = ctx.closed || d.closed_list || [], sigs = d.signals || [];
-    const vm = String(ctx.viewMode || (window.getDeskViewMode ? window.getDeskViewMode() : "LIVE")).toUpperCase();
+    const vm = String(d.mode || "PAPER").toUpperCase();
     const openPnl = ctx.openPnl != null ? Number(ctx.openPnl) : pos.reduce((a, p) => a + Number(p.pnl_usd || 0), 0);
     const realizedEq = ctx.realizedEq != null ? Number(ctx.realizedEq) : Number(r.perps_cash || 0);
     const eqLive = ctx.eqLive != null ? Number(ctx.eqLive) : (realizedEq + openPnl);
     const baseEq = vm === "LIVE" ? realizedEq : Number(r.session_start_cash || realizedEq || 0);
     const closedPnl = closed.reduce((a, c) => a + Number(c.pnl_usd || 0), 0);
     const totPnl = closedPnl + openPnl;
-    const rmEl = q("odRunMode"); if (rmEl) rmEl.textContent = "octo deck · " + vm.toLowerCase() + " ansicht";
+    const rmEl = q("odRunMode"); if (rmEl) rmEl.textContent = "octo deck · " + vm.toLowerCase();
     const clkEl = q("odClk"); if (clkEl) clkEl.textContent = new Date().toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " CET";
     const eqEl = q("odEqVal"); if (eqEl) eqEl.textContent = usd(eqLive);
     const dlEl = q("odEqDelta");
@@ -316,7 +424,12 @@
 
     // Module 3: Filter Scanner
     const blockedCnt = sigs.filter((s) => s.verdict === "skip").length;
-    const scCnt = q("odScanCnt"); if (scCnt) scCnt.textContent = blockedCnt + " blocked";
+    const scCnt = q("odScanCnt");
+    if (scCnt) {
+      const nScan = scanCoins(d).length;
+      scCnt.textContent = d.hl_scan ? nScan + " Coins" : blockedCnt + " blocked";
+      scCnt.classList.toggle("red", !d.hl_scan);
+    }
     renderScanner(ctx);
 
     // Module 4: Exit Monitor (display-only)
@@ -347,6 +460,9 @@
       if (pos.length) {
         const p0 = pos[0];
         snCap.innerHTML = esc(String(p0.agent || "").toUpperCase()) + " <b>" + esc(String(p0.side || "").toUpperCase()) + "</b> " + esc(cleanSym(p0.market)) + " " + susd(p0.pnl_usd);
+      } else if (scanCurrent(ctx)) {
+        const c = scanCurrent(ctx);
+        snCap.innerHTML = "prüft <b>" + esc(cleanSym(c.coin)) + "</b> · " + esc(scanStatus(c).text);
       } else if (sigs.length) {
         const s0 = sigs[0];
         snCap.innerHTML = esc(String(s0.agent || "").toUpperCase()) + " <b>" + esc(String(s0.verdict || "").toUpperCase()) + "</b> " + esc(cleanSym(s0.market));
@@ -382,7 +498,35 @@
 
   function renderScanner(ctx) {
     const body = q("odScanBody"); if (!body || !ctx || !ctx.d) return;
-    const sigs = ctx.d.signals || [], top = ((ctx.d.memessniff || {}).top) || [];
+    renderFeed(ctx);
+    if (ctx.d.hl_scan) {
+      const c = scanCurrent(ctx);
+      if (c) {
+        const price = scanPrice(c, ctx), status = scanStatus(c);
+        const ch = c.squeeze || c.donchian || {};
+        const rows = [
+          { k: "PREIS", v: scanPx(price), d: "c" },
+          { k: "SQUEEZE", v: c.squeeze ? (c.squeeze.firing ? "löst sich" : c.squeeze.squeeze_now ? "aktiv" : c.squeeze.close != null ? "nein" : "–") : "–", d: c.squeeze && (c.squeeze.firing || c.squeeze.squeeze_now) ? "g" : "m" },
+          { k: "OBEN", v: scanDist(ch.chan_hi, price, 1), d: "g" },
+          { k: "UNTEN", v: scanDist(ch.chan_lo, price, -1), d: "r" },
+          { k: "STOP", v: c.stop_pct != null ? Number(c.stop_pct).toFixed(2) + "%" : "–", d: "c" },
+          { k: "CHECK", v: scanTime(c.last_check), d: "m" }
+        ];
+        const html =
+          '<div class="od-scan-grid">' +
+            '<div class="od-reticle"><i></i><i></i><i></i><i></i>' + coinHtml(c.coin, null, ctx, "lg neu") + "</div>" +
+            '<div class="od-checks">' + rows.map((x) => '<div class="od-chk"><i class="' + x.d + '"></i><span>' + x.k + "</span><b>" + esc(x.v) + "</b></div>").join("") + "</div>" +
+          "</div>" +
+          '<div class="od-scan-ft"><span class="od-scan-sym">' + esc(cleanSym(c.coin)) + '</span><span class="od-stamp obs" title="' + esc(status.text) + '">wird geprüft</span></div>';
+        if (body.__scanH !== html) { body.innerHTML = html; body.__scanH = html; }
+        return;
+      }
+      if (!scanAgents(ctx.d).length) { body.innerHTML = '<div class="mut" style="padding:16px 0">Keine aktiven Agenten.</div>'; body.__scanH = null; return; }
+    }
+    body.__scanH = null;
+    const activeAgents = Array.isArray(ctx.d.agents) ? ctx.d.agents : null;
+    const sigs = (ctx.d.signals || []).filter((s) => !activeAgents || activeAgents.includes(s.agent));
+    const top = (!activeAgents || activeAgents.includes("memessniff")) ? (((ctx.d.memessniff || {}).top) || []) : [];
     const pool = sigs.length ? sigs.slice(0, 12).map((s) => ({ kind: "sig", s })) : top.slice(0, 8).map((m) => ({ kind: "meme", m }));
     if (!pool.length) { body.innerHTML = '<div class="mut" style="padding:16px 0">Keine Signale im Feed.</div>'; return; }
     const pick = pool[st.scanIdx % pool.length];
@@ -590,7 +734,14 @@
       if (b.x < 0.06 || b.x > 0.94) b.vx = -b.vx;
       const bx = b.x * w, by = b.y * h;
       const info = iconInfo(b.item.market || b.item.coin, b.item.meme || null, st.ctx);
-      drawToken(g, bx, by, b.r * 0.72, info, "rgba(56,189,248,.6)");
+      const scanCur = scanCurrent(st.ctx);
+      const scanOn = !!(scanCur && scanCur.coin === (b.item.market || b.item.coin));
+      drawToken(g, bx, by, b.r * 0.72, info, scanOn ? "#22e58b" : "rgba(56,189,248,.6)");
+      if (b.item.hlScan) {
+        g.save(); g.font = "700 10px ui-monospace,monospace"; g.textAlign = "center"; g.textBaseline = "top";
+        g.fillStyle = scanOn ? "#22e58b" : "#cbd5e1";
+        g.fillText(cleanSym(b.item.coin), bx, Math.min(h - 12, by + b.r + 2)); g.restore();
+      }
       // glass bubble sheen
       g.beginPath(); g.arc(bx, by, b.r, 0, Math.PI * 2);
       g.strokeStyle = "rgba(125,211,252,.28)"; g.lineWidth = 1; g.stroke();
@@ -624,12 +775,14 @@
       g.fillStyle = "rgba(56,189,248," + ((1 - i / 14) * 0.24).toFixed(3) + ")"; g.fill();
     }
     // real blips: open positions + go signals + sniff top
-    const pos = st.ctx.pos || [], sigs = (st.ctx.d.signals || []).filter((s) => s.verdict === "go").slice(0, 6);
-    const sn = ((st.ctx.d.memessniff || {}).top || []).slice(0, 5);
+    const sd = st.ctx.d, scan = scanCoins(sd), scanCur = scanCurrent(st.ctx);
+    const pos = st.ctx.pos || [], sigs = (sd.signals || []).filter((s) => s.verdict === "go" && (!Array.isArray(sd.agents) || (sd.agents.includes(s.agent) && !s.stale))).slice(0, 6);
+    const sn = (!Array.isArray(sd.agents) || sd.agents.includes("memessniff")) ? ((sd.memessniff || {}).top || []).slice(0, 5) : [];
     const blips = [];
     pos.forEach((p, i) => blips.push({ a: i * 1.3 + 0.4, d: 0.42 + (i % 3) * 0.16, col: Number(p.pnl_usd || 0) >= 0 ? "#22e58b" : "#ff4769", big: true, info: iconInfo(p.market, p, st.ctx) }));
     sigs.forEach((s, i) => blips.push({ a: i * 1.05 + 2.1, d: 0.52 + (i % 2) * 0.22, col: "#38bdf8", big: false }));
     sn.forEach((m, i) => blips.push({ a: i * 1.2 + 0.9, d: 0.72, col: "rgba(45,212,191,.75)", big: false }));
+    scan.slice(0, 20).forEach((c, i, arr) => blips.push({ a: i * Math.PI * 2 / arr.length + 0.6, d: 0.76, col: scanCur && scanCur.coin === c.coin ? "#22e58b" : "#38bdf8", big: !!(scanCur && scanCur.coin === c.coin), info: iconInfo(c.coin, null, st.ctx) }));
     blips.forEach((b) => {
       const bx = cx + Math.cos(b.a) * R * b.d, by = cy + Math.sin(b.a) * R * b.d;
       if (b.big && b.info) drawToken(g, bx, by, 7.5, b.info, b.col);
@@ -1239,7 +1392,12 @@
       st.nextPillT = S + 1.6 + Math.random() * 1.4;
       const closed = st.ctx.closed || st.ctx.d.closed_list || [], pos = st.ctx.pos || [], wl = st.ctx.watchItems || [];
       const arm = Math.floor(Math.random() * 8);
-      if (arm === 7 && closed.length) {
+      if (wl.some((w) => w.hlScan) && (arm !== 7 || !closed.length) && Math.random() < 0.7) {
+        const scanned = wl.filter((w) => w.hlScan);
+        const cur = scanCurrent(st.ctx);
+        const w0 = cur ? (scanned.find((w) => w.coin === cur.coin) || scanned[0]) : scanned[0];
+        st.pills.push({ arm, t: 0.92, dir: -1, txt: cleanSym(w0.coin), col: "#38bdf8", info: iconInfo(w0.market || w0.coin, null, st.ctx) });
+      } else if (arm === 7 && closed.length) {
         const c = closed[Math.floor(Math.random() * Math.min(14, closed.length))];
         const lp = Number(c.pnl_usd || 0);
         st.pills.push({ arm, t: 0.08, dir: 1, txt: susd(lp), col: lp >= 0 ? "#22e58b" : "#ff4769", info: iconInfo(c.market, c, st.ctx) });
@@ -1286,7 +1444,20 @@
     const dt = Math.min(0.05, st.lastT ? (ts - st.lastT) / 1000 : 0.016);
     st.lastT = ts; st.sec += dt;
     st.scanT += dt;
-    if (st.scanT >= 4.2) { st.scanT = 0; st.scanIdx++; renderScanner(st.ctx); }
+    if (st.scanT >= 4.2) {
+      st.scanT = 0; st.scanIdx++; renderScanner(st.ctx);
+      const cur = scanCurrent(st.ctx);
+      if (cur) {
+        const arms = [0, 2, 4, 6];
+        const arm = arms[st.scanIdx % arms.length];
+        spawnBulge(arm, -1, "#38bdf8");
+        look(arm);
+        if (st.ctx && !(st.ctx.pos || []).length) {
+          const cap = q("odSonarCap");
+          if (cap) cap.innerHTML = "prüft <b>" + esc(cleanSym(cur.coin)) + "</b> · " + esc(scanStatus(cur).text);
+        }
+      }
+    }
     stepBubbleTank(dt);
     stepSonar(dt);
     stepVault(dt);
@@ -1310,6 +1481,23 @@
   }
 
   function update(ctx) {
+    if (ctx && ctx.d) {
+      const d = ctx.d, vm = String(d.mode || "PAPER").toUpperCase();
+      const same = (x) => String((x && x.mode) || "").toUpperCase() === vm;
+      const ms = d.mode_stats && d.mode_stats[vm];
+      const closed = ms && Array.isArray(ms.closed_list) ? ms.closed_list : (ctx.closed || d.closed_list || []);
+      const pos = (ctx.pos || d.positions || []).filter(same);
+      let watch = ctx.watchItems || [];
+      const cs = scanCoins(d);
+      if (d.hl_scan) {
+        const seen = new Set(cs.map((c) => c.coin));
+        watch = cs.map((c) => ({ key: "hl:" + c.coin, coin: c.coin, market: c.coin, hlScan: true, agent: (c.agents || [])[0] }))
+          .concat(watch.filter((w) => !w.hlScan && !seen.has(w.market || w.coin) && (!Array.isArray(d.agents) || d.agents.includes(w.agent))));
+      }
+      ctx = Object.assign({}, ctx, { viewMode: vm, pos, closed: closed.filter(same), watchItems: watch,
+        d: Object.assign({}, d, { curve: ms ? ms.curve : (d.curve || []), closed_list: closed.filter(same),
+          signals: (d.signals || []).filter((x) => (!x.mode || same(x)) && (!Array.isArray(d.agents) || d.agents.includes(x.agent))) }) });
+    }
     st.ctx = ctx;
     if (!st.root || !st.active) return;
     updateDom(ctx);

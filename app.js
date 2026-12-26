@@ -10,7 +10,7 @@
   const AG_NAME = { chief: "CHIEF", guard: "GUARD", donchian: "DONCHIAN 1D", squeeze: "SQUEEZE 4H", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memeperp: "MEME PERP", aktienperp: "AKTIEN PERP", memessniff: "MEMES SNIFF", hip3new: "HIP-3 NEW" };
   const ngLine = (d) => { const g = d.news_guard; if (!g || !g.line) return "";
     return '<div class="why" style="margin:4px 4px 0">' + (g.macro_active ? '<b class="org">NEWS-Guard</b>: ' : "<b>NEWS-Guard</b>: ") + esc(g.line) + "</div>"; };
-  const mpWatchLine = (d) => { const m = d.memeperp; if (!m || !(m.watch || []).length) return "";
+  const mpWatchLine = (d) => { const m = d.memeperp; if (!m || !agentOn(d, "memeperp") || !(m.watch || []).length) return "";
     const f = (x) => x >= 1e9 ? (x / 1e9).toFixed(2) + "B" : (x / 1e6).toFixed(1) + "M";
     return '<div class="why apw mpw" style="margin:8px 4px 0"><span class="wl-lbl">MEME PERP' + (m.auto ? " (Top " + esc(m.top_n) + " OI" + (m.refreshed ? ", " + hm(m.refreshed) : "") + ")" : "") + "</span>" +
       m.watch.map((w) => '<span class="apc">' + coin(w.coin, false, { kind: "perp" }) + "<b>" + esc(w.coin) + '</b> <span class="num">$' + f(w.oi_usd) + "</span></span>").join(" ") +
@@ -210,18 +210,11 @@
     $("#app").innerHTML = `
     <div class="hdr">
       <div><div class="brand"><span class="logo">${LOGO}</span><span>olli81</span><span class="sub">Hyperliquid Desk</span></div></div>
-      <div class="vm-wrap">
-        <div class="vm-seg" id="vmtoggle" role="group" aria-label="Ansicht umschalten">
-          <button type="button" class="vm-btn on on-live" data-vm="LIVE" aria-pressed="true">LIVE</button>
-          <button type="button" class="vm-btn" data-vm="PAPER" aria-pressed="false">PAPER</button>
-        </div>
-        <div class="vm-hint">Ansicht · echter Modus: /mode live | /mode paper in Telegram</div>
-      </div>
       <div class="clock num" id="clock">--:--:--<small>Europe/Berlin</small></div>
     </div>
     <div class="hrow">
-      <div class="big"><div class="lbl">Balance 24/7</div><b class="num" id="payroll">–</b></div>
-      <div class="eq"><div class="lbl">Equity live</div><b class="num" id="eqlive">–</b><span class="d num" id="eqd"></span></div>
+      <div class="big"><div class="lbl" id="balLabel">Balance 24/7</div><b class="num" id="payroll">–</b></div>
+      <div class="eq"><div class="lbl" id="eqLabel">Equity</div><b class="num" id="eqlive">–</b><span class="d num" id="eqd"></span></div>
       <div class="stats" id="stats"></div>
     </div>
     <div class="pills" id="pills"></div>
@@ -230,6 +223,7 @@
       <div class="tabs" id="sbtabs"><span class="t on" data-t="board">Shift board</span><span class="t" data-t="time">Timesheet</span><span class="t" data-t="pay">Payroll</span><span class="t" data-t="octo">Octo Deck</span><span class="r" id="onshift"></span></div>
       <div id="octoDeck" class="od-wrap" hidden></div>
       <div class="sb-hero"><div class="dayv" id="dayv"></div><div class="kb-stage" id="kbot"></div></div>
+      <div id="kbScanFeed" class="kb-scan-feed" hidden></div>
       <div class="tw" id="sb"></div><div class="sbfoot" id="sbfoot"></div>
     </div>
     <div class="g2">
@@ -263,7 +257,7 @@
       <div class="card"><div class="tabs"><span class="t on">Trades</span><span class="t">24/7</span><span class="r num" id="wl"></span></div><div class="grid24" id="grid"></div><div class="pfoot num" id="gfoot"></div></div>
     </div>
     <div class="card strat"><div class="tabs"><span class="t on">Strategien · Kapitalkurve netto nach Gebühren</span></div><div id="strat"></div></div>
-    <div class="foot">olli81 Trading Desk · Perps &amp; Meme desk · Hyperliquid-Agent / Jupiter · Modus: /mode live · /mode paper in Telegram · Charts: TradingView Lightweight Charts™</div>
+    <div class="foot">olli81 Trading Desk · Hyperliquid Desk (Donchian + Squeeze) · Modus: /mode live · /mode paper in Telegram · Charts: TradingView Lightweight Charts™</div>
     <div class="tick"><div class="in num" id="ticker"></div></div>`;
     $("#tfs").innerHTML = Object.keys(TF_MS).map((k) => `<button class="btn ${k === tf ? "on" : ""}" data-tf="${k}">${k}</button>`).join("") + `<span class="mut" style="margin-left:10px;font-size:12px">ƒx EMA · VWAP · BB · RSI</span>`;
     $("#tfs").onclick = (e) => { const b = e.target.closest("[data-tf]"); if (!b) return; tf = b.dataset.tf; localStorage.setItem("desk_tf", tf);
@@ -308,9 +302,6 @@
       });
     });
     let rsz = 0; window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { layoutActivity(); layoutTicker(); }, 150); });
-    const vmt = $("#vmtoggle");
-    if (vmt) vmt.onclick = (e) => { const b = e.target.closest(".vm-btn[data-vm]"); if (b) setViewMode(b.dataset.vm); };
-    syncViewButtons();
     uiBuilt = true;
   }
   function clock() { $("#clock").innerHTML = new Date().toLocaleTimeString("de-DE", { timeZone: TZ, hour12: false }) + "<small>Europe/Berlin</small>"; }
@@ -329,34 +320,76 @@
 
   // ---------------------------------------------------------------- data helpers
   const D = () => state && state.desk;
-  let viewMode = "LIVE"; /* GB-161 v120: default LIVE on every fresh page load, never persisted */
-  function syncViewButtons() {
-    document.querySelectorAll(".vm-btn[data-vm]").forEach((b) => {
-      const m = b.dataset.vm;
-      b.classList.toggle("on", m === viewMode);
-      b.classList.toggle("on-live", m === "LIVE" && viewMode === "LIVE");
-      b.classList.toggle("on-paper", m === "PAPER" && viewMode === "PAPER");
-      b.setAttribute("aria-pressed", m === viewMode ? "true" : "false");
-    });
+  let viewMode = "PAPER";
+  function syncMode(d) {
+    viewMode = String((d && d.mode) || "PAPER").toUpperCase();
+    return viewMode;
   }
-  function setViewMode(m) {
-    viewMode = (String(m || "").toUpperCase() === "PAPER") ? "PAPER" : "LIVE";
-    syncViewButtons();
-    render();
+  function agentOn(d, a) {
+    if (!d) return false;
+    if (Array.isArray(d.agents)) return d.agents.includes(a) && a !== "chief" && a !== "guard";
+    const v = (d.agent_view || []).find((x) => x.agent === a);
+    return !!v && !!v.enabled && v.status !== "off" && a !== "chief" && a !== "guard";
   }
-  window.setDeskViewMode = setViewMode;
-  window.getDeskViewMode = () => viewMode;
+  function activeAgents(d) {
+    return ((d && d.agent_view) || []).filter((a) => agentOn(d, a.agent) && a.enabled !== false && a.status !== "off");
+  }
+  // Display a mode-specific copy; the published state and stored history stay unchanged.
+  function modeData(d) {
+    const vm = syncMode(d);
+    if (d.__modeView === vm) return d;
+    const out = Object.assign({}, d);
+    const same = (x) => String((x && x.mode) || "").toUpperCase() === vm;
+    const ms = d.mode_stats && d.mode_stats[vm];
+    out.closed_list = (ms && Array.isArray(ms.closed_list) ? ms.closed_list : (d.closed_list || [])).filter(same);
+    out.trades = (d.trades || []).filter((t) => !t.mode || same(t));
+    out.signals = (d.signals || []).filter((x) => !x.mode || same(x));
+    out.agent_view = activeAgents(d);
+    if (Array.isArray(d.agents)) {
+      out.agent_checks = (d.agent_checks || []).filter((c) => agentOn(d, c.agent));
+    }
+    if (ms) {
+      const open = (d.positions || []).filter(same).reduce((a, x) => a + Number(x.pnl_usd || 0), 0);
+      const s0 = d.session_start_ts || 0;
+      out.curve = ms.curve || [];
+      out.payroll = ms.payroll || {};
+      out.strategies = Object.assign({}, d.strategies || {}, { list: ms.strategies || [] });
+      out.risk = Object.assign({}, d.risk || {}, { trades: ms.trades, win_rate: ms.win_rate, total_pnl: ms.total_pnl,
+        max_dd: ms.max_dd, open_pnl: open });
+      const tl = {};
+      Object.keys(d.timeline || {}).forEach((a) => {
+        const t = d.timeline[a] || {};
+        tl[a] = Object.assign({}, t, { trades: (t.trades || []).filter((x) => !x.mode || same(x)) });
+      });
+      out.timeline = tl;
+      if (vm === "LIVE") {
+        const realized = out.closed_list.filter((c) => c.closed_at >= s0).reduce((a, c) => a + Number(c.pnl_usd || 0), 0);
+        out.risk.session_pnl = realized + open;
+      }
+    }
+    Object.defineProperty(out, "__modeView", { value: vm });
+    return out;
+  }
   function closedList(d) {
+    syncMode(d || D());
     return ((d && d.closed_list) || []).filter((c) => String(c.mode || "").toUpperCase() === viewMode);
   }
   function positions() {
     const d = D(); if (!d) return [];
+    syncMode(d);
     return (d.positions || []).filter((p0) => String(p0.mode || "").toUpperCase() === viewMode).map((p0) => { const p = Object.assign({}, p0); const lv = tick && (tick.positions || []).find((x) => x.id === p.id);
       if (lv && lv.mark) { p.mark = lv.mark; p.pnl_usd = lv.pnl_usd_live; } else if (p.kind !== "meme" && ctxs[p.market]) { p.mark = ctxs[p.market].mark; const q = p.size_usd / p.entry; p.pnl_usd = (p0.pnl_usd || 0) + q * (p.mark - (p0.mark || p.entry)) * (p.side === "long" ? 1 : -1); }
       p.roe = p.size_usd && p.lev ? p.pnl_usd / (p.size_usd / p.lev) * 100 : null; return p; });
   }
   function markOf(m) { return (tick && tick.marks && tick.marks[m]) || (ctxs[m] && ctxs[m].mark) || ((D() || {}).marks || {})[m]; }
-  function perpsList() { const d = D(); if (!d) return []; return [...new Set([...Object.keys((d.watch || {}).perps || {}), ...(d.positions || []).filter((p) => p.kind !== "meme").map((p) => p.market)])]; }
+  function perpsList() {
+    const d = D(); if (!d) return [];
+    const scan = ((d.hl_scan || {}).coins || []).map((c) => c.coin);
+    const legacy = ["trend", "range", "funding", "flush", "news"].some((a) => agentOn(d, a));
+    const base = d.hl_scan ? [...scan, ...(legacy ? Object.keys((d.watch || {}).perps || {}) : [])] : Object.keys((d.watch || {}).perps || {});
+    const vm = String(d.mode || "PAPER").toUpperCase();
+    return [...new Set([...base, ...(d.positions || []).filter((p) => p.kind !== "meme" && String(p.mode || "").toUpperCase() === vm).map((p) => p.market)])];
+  }
   function sessionTrades() { const d = D(); if (!d) return []; const s0 = d.session_start_ts || 0;
     return closedList(d).filter((c) => c.closed_at >= s0).sort((a, b) => a.closed_at - b.closed_at); }
   const RM = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -665,7 +698,10 @@
   }
   function renderStrategies(d) {
     const el = $("#strat"); if (!el) return;
-    const st = d.strategies || {}; const list = (st.list || []).slice();
+    const st = d.strategies || {}; const list = (st.list || []).filter((a) => agentOn(d, a.agent)).map((a) => Object.assign({}, a, { curve: (a.curve || []).slice() }));
+    (d.agents || []).forEach((a) => {
+      if (agentOn(d, a) && !list.some((x) => x.agent === a)) list.push({ agent: a, label: AG_NAME[a] || a, trades: 0, win_rate: null, avg_r: null, net: 0, fees: 0, best: null, worst: null, curve: [] });
+    });
     if (d.hip3new && d.hip3new.enabled && !list.some((a) => a.agent === "hip3new")) list.push({ agent: "hip3new", label: "HIP-3 NEW", trades: 0, win_rate: null, avg_r: null, net: 0, fees: 0, best: null, worst: null, curve: [[Math.floor(d.ts || Date.now() / 1000), 0]] });
     const rr = (x) => (x >= 0 ? "+" : "") + Number(x || 0).toFixed(2);
     const tr = (x) => x ? coin(x.market, false, x) + ' ' + esc(x.market) + ' <span class="' + cls(x.pnl) + '">' + susd(x.pnl) + '</span> <span class="mut">' + rr(x.r) + "R</span>" : "–";
@@ -690,22 +726,24 @@
   function render() {
     if (!state) return;
     if (!uiBuilt) build();
+    if (state.desk) state = Object.assign({}, state, { desk: modeData(state.desk) });
     try { logoReg(D() || {}); } catch (e) { /* logos are cosmetic */ }
-    const d = D(), r = d.risk || {}, mode = (tick && tick.mode) || d.mode;
+    const d = D(), r = d.risk || {}, mode = syncMode(d);
     const pos = positions();
     const openPnl = pos.reduce((a, p) => a + (p.pnl_usd || 0), 0);
     const realizedEq = viewMode === "LIVE"
       ? Number(r.perps_cash || 0)
       : Number(r.paper_perps_cash != null ? r.paper_perps_cash : (r.perps_cash || 0));
     const eqLive = realizedEq + openPnl;
-    syncViewButtons();
     const s0 = d.session_start_ts, s1 = d.session_end_ts, now = Date.now() / 1000;
     const startCash = (r.session_start_cash || 0) + ((d.risk || {}).meme_cash != null ? 0 : 0);
     const st = sessionTrades(); const wins = st.filter((c) => c.pnl_usd > 0).length;
-    const sigS = (d.signals || []).filter((s) => s.ts >= s0);
+    const sigS = (d.signals || []).filter((s) => s.ts >= s0 && agentOn(d, s.agent));
     const blocked = sigS.filter((s) => s.verdict === "skip").length;
     const heads = (d.wire || []).filter((w) => (w.seen || w.ts) >= s0).length;
     // header
+    if ($("#balLabel")) $("#balLabel").textContent = viewMode === "LIVE" ? "Hyperliquid USDC (LIVE)" : "Balance (PAPER)";
+    if ($("#eqLabel")) $("#eqLabel").textContent = "Equity (" + viewMode + ")";
     tween($("#payroll"), realizedEq, usd); /* GB-153: no green/red flash at the top */
     tween($("#eqlive"), eqLive, usd); setHTML($("#eqd"), `<span class="${cls(openPnl)}">${susd(openPnl)}</span>`);
     const nightPnl = st.reduce((a, c) => a + Number(c.pnl_usd || 0), 0) + openPnl;
@@ -732,7 +770,7 @@
   function renderActivity(d) {
     const items = [];
     (d.trades || []).forEach((t) => items.push({ ts: t.ts, t }));
-    (d.signals || []).filter((s) => s.verdict === "skip").forEach((s) => items.push({ ts: s.ts, s }));
+    (d.signals || []).filter((s) => s.verdict === "skip" && agentOn(d, s.agent)).forEach((s) => items.push({ ts: s.ts, s }));
     items.sort((a, b) => b.ts - a.ts);
     const chips = items.slice(0, 14).map((it) => {
       const k = it.t ? `t${it.t.pos_id}${it.t.action}${it.ts}` : `s${it.ts}${it.s.agent}`; const fresh = !seenChips.has(k); seenChips.add(k);
@@ -815,10 +853,10 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div><div class="kb-aura"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=120" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=120" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=120" alt="" decoding="async">' +
-          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=120" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=121" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=121" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=121" alt="" decoding="async">' +
+          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=121" alt="" decoding="async">' +
           '<svg class="kb-eyes" viewBox="0 0 360 360" aria-hidden="true"><defs>' +
             '<radialGradient id="kbEyeG" cx="45%" cy="38%" r="70%"><stop offset="0" stop-color="#2a3442"/><stop offset=".55" stop-color="#07090d"/><stop offset="1" stop-color="#000"/></radialGradient>' +
             '<clipPath id="kbFace"><circle cx="180" cy="178" r="146"/></clipPath></defs>' +
@@ -1458,12 +1496,21 @@
   function kbWatchItems(d, pos) {
     const avs = {}; (d.agent_view || []).forEach((a) => { avs[a.agent] = a; });
     const SKIP = new Set(["off", "blocked", "off shift"]);
-    const active = (ag) => { const a = avs[ag]; if (!a) return false; const stt = String(a.status || "").toLowerCase(); if (SKIP.has(stt)) return false; if (stt === "idle" && /wochenende|weekend|session|pause|außerhalb/i.test(String(a.text || ""))) return false; return true; };
+    const active = (ag) => { if (Array.isArray(d.agents) && !agentOn(d, ag)) return false; const a = avs[ag]; if (!a) return false; const stt = String(a.status || "").toLowerCase(); if (SKIP.has(stt)) return false; if (stt === "idle" && /wochenende|weekend|session|pause|außerhalb/i.test(String(a.text || ""))) return false; return true; };
     const nm = (ag) => AG_NAME[ag] || String(ag || "").toUpperCase();
     const openOf = (ag) => new Set((pos || []).filter((p) => p.agent === ag).map((p) => p.market));
     const avCoin = (ag) => { const a = avs[ag]; const w = a ? kbWatchCoin(ag, a.text) : null; return w; };
     const mk = (ag, market, coin, text, extra) => Object.assign({ key: "wl:" + ag + ":" + market, agent: ag, name: nm(ag), mood: "open", label: "WATCHING", coin, market, text, pnl: 0, trades: 0 }, extra || {});
     const out = [];
+    ((d.hl_scan || {}).coins || []).forEach((c, i) => {
+      const ags = (c.agents || []).filter((a) => agentOn(d, a));
+      if (!ags.length) return;
+      const ag = ags[i % ags.length];
+      const live = markOf(c.coin), price = live != null && Number(live) > 0 ? Number(live) : c.price;
+      const sq = c.squeeze ? (c.squeeze.firing ? "Squeeze löst sich" : c.squeeze.squeeze_now ? "Squeeze aktiv" : "kein Squeeze") : "";
+      const dist = price && c.chan_hi != null ? " · bis Ausbruch ↑ " + ((c.chan_hi / price - 1) * 100).toFixed(2) + "%" : "";
+      out.push(mk(ag, c.coin, c.coin, "wird geprüft · " + px(price) + (sq ? " · " + sq : "") + dist, { hlScan: true, label: "WIRD GEPRÜFT" }));
+    });
     // core perp agents: each watched perp once, dealt round-robin across the active core agents
     const core = ["trend", "range", "funding", "flush"].filter(active);
     if (core.length) {
@@ -1507,7 +1554,7 @@
     // pre-execution: fresh rule-approved setups (signals verdict "go", not stale) whose market is not open yet
     const fmtP = (v) => { const n = Number(v); return !isFinite(n) ? "–" : n >= 100 ? n.toFixed(2) : n >= 1 ? n.toFixed(3) : n.toPrecision(3); };
     const seenSig = new Set();
-    const near = (d.signals || []).filter((s) => s && s.verdict === "go" && !s.stale && !(pos || []).some((p) => p.market === s.market)).filter((s) => {
+    const near = (d.signals || []).filter((s) => s && agentOn(d, s.agent) && s.verdict === "go" && !s.stale && !(pos || []).some((p) => p.market === s.market)).filter((s) => {
       const k = s.agent + ":" + s.market; if (seenSig.has(k)) return false; seenSig.add(k); return true;
     }).map((s) => ({
       key: "sig:" + s.agent + ":" + s.market, agent: s.agent, name: AG_NAME[s.agent] || String(s.agent || "").toUpperCase(),
@@ -1525,6 +1572,33 @@
     }
     kbRebuildQueue();
     kbFocusRow();
+    renderMainScan(d);
+  }
+
+  function renderMainScan(d) {
+    const el = $("#kbScanFeed"); if (!el || !d.hl_scan) return;
+    const cs = d.hl_scan.coins || [];
+    const html = '<div class="kb-scan-hd"><b><i></i>Krake prüft ' + cs.length + ' Coins</b><span class="mut num">' +
+      (d.hl_scan.agents || []).filter((a) => agentOn(d, a)).map((a) => esc(AG_NAME[a] || a)).join(" + ") + '</span></div>' +
+      '<div class="kb-scan-grid">' + cs.map((c) => {
+        const live = markOf(c.coin), price = live != null && Number(live) > 0 ? Number(live) : c.price;
+        const ch = c.squeeze || c.donchian || {};
+        const dist = (v) => price && v != null ? ((v / price - 1) * 100 >= 0 ? "+" : "") + ((v / price - 1) * 100).toFixed(2) + "%" : "–";
+        const status = c.squeeze ? (c.squeeze.firing ? "Squeeze löst sich" : c.squeeze.squeeze_now ? "Squeeze aktiv" : "kein Squeeze") : "Donchian 1d";
+        return '<button type="button" class="kb-scan-coin" data-scan-coin="' + esc(c.coin) + '"><span><b>' + esc(c.coin) + '</b><b class="num">' + esc(px(price)) + '</b></span>' +
+          '<small>' + esc(status) + '</small><small class="num">' + esc(ch.timeframe || "") + ' ↑ ' + dist(ch.chan_hi) + ' · ↓ ' + dist(ch.chan_lo) + '</small>' +
+          '<small>Check ' + (c.last_check ? esc(hm(c.last_check)) : "–") + '</small></button>';
+      }).join("") + '</div>';
+    setHTML(el, html);
+    el.onclick = (e) => {
+      const b = e.target.closest("[data-scan-coin]"); if (!b) return;
+      const it = kb.data.open.find((x) => x.hlScan && x.coin === b.dataset.scanCoin);
+      if (it) {
+        kb.prioKey = it.key;
+        if (kb.phase === "HOLD") { kb.phase = "RETURN"; kb.phaseT = 0; }
+        else if (kb.phase === "IDLE") { kb.phaseT = KB_DUR.IDLE; }
+      }
+    };
   }
 
 
@@ -1540,7 +1614,7 @@
     const pct = lim > 0 && r.session_start_cash ? lim / r.session_start_cash * 100 : null;
     const xp = (ts) => Math.max(0, Math.min(100, (ts - s0) / span * 100));
     const closed = st.map((c) => ({ ts: c.closed_at, market: c.market, kind: c.kind, pnl: c.pnl_usd, side: c.side, open: false, o: c }));
-    const opens = (d.positions || []).filter((p) => p.opened_at >= s0).map((p) => ({ ts: p.opened_at, market: p.market, kind: p.kind, pnl: p.pnl_usd, side: p.side, open: true, o: p }));
+    const opens = (d.positions || []).filter((p) => p.opened_at >= s0 && String(p.mode || "").toUpperCase() === String(d.mode || "PAPER").toUpperCase()).map((p) => ({ ts: p.opened_at, market: p.market, kind: p.kind, pnl: p.pnl_usd, side: p.side, open: true, o: p }));
     const items = closed.concat(opens).sort((a, b) => a.ts - b.ts);
     // spread overlapping logos into lanes
     const laneLast = [];
@@ -1590,6 +1664,7 @@
     if (odEl) odEl.hidden = !isOcto;
     if (heroEl) heroEl.hidden = isOcto;
     if ($("#sb")) $("#sb").hidden = isOcto;
+    if ($("#kbScanFeed")) $("#kbScanFeed").hidden = isOcto || tabSB !== "board" || !d.hl_scan;
     if ($("#sbfoot")) $("#sbfoot").hidden = isOcto;
     if (window.OctoDeck && odEl) {
       if (isOcto) {
@@ -1597,8 +1672,8 @@
         window.OctoDeck.setActive(true);
         const _r = d.risk || {}, _op = pos.reduce((a, p) => a + (p.pnl_usd || 0), 0);
         const _req = viewMode === "LIVE" ? Number(_r.perps_cash || 0) : Number(_r.paper_perps_cash != null ? _r.paper_perps_cash : (_r.perps_cash || 0));
-        window.OctoDeck.update({ d, pos, st, closed: closedList(d), viewMode, realizedEq: _req, eqLive: _req + _op, openPnl: _op, r: _r, candles: lastCandles, spark, sel, watchItems: kbWatchItems(d, pos), coinImg, LOGOS, AG_NAME });
-        const av0 = d.agent_view || [], ins0 = d.schedule && d.schedule.inside;
+        window.OctoDeck.update({ d, pos, st, closed: closedList(d), viewMode, realizedEq: _req, eqLive: _req + _op, openPnl: _op, r: _r, candles: lastCandles, spark, sel, watchItems: kbWatchItems(d, pos), coinImg, LOGOS, AG_NAME, markOf });
+        const av0 = activeAgents(d), ins0 = d.schedule && d.schedule.inside;
         $("#onshift").innerHTML = '<span class="dot" style="' + (ins0 ? "" : "background:#5a5f68;box-shadow:none") + '"></span>' + av0.filter((a) => a.enabled && a.status !== "off" && a.status !== "off shift").length + " on shift";
         return;
       } else {
@@ -1607,12 +1682,12 @@
     }
     renderKraken(d, pos, st, s0);
     renderDay(d, st, s0, s1, now);
-    const tl = d.timeline || {}, av = d.agent_view || [], inside = d.schedule.inside;
+    const tl = d.timeline || {}, av = activeAgents(d), inside = d.schedule.inside;
     const span = Math.max(1, s1 - s0), xp = (ts) => Math.max(0, Math.min(100, (ts - s0) / span * 100));
     const btcSpark = sparkSvg(spark.BTC || spark[perpsList()[0]]);
     $("#onshift").innerHTML = `<span class="dot" style="${inside ? "" : "background:#5a5f68;box-shadow:none"}"></span>${av.filter((a) => a.enabled && a.status !== "off" && a.status !== "off shift").length} on shift`;
     if (tabSB === "time") {
-      const ss = d.signals || [];
+      const ss = (d.signals || []).filter((s) => agentOn(d, s.agent));
       setHTML($("#sb"), ss.length ? `<table><tr><th>Time</th><th>Agent</th><th>Setup</th><th>Entry · Stop · TP1</th><th>Verdict</th><th>Why</th></tr>${ss.map((s) => `<tr class="${s.stale ? "dim" : ""}">
         <td class="num">${dt(s.ts)}</td><td><b>${esc(AG_NAME[s.agent] || s.agent)}</b></td><td><span class="tag ${s.side}">${esc(s.side)}</span> ${coin(s.market, false, s)} ${esc(s.market)} <span class="tag ${esc(s.mode)}">${esc(s.mode)}</span></td>
         <td class="num">${px(s.entry)} · <span class="neg">${px(s.stop)}</span> · <span class="pos">${px(s.tp1)}</span></td><td><span class="tag ${s.verdict}">${s.verdict === "go" ? "taken" : s.verdict === "observe" ? "shadow" : "blocked"}</span> <span class="why">${esc(s.reason)}</span></td>
@@ -1620,9 +1695,13 @@
       $("#sbfoot").innerHTML = `<span>${(d.counts || {}).signals_24h || 0} signals in 24h · ${(d.counts || {}).go_24h || 0} taken</span><span></span>`; return;
     }
     if (tabSB === "pay") {
-      const pr = d.payroll || {}; const ks = Object.keys(pr);
+      const pr = {};
+      (d.agents || Object.keys(d.payroll || {})).filter((k) => agentOn(d, k)).forEach((k) => {
+        pr[k] = (d.payroll || {})[k] || { trades: 0, wins: 0, pnl: 0, r: 0, fees: 0 };
+      });
+      const ks = Object.keys(pr);
       setHTML($("#sb"), ks.length ? `<table><tr><th>Agent</th><th class="r">Trades</th><th class="r">W/L</th><th class="r">Win rate</th><th class="r">Avg R</th><th class="r">Fees</th><th class="r">Earned since start</th></tr>${ks.sort((a, b) => pr[b].pnl - pr[a].pnl).map((k) => { const a = pr[k];
-        return `<tr><td><b>${esc(AG_NAME[k] || k)}</b></td><td class="r num">${a.trades}</td><td class="r num">${a.wins}/${a.trades - a.wins}</td><td class="r num">${Math.round(100 * a.wins / a.trades)}%</td><td class="r num">${(a.r / a.trades).toFixed(2)}R</td><td class="r num">${usd(a.fees)}</td><td class="r num ${cls(a.pnl)}">${susd(a.pnl)}</td></tr>`; }).join("")}</table>`
+        return `<tr><td><b>${esc(AG_NAME[k] || k)}</b></td><td class="r num">${a.trades}</td><td class="r num">${a.wins}/${a.trades - a.wins}</td><td class="r num">${a.trades ? Math.round(100 * a.wins / a.trades) + "%" : "–"}</td><td class="r num">${a.trades ? (a.r / a.trades).toFixed(2) + "R" : "–"}</td><td class="r num">${usd(a.fees)}</td><td class="r num ${cls(a.pnl)}">${susd(a.pnl)}</td></tr>`; }).join("")}</table>`
         : `<div class="empty">Payroll leer: noch kein geschlossener Trade seit dem Desk-Start${d.desk_start_ts ? " (" + dt(d.desk_start_ts) + ")" : ""}.</div>`);
       $("#sbfoot").innerHTML = `<span>since desk start</span><span></span>`; return;
     }
@@ -1655,7 +1734,7 @@
     setHTML($("#sb"), `<table class="sb">${head}${rows.join("")}</table>` + mpWatchLine(d) + apWatchLine(d) + hnWatchLine(d) + msWatchLine(d) + ngLine(d));
     kbFocusRow();
     $("#sb").onclick = (e) => { const el = e.target.closest("[data-s]"); if (!el) return; sel = el.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
-    const blk = (d.signals || []).filter((s) => s.ts >= s0 && s.verdict === "skip").length;
+    const blk = (d.signals || []).filter((s) => s.ts >= s0 && s.verdict === "skip" && agentOn(d, s.agent)).length;
     $("#sbfoot").innerHTML = `<span><b>${st.length}</b> trades · <b class="org">${blk}</b> blocked · <b>${d.risk.stopped || d.risk.halted ? 1 : 0}</b> stopped · <b>${pos.length}</b> open</span><span>${top ? `Top earner <b>${esc(AG_NAME[top[0]] || top[0])}</b> <span class="${cls(top[1])}">${susd(top[1])}</span>` : "Top earner: noch keiner"}</span>`;
   }
 
@@ -1663,8 +1742,8 @@
     const items = perpsList().map((m) => ({ k: m, label: m }));
     const seenM = new Set();
     pos.filter((p) => p.kind === "meme").forEach((p) => { seenM.add(p.mint); items.push({ k: p.mint, label: (p.agent === "memessniff" ? "🔍 " : "🐸 ") + p.market, meme: memeInfo(p.mint) || p }); });
-    ((d.memessniff || {}).top || []).filter((x) => x.mint && x.pair && !seenM.has(x.mint)).slice(0, 5).forEach((x) => { seenM.add(x.mint); items.push({ k: x.mint, label: "🔍 " + x.symbol, meme: memeInfo(x.mint) }); });
-    (d.closed_list || []).filter((c) => c.kind === "meme" && c.mint && c.pair && !seenM.has(c.mint)).slice(0, 4).forEach((c) => { seenM.add(c.mint); items.push({ k: c.mint, label: (c.agent === "memessniff" ? "🔍 " : "🐸 ") + c.market, meme: memeInfo(c.mint) }); });
+    (agentOn(d, "memessniff") ? ((d.memessniff || {}).top || []) : []).filter((x) => x.mint && x.pair && !seenM.has(x.mint)).slice(0, 5).forEach((x) => { seenM.add(x.mint); items.push({ k: x.mint, label: "🔍 " + x.symbol, meme: memeInfo(x.mint) }); });
+    (agentOn(d, "memessniff") ? closedList(d) : []).filter((c) => c.kind === "meme" && c.mint && c.pair && !seenM.has(c.mint)).slice(0, 4).forEach((c) => { seenM.add(c.mint); items.push({ k: c.mint, label: (c.agent === "memessniff" ? "🔍 " : "🐸 ") + c.market, meme: memeInfo(c.mint) }); });
     if (!items.find((i) => i.k === sel) && items.length) sel = items[0].k;
     $("#syms").innerHTML = items.map((i) => `<button class="btn ${i.k === sel ? "on" : ""}" data-s="${esc(i.k)}"><span class="sdm ${i.meme ? sdCls(i.meme.side) : openSide(i.k)}">${esc(i.label)}</span></button>`).join("");
     const it = items.find((i) => i.k === sel) || {}; const m = it.meme ? it.meme.market : sel; const c = ctxs[sel] || {};
@@ -1698,7 +1777,8 @@
         : `<div class="empty">Keine Meme-Tokens im Blick. MEMES SNIFF scannt Solana.</div>`);
       $("#perps").onclick = (e) => { const tr = e.target.closest("[data-s]"); if (!tr) return; sel = tr.dataset.s; localStorage.setItem("desk_sel", sel); render(); loadCandles(true); };
     } else {
-      const rg = d.regimes || {};
+      const rgAll = d.regimes || {}, rgKeys = perpsList();
+    const rg = d.hl_scan ? Object.fromEntries(rgKeys.filter((k) => rgAll[k]).map((k) => [k, rgAll[k]])) : rgAll;
       setHTML($("#perps"), `<table><tr><th>Market</th><th>Regime</th><th class="r">7d</th><th class="r">EMA gap</th><th class="r">7d width</th></tr>${Object.keys(rg).map((m) => `<tr><td><span class="cw">${coin(m)}<b class="sdm ${openSide(m)}">${esc(m)}</b></span></td><td>${esc(rg[m].regime)}</td>
         <td class="r num ${cls(rg[m].move7d)}">${sp(rg[m].move7d, 1)}</td><td class="r num">${rg[m].ema_gap == null ? "–" : Number(rg[m].ema_gap).toFixed(2) + "%"}</td><td class="r num">${rg[m].width7d == null ? "–" : Number(rg[m].width7d).toFixed(1) + "%"}</td></tr>`).join("")}</table>
         <div class="why" style="margin-top:4px">Fear &amp; Greed ${esc(d.risk.fng == null ? "–" : d.risk.fng)}${d.risk.red && d.risk.red.red ? " · RED overlay on" : ""}</div>`);
@@ -1719,7 +1799,7 @@
 
   function renderMinis(d, r) {
     const curve = d.curve || [];
-    const base = (r.perps_cash || 0) + (r.meme_cash || 0) + (r.hip3_cash || 0) - (r.total_pnl || 0);
+    const base = viewMode === "LIVE" ? (r.perps_cash || 0) - (r.total_pnl || 0) : (r.perps_cash || 0) + (r.meme_cash || 0) + (r.hip3_cash || 0) - (r.total_pnl || 0);
     $("#eqfrom").textContent = `from ${usd(base)}`;
     if (curve.length) {
       const pts = []; let last = 0; curve.forEach(([t, v]) => { if (t > last) { pts.push({ time: t, value: base + v }); last = t; } });
@@ -1750,7 +1830,9 @@
   }
 
   function renderRisk(d, r) {
-    const rows = [["Perps-Cash", usd(r.perps_cash)], ["Meme-Cash", usd(r.meme_cash)], ["HIP-3 Cash", usd(r.hip3_cash)], ["Session start", `${usd(r.session_start_cash)} · ${esc(r.session || "–")}`],
+    const rows = [...(viewMode === "LIVE" ? [["Hyperliquid USDC (LIVE)", usd(r.perps_cash)]] :
+      [["Paper-Cash (Perps)", usd(r.perps_cash)], ...(agentOn(d, "memessniff") ? [["Meme-Cash", usd(r.meme_cash)]] : []),
+       ...(agentOn(d, "hip3new") || positions().some((p) => p.kind === "hip3") ? [["HIP-3 Cash", usd(r.hip3_cash)]] : [])]), ["Session start", `${usd(r.session_start_cash)} · ${esc(r.session || "–")}`],
       ["Session-Stop (R6)", usd(r.session_stop_usd)], ["Risiko/Trade", `${usd(r.risk_usd)} (${esc(r.risk_pct)}%)`], ["Max Hebel · Positionen", `${esc(r.max_lev)}x · ${esc(r.max_perps)} Perps + ${esc(r.max_memes)} Memes`],
       ["Entries · Serie", `${esc(r.entries)}/${esc(r.max_entries)} · ${esc(r.streak)}`], ["Gesamt · Max-DD", `<span class="${cls(r.total_pnl)}">${susd(r.total_pnl)}</span> · ${usd(r.max_dd)}`],
       ["Fear & Greed", esc(r.fng == null ? "–" : r.fng)]];
@@ -1777,11 +1859,11 @@
         <td class="mut">${esc(AG_NAME[c.agent] || c.agent)}</td><td class="r num">${px(c.entry)}</td><td class="r num">${px(c.exit)}</td><td class="r num">${usd(c.size_usd)}</td><td class="r num ${cls(c.r_mult)}">${c.r_mult == null ? "–" : Number(c.r_mult).toFixed(2) + "R"}</td>
         <td class="why">${esc(c.reason)}</td><td class="r num ${cls(c.pnl_usd)}">${susd(c.pnl_usd)}</td></tr>`).join("")}</table>` : `<div class="empty">${viewMode === "LIVE" ? "Noch keine geschlossenen Live-Trades." : "Noch keine geschlossenen Paper-Trades."}</div>`;
     } else if (tabPos === "sig") {
-      const ss = d.signals || [];
+      const ss = (d.signals || []).filter((s) => agentOn(d, s.agent));
       h = ss.length ? `<table><tr><th>Zeit</th><th>Agent</th><th>Setup</th><th>Ergebnis</th></tr>${ss.map((s) => `<tr><td class="num">${dt(s.ts)}</td><td><b>${esc(AG_NAME[s.agent] || s.agent)}</b></td><td>${esc(s.side)} ${coin(s.market, false, s)} ${esc(s.market)} <span class="why">${esc(s.why)}</span></td><td><span class="tag ${s.verdict}">${s.verdict === "go" ? "taken" : s.verdict === "observe" ? "shadow" : "blocked"}</span> <span class="why">${esc(s.reason)}</span></td></tr>`).join("")}</table>`
         : `<div class="empty">Noch keine Signale und keine Blocks.</div>`;
     } else if (tabPos === "chk") {
-      const ck = d.agent_checks || [], now = Date.now() / 1000, reg = d.regimes || {};
+      const ck = (d.agent_checks || []).filter((c) => agentOn(d, c.agent)), now = Date.now() / 1000, reg = d.regimes || {};
       const ago = (t) => { const m = Math.max(0, Math.round((now - t) / 60)); return m < 1 ? "jetzt" : m < 90 ? m + " min" : Math.round(m / 60) + " h"; };
       h = ck.length ? `<table><tr><th>Agent</th><th>Coin</th><th class="hide-m">Regime</th><th>Warum kein Trade (letzter Check)</th><th class="r hide-m">Checks</th><th class="r hide-m">Kandidaten</th><th class="r">vor</th></tr>${ck.map((c) => `<tr>
         <td><b>${esc(AG_NAME[c.agent] || c.agent)}</b></td><td><span class="cw">${coin(c.market, false, c.agent === "memessniff" ? { kind: "meme", market: c.market } : undefined)}<b>${esc(c.market)}</b></span></td><td class="hide-m mut">${esc(c.regime || (reg[c.market] || {}).regime || "")}</td>
@@ -1805,7 +1887,7 @@
     const w = st.filter((c) => c.pnl_usd > 0).length;
     $("#wl").innerHTML = `<span class="pos">${w}W</span> / <span class="neg">${st.length - w}L</span>`;
     const best = st.slice().sort((a, b) => (b.r_mult || 0) - (a.r_mult || 0))[0];
-    $("#gfoot").innerHTML = best ? `<span class="cw">best ${coin(best.market, false, best)}<b>${esc(best.market)} ${Number(best.r_mult || 0).toFixed(2)}R</b></span><span>${(d.positions || []).length} open</span>` : `<span>Heute noch kein Trade</span>`;
+    $("#gfoot").innerHTML = best ? `<span class="cw">best ${coin(best.market, false, best)}<b>${esc(best.market)} ${Number(best.r_mult || 0).toFixed(2)}R</b></span><span>${positions().length} open</span>` : `<span>Heute noch kein Trade</span>`;
   }
 
   function renderTicker() {
