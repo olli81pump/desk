@@ -355,3 +355,6 @@ html.od-fs-lock,html.od-fs-lock body{overflow:hidden!important}
 
 .od-feed-ch{flex-direction:column;align-items:flex-start}
 .od-feed-ch b{margin-left:0}
+
+/* v122: hide coin scan lists and "Krake prüft" / "prüft …" banners; octopus arms still lift and check coins */
+#kbScanFeed,.kb-scan-feed,#odFeed,.od-feed,#odArenaScan,.od-arena-scan{display:none!important}

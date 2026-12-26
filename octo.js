@@ -1,4 +1,4 @@
-/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=121) */
+/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=122) */
 (function () {
   "use strict";
   const HL_ICON = "https://app.hyperliquid.xyz/coins/";
@@ -219,7 +219,7 @@
             '<div class="od-arena" id="odArena">' +
               '<div class="od-arena-scan od-mono" id="odArenaScan" hidden></div>' +
               '<div class="od-head-wrap" id="odHeadWrap"><div class="od-head-aura"></div>' +
-                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=121" alt="" decoding="async">' +
+                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=122" alt="" decoding="async">' +
                 '<svg class="od-eyes" viewBox="0 0 360 360" aria-hidden="true">' +
                   '<g id="odEyeL" transform="translate(148,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
                   '<g id="odEyeR" transform="translate(212,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
@@ -320,7 +320,7 @@
   function renderFeed(ctx) {
     const feed = q("odFeed"); if (!feed || !ctx || !ctx.d) return;
     const d = ctx.d, cs = scanCoins(d), cur = scanCurrent(ctx);
-    feed.hidden = !d.hl_scan;
+    feed.hidden = true; // v122: "Geprüfte Coins" list hidden; arms keep lifting the scanned coins
     const arena = q("odArenaScan");
     if (!d.hl_scan) { if (arena) arena.hidden = true; return; }
     const agents = scanAgents(d);
@@ -347,10 +347,7 @@
     }).join("") : '<div class="mut">Keine Coins aktiv geprüft.</div>';
     const grid = q("odFeedGrid");
     if (grid && grid.__h !== html) { grid.innerHTML = html; grid.__h = html; }
-    if (arena) {
-      arena.hidden = !cur;
-      if (cur) arena.textContent = "prüft " + cleanSym(cur.coin) + " · " + scanPx(scanPrice(cur, ctx));
-    }
+    if (arena) { arena.hidden = true; arena.textContent = ""; } // v122: arena "prüft …" banner hidden
     if (isNarrow() && st.view === "cockpit" && !st.fs) {
       const box = q("odScaleBox"), deck = q("odDeck");
       if (box && deck) box.style.height = Math.ceil(deck.offsetHeight * (st.scale || 1)) + "px";
