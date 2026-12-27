@@ -359,5 +359,5 @@ html.od-fs-lock,html.od-fs-lock body{overflow:hidden!important}
 /* v122: hide coin scan lists and "Krake prüft" / "prüft …" banners; octopus arms still lift and check coins */
 #kbScanFeed,.kb-scan-feed,#odFeed,.od-feed,#odArenaScan,.od-arena-scan{display:none!important}
 
-/* GB-172 v123: unified Hyperliquid Cash label on the Octo Deck */
+/* GB-172 v124: unified Hyperliquid Cash label on the Octo Deck */
 .od-eq-lbl{font:600 11px/1.2 Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#9aa3b2;margin-bottom:4px}

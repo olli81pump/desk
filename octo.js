@@ -1,4 +1,4 @@
-/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=123) */
+/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=124) */
 (function () {
   "use strict";
   const HL_ICON = "https://app.hyperliquid.xyz/coins/";
@@ -219,7 +219,7 @@
             '<div class="od-arena" id="odArena">' +
               '<div class="od-arena-scan od-mono" id="odArenaScan" hidden></div>' +
               '<div class="od-head-wrap" id="odHeadWrap"><div class="od-head-aura"></div>' +
-                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=123" alt="" decoding="async">' +
+                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=124" alt="" decoding="async">' +
                 '<svg class="od-eyes" viewBox="0 0 360 360" aria-hidden="true">' +
                   '<g id="odEyeL" transform="translate(148,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
                   '<g id="odEyeR" transform="translate(212,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
@@ -406,7 +406,7 @@
     const wins = closed.filter((c) => Number(c.pnl_usd || 0) > 0).length;
     const totalTr = closed.length;
     const wr = closed.length ? Math.round(100 * wins / closed.length) : 0;
-    const maxHold = Number(r.max_perps || 10);
+    const maxHold = (!r.meme_enabled && r.max_open) ? Number(r.max_open) : Number(r.max_perps || 10); // v124: HL-only desk caps at max_open
     const wEl = q("odWon"); if (wEl) wEl.innerHTML = wins + "<small>/" + totalTr + "</small>";
     const wrEl = q("odWr"); if (wrEl) wrEl.textContent = wr + "%";
     const hEl = q("odHold"); if (hEl) hEl.innerHTML = pos.length + "<small>/" + maxHold + "</small>";
