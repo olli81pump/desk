@@ -1850,7 +1850,7 @@
       : usd(r.session_stop_usd);
     const riskVal = bkKeys.length
       ? `je Buch ${esc(r.risk_pct)}% (DC ${usd(bks.donchian ? bks.donchian.risk_usd : 0)} · SQ ${usd(bks.squeeze ? bks.squeeze.risk_usd : 0)}) · MF 1x Gross`
-      : `${usd(r.risk_usd)} (${esc(r.risk_pct)}%)`;
+      : (r.size_mode === "margin" ? `${usd(r.trade_margin_usd)} Einsatz · max. Hebel` : `${usd(r.risk_usd)} (${esc(r.risk_pct)}%)`);
     const posVal = bkKeys.length
       ? `${esc(r.max_lev)}x · je Buch (DC ${esc(bks.donchian ? bks.donchian.open_count : 0)}/${esc(bks.donchian ? bks.donchian.max_open : 3)} · SQ ${esc(bks.squeeze ? bks.squeeze.open_count : 0)}/${esc(bks.squeeze ? bks.squeeze.max_open : 3)} · MF ${esc(bks.momfund ? bks.momfund.open_count : 0)}/${esc(bks.momfund ? bks.momfund.max_open : 6)})`
       : (r.meme_enabled ? `${esc(r.max_lev)}x · ${esc(r.max_perps)} Perps + ${esc(r.max_memes)} Memes` : `${esc(r.max_lev)}x · max ${esc(r.max_open || r.max_perps)} offen` + (r.mf_slots ? ` + ${esc(r.mf_slots)} MF` : ""));
