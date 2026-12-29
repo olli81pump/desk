@@ -475,7 +475,7 @@
     const scCnt = q("odScanCnt");
     if (scCnt) {
       const nScan = scanCoins(d).length;
-      scCnt.textContent = d.hl_scan ? nScan + " Coins" : blockedCnt + " blocked";
+      scCnt.textContent = d.hl_scan ? (d.hl_scan.universe && d.hl_scan.universe.categories ? nScan + " Coins · " + [["crypto", "Krypto"], ["stocks", "Aktien"], ["indices_etf", "Indizes/ETF"], ["commod_fx_other", "Rohstoffe/FX"]].map((k) => k[1] + " " + ((d.hl_scan.universe.categories[k[0]] || []).map((c) => String(c).split(":").pop()).join(" ") || "–")).join(" · ") : nScan + " Coins") : blockedCnt + " blocked";
       scCnt.classList.toggle("red", !d.hl_scan);
     }
     renderScanner(ctx);
