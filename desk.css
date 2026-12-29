@@ -671,3 +671,19 @@ tr.kb-row-focus.m-near>td:first-child{box-shadow:inset 2px 0 0 #f59e0b}
 .kb-aura::before{content:"";position:absolute;inset:18px;border-radius:50%;border:1px solid rgba(45,212,191,.16)}
 .kb-himg.kb-shell{filter:drop-shadow(0 14px 26px rgba(0,0,0,.72))}
 @media(max-width:899px){.kb-aura{inset:-32px}.kb-aura::before{inset:14px}}
+
+/* GB-186 v131: hot trend markets floating around the Shift-board octopus */
+.kb-hot{position:absolute;inset:0;z-index:4;pointer-events:none}
+.kb-hotb{position:absolute;display:flex;flex-direction:column;gap:1px;padding:3px 8px 3px 5px;border-radius:12px;background:rgba(10,14,22,.88);border:1px solid var(--line2);box-shadow:0 6px 16px rgba(0,0,0,.55);animation:kb-hotfloat 4.2s ease-in-out infinite;max-width:150px}
+.kb-hotb.long{border-color:rgba(34,197,94,.55);box-shadow:0 0 12px rgba(34,197,94,.22),0 6px 16px rgba(0,0,0,.55)}
+.kb-hotb.short{border-color:rgba(244,63,94,.55);box-shadow:0 0 12px rgba(244,63,94,.22),0 6px 16px rgba(0,0,0,.55)}
+.kb-hotb.sig{border-color:#facc15;box-shadow:0 0 14px rgba(250,204,21,.4),0 6px 16px rgba(0,0,0,.55)}
+.kb-hot-top{display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:800;color:var(--txt);white-space:nowrap}
+.kb-hot-top .coin{width:16px;height:16px;margin:0}
+.kb-hot-top i{font-style:normal;font-size:10px}
+.kb-hotb.long .kb-hot-top i{color:#4ade80}
+.kb-hotb.short .kb-hot-top i{color:#fb7185}
+.kb-hot-st{font-size:9.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:21px}
+@keyframes kb-hotfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@media(max-width:899px){.kb-hotb{padding:2px 6px 2px 4px;max-width:118px}.kb-hot-top{font-size:10.5px}.kb-hot-st{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.kb-hotb{animation:none}}

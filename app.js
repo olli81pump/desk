@@ -875,6 +875,7 @@
       '</div>' +
       '<canvas class="kb-cv kb-cv-fg" id="kb-fg" aria-hidden="true"></canvas>' +
       '<div class="kb-carried" id="kb-carried" aria-hidden="true"></div>' +
+      '<div class="kb-hot" id="kb-hot" aria-hidden="true"></div>' +
       '<div class="kb-readout" id="kb-readout" aria-live="polite">' +
         '<div class="kb-ro-top"><span class="kb-ro-mood" id="kb-rmood">Hoffnungsvoll</span><b class="kb-ro-sym" id="kb-rsym">–</b><span class="kb-ro-pnl num" id="kb-rpnl"></span></div>' +
         '<div class="kb-ro-sub" id="kb-rsub"></div>' +
@@ -1558,6 +1559,16 @@
     const el = $("#kbot"); if (!el) return;
     if (!kb.inited) kbBuild(el);
     let items = kbWatchItems(d, pos);
+    // GB-186 v131: with the trend universe active, the octopus only lifts markets trend watches now
+    const tuCoins = d.hl_scan && d.hl_scan.universe && Array.isArray(d.hl_scan.coins) ? new Set(d.hl_scan.coins.map((c) => c.coin)) : null;
+    if (tuCoins && tuCoins.size && Array.isArray(d.agents) && d.agents.indexOf("trend") >= 0) {
+      const scanBy = new Map(d.hl_scan.coins.map((c) => [c.coin, c]));
+      const seenM = new Set();
+      items = items.filter((it) => { if (!it.market || !tuCoins.has(it.market) || seenM.has(it.market)) return false; seenM.add(it.market); return true; }).map((it) => {
+        const c = scanBy.get(it.market), why = String((c && c.trend_reason) || "").replace(/^[^:]+:\s*/, "");
+        return why ? Object.assign({}, it, { text: kbTrendShort(why, c.trend_regime) }) : it;
+      });
+    }
     // pre-execution: fresh rule-approved setups (signals verdict "go", not stale) whose market is not open yet
     const fmtP = (v) => { const n = Number(v); return !isFinite(n) ? "–" : n >= 100 ? n.toFixed(2) : n >= 1 ? n.toFixed(3) : n.toPrecision(3); };
     const seenSig = new Set();
@@ -1579,7 +1590,68 @@
     }
     kbRebuildQueue();
     kbFocusRow();
+    kbRenderHot(d);
     renderMainScan(d);
+  }
+
+  // GB-186 v131: hot trend markets (close to a trade) float as bubbles around the Shift-board octopus.
+  // Hot = trend regime, EMA20/EMA50 aligned, and only waiting for the pullback close or blocked by the
+  // BTC filter / 4h confirmation / volume / RSI / OI check. "not routed" (QUIET/RANGE) and EMA mismatch are not hot.
+  function kbHotList(d) {
+    const cs = ((d && d.hl_scan) || {}).coins || [];
+    const out = [];
+    cs.forEach((c) => {
+      if (!c || !c.coin) return;
+      const why = String(c.trend_reason || "").replace(/^[^:]+:\s*/, "");
+      const reg = String(c.trend_regime || "");
+      if (!why || !/^TREND/.test(reg)) return;
+      const side = reg === "TREND_DOWN" ? "short" : "long";
+      let rank = -1, label = "";
+      if (/^candidate\b/i.test(why)) { rank = 0; label = "Signal " + side.toUpperCase(); }
+      else if (/^vol\s/i.test(why)) { rank = 1; label = "Volumen fehlt"; }
+      else if (/^RSI/i.test(why)) { rank = 1; label = why.slice(0, 12); }
+      else if (/^OI/i.test(why)) { rank = 1; label = "OI fällt"; }
+      else if (/^no pullback close/i.test(why)) { rank = 2; label = "wartet auf Rücksetzer"; }
+      else if (/BTC < 1h EMA50/i.test(why)) { rank = 3; label = "BTC-Filter"; }
+      else if (/^4h trend mismatch/i.test(why)) { rank = 4; label = "4h passt nicht"; }
+      else if (/^EMA gap/i.test(why)) { rank = 4; label = "Trend zu schwach"; }
+      if (rank < 0) return;
+      out.push({ coin: c.coin, sym: String(c.coin).split(":").pop(), side, rank, label, why });
+    });
+    out.sort((a, b) => a.rank - b.rank || a.sym.localeCompare(b.sym));
+    return out;
+  }
+  function kbTrendShort(why, reg) {
+    let m = why.match(/^candidate\s+(\w+)/i);
+    if (m) return "im Trend · Signal " + m[1].toUpperCase();
+    if (/^not routed/i.test(why)) { const rg = (why.match(/regime\s+(\w+)/i) || [])[1]; return "nicht geroutet" + (rg ? " (" + rg + ")" : ""); }
+    if (/BTC < 1h EMA50/i.test(why)) return "BTC-Filter (kein Long)";
+    if (/^no pullback close/i.test(why)) return "im Trend · wartet auf Rücksetzer";
+    if (/^EMA20/i.test(why)) return "im Trend · EMA20/50 gegen Richtung";
+    if (/^4h trend mismatch/i.test(why)) return "im Trend · 4h passt nicht";
+    if (/^EMA gap/i.test(why)) return "im Trend · Trend zu schwach";
+    if (/wochenende|weekend|geschlossen|closed|session/i.test(why)) return "Markt zu (Wochenende)";
+    return why.replace(/\s*\(.*\)\s*$/, "").slice(0, 32);
+  }
+  function kbRenderHot(d) {
+    const box = $("#kb-hot"), stage = $("#kbot");
+    if (!box || !stage) return;
+    if (!d || !d.hl_scan || !Array.isArray(d.agents) || d.agents.indexOf("trend") < 0) { if (box.innerHTML) box.innerHTML = ""; return; }
+    const W = stage.clientWidth || kb.w || 600, H = stage.clientHeight || 200;
+    const mob = W < 520;
+    const cap = mob ? 4 : 8;
+    const list = kbHotList(d).slice(0, cap);
+    const html = list.map((h, i) => {
+      const left = i % 2 === 0, k = Math.floor(i / 2);
+      const rows = Math.ceil(list.length / 2);
+      const top = rows <= 1 ? (mob ? 30 : 36) : (mob ? 8 : 12) + k * ((H - (mob ? 50 : 60)) / Math.max(1, rows - 1));
+      const pos = left ? "left:" + (mob ? 6 : 14) + "px;" : "right:" + (mob ? 6 : 18) + "px;";
+      return '<div class="kb-hotb ' + h.side + (h.rank === 0 ? " sig" : "") + '" data-hot="' + esc(h.coin) + '" title="' + esc(h.sym + " " + h.side.toUpperCase() + " · " + h.why) + '" style="' + pos + "top:" + Math.round(top) + 'px;animation-delay:' + (i * 0.45).toFixed(2) + 's">' +
+        '<span class="kb-hot-top">' + coin(h.coin, true, null) + '<b>' + esc(h.sym) + '</b><i>' + (h.side === "long" ? "▲" : "▼") + '</i></span>' +
+        '<span class="kb-hot-st">' + esc(h.label) + '</span></div>';
+    }).join("");
+    if (box.__h !== html) { box.innerHTML = html; box.__h = html; }
+    box.dataset.n = String(list.length);
   }
 
   function renderMainScan(d) {

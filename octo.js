@@ -289,22 +289,33 @@
     if (dir < 0 && v > 0) return "unter Kanal";
     return (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
   }
-  function scanStatus(c) {
-    const sq = c.squeeze, dc = c.donchian;
-    if (sq && sq.firing) return { text: "Squeeze löst sich", cls: "hot" };
-    if (sq && sq.squeeze_now) return { text: "Squeeze aktiv", cls: "hot" };
-    if (dc && dc.signal) return { text: "Donchian " + (dc.signal === "long" ? "Long" : "Short"), cls: "hot" };
-    if ((!sq || sq.close == null) && (!dc || dc.close == null)) return { text: "Daten werden geladen", cls: "" };
-    return { text: sq ? "kein Squeeze" : "kein Ausbruch", cls: "" };
+  // GB-186 v131: trend check status per market (hl_scan.coins[].trend_reason, fallback desk.agent_checks)
+  const CAT_LABEL = { crypto: "Krypto", stocks: "Aktien", indices_etf: "Indizes/ETFs", commod_fx_other: "Rohstoffe/FX" };
+  const CAT_ORDER = ["crypto", "stocks", "indices_etf", "commod_fx_other"];
+  function trendRaw(c, d) {
+    if (!c) return "";
+    if (c.trend_reason) return String(c.trend_reason);
+    const chk = ((d && d.agent_checks) || []).find((x) => x && x.agent === "trend" && (x.market === c.coin || x.market === c.market));
+    return chk ? String(chk.reason || "") : "";
   }
-  function scanChannel(ch, price) {
-    if (!ch) return "";
-    const name = ch.timeframe === "1d" ? "Donchian 1d" : "Squeeze 4h";
-    const short = (level, dir) => {
-      const v = scanDist(level, price, dir);
-      return v.endsWith("%") ? (Number(v.slice(0, -1)) >= 0 ? "+" : "") + Number(v.slice(0, -1)).toFixed(1) + "%" : v;
-    };
-    return '<div class="od-feed-line od-feed-ch"><span>' + esc(name) + '</span><b>↑ ' + esc(short(ch.chan_hi, 1)) + ' &nbsp;↓ ' + esc(short(ch.chan_lo, -1)) + '</b></div>';
+  function trendWhy(c, d) { return trendRaw(c, d).replace(/^[^:]+:\s*/, ""); }
+  function catOf(c) { return CAT_LABEL[c && c.category] || (c && c.category) || "–"; }
+  function scanStatus(c, d) {
+    const why = trendWhy(c, d);
+    if (!why) return { text: "Daten werden geladen", short: "…", cls: "", key: "load" };
+    let m = why.match(/^candidate\s+(\w+)/i);
+    if (m) return { text: "im Trend · Signal " + m[1].toUpperCase(), short: "SIGNAL", cls: "hot", key: "signal" };
+    if (/^not routed/i.test(why)) { const rg = (why.match(/regime\s+(\w+)/i) || [])[1]; return { text: "nicht geroutet" + (rg ? " (" + rg + ")" : ""), short: "AUS", cls: "", key: "off" }; }
+    if (/BTC < 1h EMA50/i.test(why)) return { text: "BTC-Filter (kein Long)", short: "BTC", cls: "", key: "btc" };
+    if (/^no pullback close/i.test(why)) return { text: "im Trend · wartet auf Rücksetzer", short: "RÜCK", cls: "hot", key: "pullback" };
+    if (/^EMA20/i.test(why)) return { text: "im Trend · EMA20/50 gegen Richtung", short: "TREND", cls: "", key: "trend" };
+    if (/^4h trend mismatch/i.test(why)) return { text: "im Trend · 4h passt nicht", short: "TREND", cls: "", key: "trend" };
+    if (/^EMA gap/i.test(why)) return { text: "im Trend · Trend zu schwach", short: "TREND", cls: "", key: "trend" };
+    if (/^RSI/i.test(why)) return { text: "im Trend · " + why, short: "TREND", cls: "", key: "trend" };
+    if (/^vol /i.test(why) || /^OI/i.test(why)) return { text: "Rücksetzer · " + why, short: "RÜCK", cls: "", key: "pullback" };
+    if (/wochenende|weekend|geschlossen|closed|session/i.test(why)) return { text: "Markt zu (Wochenende)", short: "ZU", cls: "", key: "off" };
+    if (/stale|no candles|no mark/i.test(why)) return { text: "keine Daten", short: "–", cls: "", key: "load" };
+    return { text: why.slice(0, 30), short: "·", cls: "", key: "other" };
   }
   function scanAgents(d) {
     if (!d) return [];
@@ -315,7 +326,7 @@
       return { agent: a, label: names[a] || (AG_FALLBACK[a]) || String(a).toUpperCase(), text: v ? v.text : "", status: v ? v.status : "watching" };
     });
   }
-  const AG_FALLBACK = { donchian: "DONCHIAN 1D", squeeze: "SQUEEZE 4H", momfund: "MOMENTUM+FUNDING" };
+  const AG_FALLBACK = { trend: "TREND" };
 
   function renderFeed(ctx) {
     const feed = q("odFeed"); if (!feed || !ctx || !ctx.d) return;
@@ -336,12 +347,11 @@
     const meta = q("odFeedMeta");
     if (meta) meta.textContent = cs.length ? (cs.length + " Coins · " + (pages > 1 ? "Seite " + (page + 1) + "/" + pages + " · " : "") + "Stand " + scanTime(d.hl_scan.ts)) : "kein aktiver Scan";
     const html = cs.length ? shown.map((c) => {
-      const on = cur && cur.coin === c.coin, price = scanPrice(c, ctx), status = scanStatus(c);
+      const on = cur && cur.coin === c.coin, price = scanPrice(c, ctx), status = scanStatus(c, d);
       const title = c.coin + " · letzter Check " + scanTime(c.last_check) + (c.stop_pct != null ? " · Stop " + Number(c.stop_pct).toFixed(2) + "%" : "");
       return '<button type="button" class="od-feed-coin' + (on ? " on" : "") + '" data-od-coin="' + esc(c.coin) + '" title="' + esc(title) + '">' +
         '<div class="od-feed-top"><span class="od-feed-sym">' + coinHtml(c.coin, null, ctx, "") + '<b>' + esc(cleanSym(c.coin)) + '</b></span><b class="od-mono">' + esc(scanPx(price)) + '</b></div>' +
         '<div class="od-feed-state ' + status.cls + '">' + esc(on ? "wird geprüft · " + status.text : status.text) + '</div>' +
-        scanChannel(c.squeeze, price) + scanChannel(c.donchian, price) +
         '<div class="od-feed-line"><span>Check ' + esc(scanTime(c.last_check)) + '</span><b>Stop ' + (c.stop_pct != null ? esc(Number(c.stop_pct).toFixed(1)) + "%" : "–") + '</b></div>' +
         '</button>';
     }).join("") : '<div class="mut">Keine Coins aktiv geprüft.</div>';
@@ -370,8 +380,8 @@
     st.bubbles.forEach((b, i) => { b.item = items[i % items.length]; });
   }
 
-  // v126: Vault + Coin Race follow the coins the desk trades now (hl_scan = union of dc_coins / sq_coins
-  // of the enabled Donchian and Squeeze agents), so a later /set dc_coins or /set sq_coins flows through.
+  // GB-186 v131: Vault + Coin Race follow the markets the trend agent watches now (hl_scan = top 10 by
+  // open interest per category: Krypto, Aktien, Indizes/ETFs, Rohstoffe/FX), re-ranked hourly.
   function tradedCoins(d) {
     const out = [], seen = new Set();
     scanCoins(d).forEach((c) => { const k = cleanSym(c.coin).toUpperCase(); if (!seen.has(k)) { seen.add(k); out.push(c); } });
@@ -389,15 +399,14 @@
     return (mark - prev) / prev * 100;
   }
   const pctTxt = (v) => v == null || !isFinite(v) ? "\u2013" : (v >= 0 ? "+" : "") + Number(v).toFixed(1) + "%";
-  // closed trades of the current strategy only: Donchian/Squeeze on a coin that is traded now
+  // closed trades of the current strategy only: trend trades
   function stratClosed(ctx) {
     const d = (ctx && ctx.d) || {};
     const closed = (ctx && ctx.closed) || d.closed_list || [];
     const set = tradedSet(d);
     return closed.filter((c) => {
       const ag = String(c.agent || "").toLowerCase();
-      if (ag !== "donchian" && ag !== "squeeze" && ag !== "momfund") return false;
-      return !set.size || set.has(cleanSym(c.market).toUpperCase());
+      return ag === "trend";
     });
   }
   function openByCoin(ctx) {
@@ -442,22 +451,13 @@
     const eqEl = q("odEqVal"); if (eqEl) eqEl.textContent = usd(realizedEq); // GB-172: unified Hyperliquid Cash
     const dlEl = q("odEqDelta");
     if (dlEl) { dlEl.textContent = susd(totPnl); dlEl.className = "od-pill " + (totPnl >= 0 ? "pos" : "neg"); }
-    const bks = r.books;
     const frEl = q("odEqFrom");
-    if (frEl) {
-      if (bks && bks.donchian && bks.squeeze && bks.momfund) {
-        frEl.textContent = "DC " + usd(bks.donchian.equity) + " · SQ " + usd(bks.squeeze.equity) + " · MF " + usd(bks.momfund.equity) + " · 24/7 " + susd(r.session_pnl || 0);
-      } else {
-        frEl.textContent = "from " + usd(baseEq) + " · 24/7 " + susd(r.session_pnl || 0);
-      }
-    }
+    if (frEl) frEl.textContent = "from " + usd(baseEq) + " · 24/7 " + susd(r.session_pnl || 0);
 
     const wins = closed.filter((c) => Number(c.pnl_usd || 0) > 0).length;
     const totalTr = closed.length;
     const wr = closed.length ? Math.round(100 * wins / closed.length) : 0;
-    const maxHold = (bks && bks.donchian && bks.squeeze && bks.momfund)
-      ? (Number(bks.donchian.max_open || 3) + Number(bks.squeeze.max_open || 3) + Number(bks.momfund.max_open || 6))
-      : (((!r.meme_enabled && r.max_open) ? Number(r.max_open) : Number(r.max_perps || 10)) + Number(r.mf_slots || 0)); // v128: per-book slots
+    const maxHold = (!r.meme_enabled && r.max_open) ? Number(r.max_open) : Number(r.max_perps || 10);
     const wEl = q("odWon"); if (wEl) wEl.innerHTML = wins + "<small>/" + totalTr + "</small>";
     const wrEl = q("odWr"); if (wrEl) wrEl.textContent = wr + "%";
     const hEl = q("odHold"); if (hEl) hEl.innerHTML = pos.length + "<small>/" + maxHold + "</small>";
@@ -510,7 +510,7 @@
         snCap.innerHTML = esc(String(p0.agent || "").toUpperCase()) + " <b>" + esc(String(p0.side || "").toUpperCase()) + "</b> " + esc(cleanSym(p0.market)) + " " + susd(p0.pnl_usd);
       } else if (scanCurrent(ctx)) {
         const c = scanCurrent(ctx);
-        snCap.innerHTML = "prüft <b>" + esc(cleanSym(c.coin)) + "</b> · " + esc(scanStatus(c).text);
+        snCap.innerHTML = "prüft <b>" + esc(cleanSym(c.coin)) + "</b> · " + esc(scanStatus(c, ctx.d).text);
       } else if (sigs.length) {
         const s0 = sigs[0];
         snCap.innerHTML = esc(String(s0.agent || "").toUpperCase()) + " <b>" + esc(String(s0.verdict || "").toUpperCase()) + "</b> " + esc(cleanSym(s0.market));
@@ -530,7 +530,7 @@
     renderRace(ctx);
 
     // Module 8: Vault numbers
-    const vClosed = stratClosed(ctx); // v126: vault counts only Donchian/Squeeze trades on the coins traded now
+    const vClosed = stratClosed(ctx); // v131: vault counts only trend trades
     const sumW = vClosed.reduce((a, c) => a + (Number(c.pnl_usd || 0) > 0 ? Number(c.pnl_usd) : 0), 0);
     const sumL = vClosed.reduce((a, c) => a + (Number(c.pnl_usd || 0) < 0 ? Number(c.pnl_usd) : 0), 0);
     const best = vClosed.slice().sort((a, b) => Number(b.pnl_usd || 0) - Number(a.pnl_usd || 0))[0];
@@ -552,13 +552,14 @@
       const c = scanCurrent(ctx);
       if (c) {
         const price = scanPrice(c, ctx), status = scanStatus(c);
-        const ch = c.squeeze || c.donchian || {};
+        const why = trendWhy(c, ctx.d);
+        const rg = c.trend_regime || "–";
         const rows = [
           { k: "PREIS", v: scanPx(price), d: "c" },
-          { k: "SQUEEZE", v: c.squeeze ? (c.squeeze.firing ? "löst sich" : c.squeeze.squeeze_now ? "aktiv" : c.squeeze.close != null ? "nein" : "–") : "–", d: c.squeeze && (c.squeeze.firing || c.squeeze.squeeze_now) ? "g" : "m" },
-          { k: "OBEN", v: scanDist(ch.chan_hi, price, 1), d: "g" },
-          { k: "UNTEN", v: scanDist(ch.chan_lo, price, -1), d: "r" },
-          { k: "STOP", v: c.stop_pct != null ? Number(c.stop_pct).toFixed(2) + "%" : "–", d: "c" },
+          { k: "KATEGORIE", v: catOf(c), d: "c" },
+          { k: "REGIME", v: String(rg).replace("TREND_UP", "TREND UP").replace("TREND_DOWN", "TREND DOWN"), d: /^TREND/.test(rg) ? "g" : "m" },
+          { k: "STATUS", v: status.text, d: status.cls === "hot" ? "g" : status.key === "btc" ? "r" : "m" },
+          { k: "GRUND", v: why ? why.replace(/^not routed/i, "nicht geroutet").replace(/\s*\(.*\)\s*$/, "").slice(0, 26) : "–", d: status.key === "signal" ? "g" : "m" },
           { k: "CHECK", v: scanTime(c.last_check), d: "m" }
         ];
         const html =
@@ -616,14 +617,16 @@
   function renderRace(ctx) {
     const body = q("odRaceBody"), leadEl = q("odRaceLead");
     if (!body || !ctx || !ctx.d) return;
-    // v126: one lane per coin traded now, ranked by 24h % change (Hyperliquid prevDayPx vs mark)
+    // v126: one lane per market watched now, ranked by 24h % change (Hyperliquid prevDayPx vs mark)
+    // v131: grouped by trend category (Krypto, Aktien, Indizes/ETFs, Rohstoffe/FX), each lane tagged with its trend check status
     const openMap = openByCoin(ctx);
     const rows = tradedCoins(ctx.d).map((c) => {
       const k = cleanSym(c.coin).toUpperCase();
       const op = openMap.get(k) || null;
       const pct = chg24(c.coin, ctx);
-      return { sym: c.coin, obj: op, pct: pct == null ? 0 : pct, has: pct != null, open: !!op, shadow: !!(op && (op.cap_shadow || op.shadow)) };
-    }).sort((a, b) => (Number(b.has) - Number(a.has)) || (b.pct - a.pct));
+      const ci = CAT_ORDER.indexOf(c.category);
+      return { sym: c.coin, obj: op, pct: pct == null ? 0 : pct, has: pct != null, open: !!op, shadow: !!(op && (op.cap_shadow || op.shadow)), cat: ci < 0 ? CAT_ORDER.length : ci, catName: catOf(c), stt: scanStatus(c, ctx.d) };
+    }).sort((a, b) => (a.cat - b.cat) || (Number(b.has) - Number(a.has)) || (b.pct - a.pct));
     const maxPct = Math.max(5, ...rows.map((x) => Math.abs(x.pct)));
     const scaleMax = maxPct <= 6 ? 6 : maxPct <= 15 ? 15 : maxPct <= 30 ? 30 : maxPct <= 60 ? 60 : Math.ceil(maxPct / 20) * 20;
     const entryX = 20; // % from left
@@ -643,10 +646,16 @@
       '<div class="od-race-rows"><div class="od-race-entry" style="left:calc(82px + 8px + (100% - 82px - 64px - 16px) * ' + (entryX / 100) + ')"></div>';
 
     const sc = stratClosed(ctx);
+    let lastCat = null;
     rows.forEach((rw, idx) => {
+      if (rw.cat !== lastCat) {
+        lastCat = rw.cat;
+        const grp = rows.filter((x) => x.cat === rw.cat), nIn = grp.filter((x) => x.stt.key !== "off" && x.stt.key !== "load").length;
+        html += '<div class="od-race-banner">' + esc(rw.catName.toUpperCase()) + " · " + grp.length + " MÄRKTE · " + nIn + " IM TREND</div>";
+      }
       const x = mapX(rw.pct), isPos = rw.pct >= 0;
       const barL = isPos ? entryX : x, barW = Math.max(1.5, Math.abs(x - entryX));
-      const tag = rw.open ? '<span class="od-race-tag op">' + (rw.shadow ? "SHADOW" : "OPEN") + "</span>" : "";
+      const tag = rw.open ? '<span class="od-race-tag op">' + (rw.shadow ? "SHADOW" : "OPEN") + "</span>" : '<span class="od-race-tag cl" title="' + esc(rw.stt.text) + '">' + esc(rw.stt.short) + "</span>";
       html +=
         '<div class="od-race-row">' +
           '<div class="od-race-sym">' + tag + esc(cleanSym(rw.sym)) + "</div>" +
@@ -1503,7 +1512,7 @@
         look(arm);
         if (st.ctx && !(st.ctx.pos || []).length) {
           const cap = q("odSonarCap");
-          if (cap) cap.innerHTML = "prüft <b>" + esc(cleanSym(cur.coin)) + "</b> · " + esc(scanStatus(cur).text);
+          if (cap) cap.innerHTML = "prüft <b>" + esc(cleanSym(cur.coin)) + "</b> · " + esc(scanStatus(cur, st.ctx.d).text);
         }
       }
     }
@@ -1541,7 +1550,7 @@
       if (d.hl_scan) {
         const seen = new Set(cs.map((c) => c.coin));
         watch = cs.map((c) => ({ key: "hl:" + c.coin, coin: c.coin, market: c.coin, hlScan: true, agent: (c.agents || [])[0] }))
-          .concat(watch.filter((w) => !w.hlScan && !seen.has(w.market || w.coin) && (!Array.isArray(d.agents) || d.agents.includes(w.agent))));
+          .concat(watch.filter((w) => !w.hlScan && !seen.has(w.market || w.coin) && (!Array.isArray(d.agents) || d.agents.includes(w.agent)) && (!cs.length || d.agents.indexOf("trend") < 0))); // v131: trend universe only
       }
       ctx = Object.assign({}, ctx, { viewMode: vm, pos, closed: closed.filter(same), watchItems: watch,
         d: Object.assign({}, d, { curve: ms ? ms.curve : (d.curve || []), closed_list: closed.filter(same),
