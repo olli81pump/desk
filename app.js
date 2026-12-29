@@ -756,7 +756,11 @@
       ? Number(r.hyperliquid_cash) + pos.filter((p) => p.kind === "perp" || p.kind === "hip3").reduce((a, p) => a + (p.pnl_usd || 0), 0)
       : (r.perps_cash || 0) + pos.filter((p) => p.kind === "perp").reduce((a, p) => a + (p.pnl_usd || 0), 0);
     const tx = Number(d.session_target_x || 3), x = startCash > 0 ? perpsNow / startCash : null;
-    if ($("#progt")) $("#progt").innerHTML = startCash > 0 ? `Perps <b>${x.toFixed(2)}x</b> from ${usd(startCash)} → ${usd(startCash * tx)} (${tx}x) · ${st.length} trade${st.length === 1 ? "" : "s"} · <span class="pos">${wins}W</span>/<span class="neg">${st.length - wins}L</span>` : "Session start cash not set yet";
+    if ($("#progt")) {
+      const bks = r.books ? ["donchian", "squeeze", "momfund"].filter((k) => r.books[k]).map((k) => `${esc(r.books[k].label)} <b>${usd(r.books[k].equity)}</b>`).join(" · ") : "";
+      $("#progt").innerHTML = bks ? `3 Bücher: ${bks} · Gesamt <b>${usd(eqLive)}</b> · ${st.length} trade${st.length === 1 ? "" : "s"} · <span class="pos">${wins}W</span>/<span class="neg">${st.length - wins}L</span>`
+        : (startCash > 0 ? `Perps <b>${x.toFixed(2)}x</b> from ${usd(startCash)} → ${usd(startCash * tx)} (${tx}x) · ${st.length} trade${st.length === 1 ? "" : "s"} · <span class="pos">${wins}W</span>/<span class="neg">${st.length - wins}L</span>` : "Session start cash not set yet");
+    }
     if ($("#progb")) $("#progb").style.width = startCash > 0 ? Math.max(0, Math.min(100, (perpsNow - startCash) / (startCash * tx - startCash) * 100)) + "%" : "0";
     const age = Math.round(now - d.ts);
     const pills = [`<span class="badge ${esc(mode)}">${esc(mode)}${mode === "SIGNALS" ? "" : " · " + esc(String(d.level || "AUTO").replace(/ \(L\d\)/, ""))}</span>`,
@@ -1835,8 +1839,23 @@
   }
 
   function renderRisk(d, r) {
-    const rows = [["Hyperliquid Cash", usd(r.hyperliquid_cash != null ? r.hyperliquid_cash : r.perps_cash)], ["Session start", `${usd(r.session_start_cash)} · ${esc(r.session || "–")}`],
-      ["Session-Stop (R6)", usd(r.session_stop_usd)], ["Risiko/Trade", `${usd(r.risk_usd)} (${esc(r.risk_pct)}%)`], ["Max Hebel · Positionen", r.meme_enabled ? `${esc(r.max_lev)}x · ${esc(r.max_perps)} Perps + ${esc(r.max_memes)} Memes` : `${esc(r.max_lev)}x · max ${esc(r.max_open || r.max_perps)} offen` + (r.mf_slots ? ` + ${esc(r.mf_slots)} MF` : "")],
+    const bks = r.books;
+    const bkKeys = bks ? ["donchian", "squeeze", "momfund"].filter((k) => bks[k]) : [];
+    const bkTotalEq = bkKeys.reduce((a, k) => a + Number(bks[k].equity || 0), 0);
+    const cashVal = bkKeys.length
+      ? bkKeys.map((k) => `${esc(bks[k].label)} ${usd(bks[k].equity)}`).join(" · ") + ` · Gesamt ${usd(bkTotalEq)}`
+      : usd(r.hyperliquid_cash != null ? r.hyperliquid_cash : r.perps_cash);
+    const stopVal = bkKeys.length
+      ? "je Buch: " + bkKeys.map((k) => `${k === "donchian" ? "DC" : k === "squeeze" ? "SQ" : "MF"} ${usd(bks[k].session_stop_usd)}`).join(" · ")
+      : usd(r.session_stop_usd);
+    const riskVal = bkKeys.length
+      ? `je Buch ${esc(r.risk_pct)}% (DC ${usd(bks.donchian ? bks.donchian.risk_usd : 0)} · SQ ${usd(bks.squeeze ? bks.squeeze.risk_usd : 0)}) · MF 1x Gross`
+      : `${usd(r.risk_usd)} (${esc(r.risk_pct)}%)`;
+    const posVal = bkKeys.length
+      ? `${esc(r.max_lev)}x · je Buch (DC ${esc(bks.donchian ? bks.donchian.open_count : 0)}/${esc(bks.donchian ? bks.donchian.max_open : 3)} · SQ ${esc(bks.squeeze ? bks.squeeze.open_count : 0)}/${esc(bks.squeeze ? bks.squeeze.max_open : 3)} · MF ${esc(bks.momfund ? bks.momfund.open_count : 0)}/${esc(bks.momfund ? bks.momfund.max_open : 6)})`
+      : (r.meme_enabled ? `${esc(r.max_lev)}x · ${esc(r.max_perps)} Perps + ${esc(r.max_memes)} Memes` : `${esc(r.max_lev)}x · max ${esc(r.max_open || r.max_perps)} offen` + (r.mf_slots ? ` + ${esc(r.mf_slots)} MF` : ""));
+    const rows = [["Hyperliquid Cash", cashVal], ["Session start", `${usd(r.session_start_cash)} · ${esc(r.session || "–")}`],
+      ["Session-Stop (R6)", stopVal], ["Risiko/Trade", riskVal], ["Max Hebel · Positionen", posVal],
       ["Entries · Serie", Number(r.max_entries) >= 50 ? `${esc(r.entries)} heute · Serie ${esc(r.streak)}` : `${esc(r.entries)}/${esc(r.max_entries)} · ${esc(r.streak)}`], ["Gesamt · Max-DD", `<span class="${cls(r.total_pnl)}">${susd(r.total_pnl)}</span> · ${usd(r.max_dd)}`],
       ["Fear & Greed", esc(r.fng == null ? "–" : r.fng)]];
     const ev = d.evaluation;
@@ -1844,6 +1863,13 @@
       const wr = ev.win_rate == null ? "–" : `${esc(ev.win_rate)}%`;
       const rr = (ev.avg_win_r == null ? "–" : `${Number(ev.avg_win_r).toFixed(2)}R`) + "/" + (ev.avg_loss_r == null ? "–" : `${Number(ev.avg_loss_r).toFixed(2)}R`);
       rows.push(["Bewertung", `${esc(ev.closed)}/${esc(ev.target || 20)} Trades (davon ${esc(ev.shadow)} Schatten) · Winrate ${wr} · Ø ${rr} · Summe <span class="${cls(ev.total_r)}">${Number(ev.total_r || 0) >= 0 ? "+" : ""}${Number(ev.total_r || 0).toFixed(2)}R</span>`]);
+    }
+    if (bkKeys.length) {
+      const bEv = bkKeys.map((k) => {
+        const b = bks[k], bwr = b.win_rate == null ? "–" : `${esc(b.win_rate)}%`, br = `${Number(b.total_r || 0) >= 0 ? "+" : ""}${Number(b.total_r || 0).toFixed(2)}R`;
+        return `${esc(b.label)}: ${esc(b.trades)}T · WR ${bwr} · ${br} · Eq ${usd(b.equity)} · DD ${usd(b.max_dd)}`;
+      }).join(" | ");
+      rows.push(["Bücher (Auswertung)", bEv]);
     }
     $("#risk").innerHTML = rows.map(([a, b]) => `<span>${esc(a)}</span><b>${b}</b>`).join("");
     const bad = (d.sources || []).filter((s) => !s.ok && !s.info);

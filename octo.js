@@ -442,12 +442,22 @@
     const eqEl = q("odEqVal"); if (eqEl) eqEl.textContent = usd(realizedEq); // GB-172: unified Hyperliquid Cash
     const dlEl = q("odEqDelta");
     if (dlEl) { dlEl.textContent = susd(totPnl); dlEl.className = "od-pill " + (totPnl >= 0 ? "pos" : "neg"); }
-    const frEl = q("odEqFrom"); if (frEl) frEl.textContent = "from " + usd(baseEq) + " · 24/7 " + susd(r.session_pnl || 0);
+    const bks = r.books;
+    const frEl = q("odEqFrom");
+    if (frEl) {
+      if (bks && bks.donchian && bks.squeeze && bks.momfund) {
+        frEl.textContent = "DC " + usd(bks.donchian.equity) + " · SQ " + usd(bks.squeeze.equity) + " · MF " + usd(bks.momfund.equity) + " · 24/7 " + susd(r.session_pnl || 0);
+      } else {
+        frEl.textContent = "from " + usd(baseEq) + " · 24/7 " + susd(r.session_pnl || 0);
+      }
+    }
 
     const wins = closed.filter((c) => Number(c.pnl_usd || 0) > 0).length;
     const totalTr = closed.length;
     const wr = closed.length ? Math.round(100 * wins / closed.length) : 0;
-    const maxHold = ((!r.meme_enabled && r.max_open) ? Number(r.max_open) : Number(r.max_perps || 10)) + Number(r.mf_slots || 0); // v127: + momfund own slots
+    const maxHold = (bks && bks.donchian && bks.squeeze && bks.momfund)
+      ? (Number(bks.donchian.max_open || 3) + Number(bks.squeeze.max_open || 3) + Number(bks.momfund.max_open || 6))
+      : (((!r.meme_enabled && r.max_open) ? Number(r.max_open) : Number(r.max_perps || 10)) + Number(r.mf_slots || 0)); // v128: per-book slots
     const wEl = q("odWon"); if (wEl) wEl.innerHTML = wins + "<small>/" + totalTr + "</small>";
     const wrEl = q("odWr"); if (wrEl) wrEl.textContent = wr + "%";
     const hEl = q("odHold"); if (hEl) hEl.innerHTML = pos.length + "<small>/" + maxHold + "</small>";
