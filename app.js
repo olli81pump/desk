@@ -7,7 +7,7 @@
   const LS_KEY = "desk_data_path";
   const HL = "https://api.hyperliquid.xyz/info";
   const TF_MS = { "1m": 60e3, "5m": 300e3, "15m": 900e3, "1h": 3600e3, "4h": 14400e3, "1d": 86400e3 };
-  const AG_NAME = { chief: "CHIEF", guard: "GUARD", donchian: "DONCHIAN 1D", squeeze: "SQUEEZE 4H", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memeperp: "MEME PERP", aktienperp: "AKTIEN PERP", memessniff: "MEMES SNIFF", hip3new: "HIP-3 NEW" };
+  const AG_NAME = { chief: "CHIEF", guard: "GUARD", donchian: "DONCHIAN 1D", squeeze: "SQUEEZE 4H", momfund: "MOMENTUM+FUNDING", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memeperp: "MEME PERP", aktienperp: "AKTIEN PERP", memessniff: "MEMES SNIFF", hip3new: "HIP-3 NEW" };
   const ngLine = (d) => { const g = d.news_guard; if (!g || !g.line) return "";
     return '<div class="why" style="margin:4px 4px 0">' + (g.macro_active ? '<b class="org">NEWS-Guard</b>: ' : "<b>NEWS-Guard</b>: ") + esc(g.line) + "</div>"; };
   const mpWatchLine = (d) => { const m = d.memeperp; if (!m || !agentOn(d, "memeperp") || !(m.watch || []).length) return "";
@@ -1836,7 +1836,7 @@
 
   function renderRisk(d, r) {
     const rows = [["Hyperliquid Cash", usd(r.hyperliquid_cash != null ? r.hyperliquid_cash : r.perps_cash)], ["Session start", `${usd(r.session_start_cash)} · ${esc(r.session || "–")}`],
-      ["Session-Stop (R6)", usd(r.session_stop_usd)], ["Risiko/Trade", `${usd(r.risk_usd)} (${esc(r.risk_pct)}%)`], ["Max Hebel · Positionen", r.meme_enabled ? `${esc(r.max_lev)}x · ${esc(r.max_perps)} Perps + ${esc(r.max_memes)} Memes` : `${esc(r.max_lev)}x · max ${esc(r.max_open || r.max_perps)} offen`],
+      ["Session-Stop (R6)", usd(r.session_stop_usd)], ["Risiko/Trade", `${usd(r.risk_usd)} (${esc(r.risk_pct)}%)`], ["Max Hebel · Positionen", r.meme_enabled ? `${esc(r.max_lev)}x · ${esc(r.max_perps)} Perps + ${esc(r.max_memes)} Memes` : `${esc(r.max_lev)}x · max ${esc(r.max_open || r.max_perps)} offen` + (r.mf_slots ? ` + ${esc(r.mf_slots)} MF` : "")],
       ["Entries · Serie", Number(r.max_entries) >= 50 ? `${esc(r.entries)} heute · Serie ${esc(r.streak)}` : `${esc(r.entries)}/${esc(r.max_entries)} · ${esc(r.streak)}`], ["Gesamt · Max-DD", `<span class="${cls(r.total_pnl)}">${susd(r.total_pnl)}</span> · ${usd(r.max_dd)}`],
       ["Fear & Greed", esc(r.fng == null ? "–" : r.fng)]];
     const ev = d.evaluation;

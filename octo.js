@@ -315,7 +315,7 @@
       return { agent: a, label: names[a] || (AG_FALLBACK[a]) || String(a).toUpperCase(), text: v ? v.text : "", status: v ? v.status : "watching" };
     });
   }
-  const AG_FALLBACK = { donchian: "DONCHIAN 1D", squeeze: "SQUEEZE 4H" };
+  const AG_FALLBACK = { donchian: "DONCHIAN 1D", squeeze: "SQUEEZE 4H", momfund: "MOMENTUM+FUNDING" };
 
   function renderFeed(ctx) {
     const feed = q("odFeed"); if (!feed || !ctx || !ctx.d) return;
@@ -396,7 +396,7 @@
     const set = tradedSet(d);
     return closed.filter((c) => {
       const ag = String(c.agent || "").toLowerCase();
-      if (ag !== "donchian" && ag !== "squeeze") return false;
+      if (ag !== "donchian" && ag !== "squeeze" && ag !== "momfund") return false;
       return !set.size || set.has(cleanSym(c.market).toUpperCase());
     });
   }
@@ -447,7 +447,7 @@
     const wins = closed.filter((c) => Number(c.pnl_usd || 0) > 0).length;
     const totalTr = closed.length;
     const wr = closed.length ? Math.round(100 * wins / closed.length) : 0;
-    const maxHold = (!r.meme_enabled && r.max_open) ? Number(r.max_open) : Number(r.max_perps || 10); // v124: HL-only desk caps at max_open
+    const maxHold = ((!r.meme_enabled && r.max_open) ? Number(r.max_open) : Number(r.max_perps || 10)) + Number(r.mf_slots || 0); // v127: + momfund own slots
     const wEl = q("odWon"); if (wEl) wEl.innerHTML = wins + "<small>/" + totalTr + "</small>";
     const wrEl = q("odWr"); if (wrEl) wrEl.textContent = wr + "%";
     const hEl = q("odHold"); if (hEl) hEl.innerHTML = pos.length + "<small>/" + maxHold + "</small>";
