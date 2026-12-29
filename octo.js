@@ -1,4 +1,4 @@
-/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=125) */
+/* GB-155: Octo Deck — 8 real-data animated modules around the Grok-Bot octopus (v=126) */
 (function () {
   "use strict";
   const HL_ICON = "https://app.hyperliquid.xyz/coins/";
@@ -219,7 +219,7 @@
             '<div class="od-arena" id="odArena">' +
               '<div class="od-arena-scan od-mono" id="odArenaScan" hidden></div>' +
               '<div class="od-head-wrap" id="odHeadWrap"><div class="od-head-aura"></div>' +
-                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=125" alt="" decoding="async">' +
+                '<img class="od-head-img" src="./assets/kbot-shell.webp?v=126" alt="" decoding="async">' +
                 '<svg class="od-eyes" viewBox="0 0 360 360" aria-hidden="true">' +
                   '<g id="odEyeL" transform="translate(148,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
                   '<g id="odEyeR" transform="translate(212,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
@@ -370,19 +370,60 @@
     st.bubbles.forEach((b, i) => { b.item = items[i % items.length]; });
   }
 
+  // v126: Vault + Coin Race follow the coins the desk trades now (hl_scan = union of dc_coins / sq_coins
+  // of the enabled Donchian and Squeeze agents), so a later /set dc_coins or /set sq_coins flows through.
+  function tradedCoins(d) {
+    const out = [], seen = new Set();
+    scanCoins(d).forEach((c) => { const k = cleanSym(c.coin).toUpperCase(); if (!seen.has(k)) { seen.add(k); out.push(c); } });
+    return out;
+  }
+  function tradedSet(d) { return new Set(tradedCoins(d).map((c) => cleanSym(c.coin).toUpperCase())); }
+  function chg24(coin, ctx) {
+    const cx = (ctx && ctx.ctxs) || {};
+    const c = cx[coin] || cx[cleanSym(coin)];
+    if (!c) return null;
+    const prev = Number(c.prev);
+    let mark = ctx && ctx.markOf ? Number(ctx.markOf(coin)) : NaN;
+    if (!isFinite(mark) || mark <= 0) mark = Number(c.mark);
+    if (!isFinite(prev) || prev <= 0 || !isFinite(mark) || mark <= 0) return null;
+    return (mark - prev) / prev * 100;
+  }
+  const pctTxt = (v) => v == null || !isFinite(v) ? "\u2013" : (v >= 0 ? "+" : "") + Number(v).toFixed(1) + "%";
+  // closed trades of the current strategy only: Donchian/Squeeze on a coin that is traded now
+  function stratClosed(ctx) {
+    const d = (ctx && ctx.d) || {};
+    const closed = (ctx && ctx.closed) || d.closed_list || [];
+    const set = tradedSet(d);
+    return closed.filter((c) => {
+      const ag = String(c.agent || "").toLowerCase();
+      if (ag !== "donchian" && ag !== "squeeze") return false;
+      return !set.size || set.has(cleanSym(c.market).toUpperCase());
+    });
+  }
+  function openByCoin(ctx) {
+    const m = new Map();
+    ((ctx && ctx.pos) || []).forEach((p) => { const k = cleanSym(p.market).toUpperCase(); if (!m.has(k)) m.set(k, p); });
+    return m;
+  }
+
   function syncVault(ctx) {
-    const closed = ((ctx && ctx.closed) || (ctx && ctx.d && ctx.d.closed_list) || []).slice(0, 50);
-    const key = closed.map((c) => c.id + ":" + c.closed_at).join(",");
+    // v126: the pile holds the coins traded now (one token per coin), rim = 24h change from Hyperliquid
+    const coins = tradedCoins((ctx && ctx.d) || {});
+    const key = coins.map((c) => { const ch = chg24(c.coin, ctx); return c.coin + ":" + (ch == null ? "n" : ch >= 0 ? "u" : "d"); }).join(",");
     if (key === st.vaultKey) return;
+    const prevKeys = new Set(st.vaultCoins.map((c) => c.coin));
     st.vaultKey = key;
-    const prev = st.vaultCoins.length;
-    st.vaultCoins = closed.map((c, i) => ({
-      x: 0.1 + ((i * 37) % 80) / 100, y: 0.88 - Math.floor(i / 14) * 0.11,
-      vx: 0, vy: 0, r: 10.5, pnl: Number(c.pnl_usd || 0),
-      info: iconInfo(c.market, c, ctx)
-    }));
-    if (prev && closed.length > prev) {
-      st.vaultCoins[0].y = 0.08; st.vaultCoins[0].x = 0.56;
+    const old = new Map(st.vaultCoins.map((c) => [c.coin, c]));
+    st.vaultCoins = coins.map((c, i) => {
+      const ch = chg24(c.coin, ctx);
+      const keep = old.get(c.coin);
+      const base = { coin: c.coin, pnl: ch == null ? 0 : ch, info: iconInfo(c.coin, null, ctx) };
+      if (keep) return Object.assign(keep, base);
+      return Object.assign({ x: 0.1 + ((i * 37) % 80) / 100, y: 0.88 - Math.floor(i / 14) * 0.11, vx: 0, vy: 0, r: 10.5 }, base);
+    });
+    if (prevKeys.size && coins.some((c) => !prevKeys.has(c.coin))) {
+      const nc = st.vaultCoins.find((c) => !prevKeys.has(c.coin));
+      if (nc) { nc.y = 0.08; nc.x = 0.56; }
     }
   }
 
@@ -479,9 +520,10 @@
     renderRace(ctx);
 
     // Module 8: Vault numbers
-    const sumW = closed.reduce((a, c) => a + (Number(c.pnl_usd || 0) > 0 ? Number(c.pnl_usd) : 0), 0);
-    const sumL = closed.reduce((a, c) => a + (Number(c.pnl_usd || 0) < 0 ? Number(c.pnl_usd) : 0), 0);
-    const best = closed.slice().sort((a, b) => Number(b.pnl_usd || 0) - Number(a.pnl_usd || 0))[0];
+    const vClosed = stratClosed(ctx); // v126: vault counts only Donchian/Squeeze trades on the coins traded now
+    const sumW = vClosed.reduce((a, c) => a + (Number(c.pnl_usd || 0) > 0 ? Number(c.pnl_usd) : 0), 0);
+    const sumL = vClosed.reduce((a, c) => a + (Number(c.pnl_usd || 0) < 0 ? Number(c.pnl_usd) : 0), 0);
+    const best = vClosed.slice().sort((a, b) => Number(b.pnl_usd || 0) - Number(a.pnl_usd || 0))[0];
     const vwEl = q("odVaultWin"); if (vwEl) vwEl.textContent = susd(sumW);
     const vlEl = q("odVaultLoss"); if (vlEl) vlEl.textContent = susd(sumL);
     const vbEl = q("odVaultBest"); if (vbEl) vbEl.textContent = best ? ("best " + cleanSym(best.market) + " " + susd(best.pnl_usd)) : "–";
@@ -564,24 +606,21 @@
   function renderRace(ctx) {
     const body = q("odRaceBody"), leadEl = q("odRaceLead");
     if (!body || !ctx || !ctx.d) return;
-    const pos = (ctx.pos || []).map((p) => {
-      const margin = p.size_usd && p.lev ? p.size_usd / p.lev : (p.size_usd || 100);
-      const pct = p.roe != null && isFinite(p.roe) ? Number(p.roe) : (Number(p.pnl_usd || 0) / Math.max(1, margin) * 100);
-      return { sym: p.market, obj: p, pnl: Number(p.pnl_usd || 0), pct, open: true };
-    });
-    const closed = (((ctx.closed || ctx.d.closed_list || [])).slice(0, Math.max(0, 10 - pos.length))).map((c) => {
-      const margin = c.size_usd && c.lev ? c.size_usd / c.lev : (c.size_usd || 100);
-      const pct = Number(c.pnl_usd || 0) / Math.max(1, margin) * 100;
-      return { sym: c.market, obj: c, pnl: Number(c.pnl_usd || 0), pct, open: false };
-    });
-    const rows = pos.concat(closed).slice(0, 10);
+    // v126: one lane per coin traded now, ranked by 24h % change (Hyperliquid prevDayPx vs mark)
+    const openMap = openByCoin(ctx);
+    const rows = tradedCoins(ctx.d).map((c) => {
+      const k = cleanSym(c.coin).toUpperCase();
+      const op = openMap.get(k) || null;
+      const pct = chg24(c.coin, ctx);
+      return { sym: c.coin, obj: op, pct: pct == null ? 0 : pct, has: pct != null, open: !!op, shadow: !!(op && (op.cap_shadow || op.shadow)) };
+    }).sort((a, b) => (Number(b.has) - Number(a.has)) || (b.pct - a.pct));
     const maxPct = Math.max(5, ...rows.map((x) => Math.abs(x.pct)));
     const scaleMax = maxPct <= 6 ? 6 : maxPct <= 15 ? 15 : maxPct <= 30 ? 30 : maxPct <= 60 ? 60 : Math.ceil(maxPct / 20) * 20;
     const entryX = 20; // % from left
     const mapX = (p) => Math.max(4, Math.min(96, entryX + (p / scaleMax) * (100 - entryX - 4)));
 
-    const leader = rows.slice().sort((a, b) => b.pnl - a.pnl)[0];
-    if (leadEl) leadEl.textContent = leader ? ("leader " + cleanSym(leader.sym) + " " + (leader.pct >= 0 ? "+" : "") + leader.pct.toFixed(1) + "%") : "–";
+    const leader = rows.filter((x) => x.has)[0];
+    if (leadEl) leadEl.textContent = leader ? ("leader " + cleanSym(leader.sym) + " " + pctTxt(leader.pct) + " 24h") : "\u2013";
 
     const t1 = Math.round(scaleMax * 0.25), t2 = Math.round(scaleMax * 0.5), t3 = Math.round(scaleMax * 0.9);
     let html =
@@ -593,29 +632,30 @@
       "</div><span></span></div>" +
       '<div class="od-race-rows"><div class="od-race-entry" style="left:calc(82px + 8px + (100% - 82px - 64px - 16px) * ' + (entryX / 100) + ')"></div>';
 
+    const sc = stratClosed(ctx);
     rows.forEach((rw, idx) => {
-      const x = mapX(rw.pct), isPos = rw.pnl >= 0;
+      const x = mapX(rw.pct), isPos = rw.pct >= 0;
       const barL = isPos ? entryX : x, barW = Math.max(1.5, Math.abs(x - entryX));
+      const tag = rw.open ? '<span class="od-race-tag op">' + (rw.shadow ? "SHADOW" : "OPEN") + "</span>" : "";
       html +=
-        '<div class="od-race-row' + (rw.open ? "" : " closed") + '">' +
-          '<div class="od-race-sym"><span class="od-race-tag ' + (rw.open ? "op" : "cl") + '">' + (rw.open ? "OPEN" : "ZU") + "</span>" + esc(cleanSym(rw.sym)) + "</div>" +
+        '<div class="od-race-row">' +
+          '<div class="od-race-sym">' + tag + esc(cleanSym(rw.sym)) + "</div>" +
           '<div class="od-race-lane">' +
             '<div class="od-race-bar ' + (isPos ? "pos" : "neg") + '" style="left:' + barL.toFixed(1) + "%;width:" + barW.toFixed(1) + '%"></div>' +
             '<div class="od-race-dot" style="left:' + x.toFixed(1) + '%">' + coinHtml(rw.sym, rw.obj, ctx, isPos ? "pos" : "neg") + "</div>" +
           "</div>" +
-          '<div class="od-race-pnl" style="color:' + (isPos ? "#22e58b" : "#ff4769") + '">' + susd(rw.pnl) + "</div>" +
+          '<div class="od-race-pnl" style="color:' + (isPos ? "#22e58b" : "#ff4769") + '">' + (rw.has ? pctTxt(rw.pct) : "\u2013") + "</div>" +
         "</div>";
-      const _cl0 = (ctx.closed || ctx.d.closed_list || [])[0];
-      if (idx === Math.min(3, rows.length - 1) && _cl0) {
-        const lc = _cl0, lp = Number(lc.pnl_usd || 0);
+      if (idx === Math.min(3, rows.length - 1) && sc.length) {
+        const lc = sc[0], lp = Number(lc.pnl_usd || 0);
         html += '<div class="od-race-banner' + (lp < 0 ? " neg" : "") + '">' + esc(cleanSym(lc.market)) + " CLOSED " + susd(lp) + "</div>";
       }
     });
     for (let k = rows.length; k < 8; k++) {
-      html += '<div class="od-race-row ghost"><div class="od-race-sym">open lane</div><div class="od-race-lane"></div><div class="od-race-pnl">–</div></div>';
+      html += '<div class="od-race-row ghost"><div class="od-race-sym">open lane</div><div class="od-race-lane"></div><div class="od-race-pnl">\u2013</div></div>';
     }
     html += "</div>";
-    body.innerHTML = html;
+    if (body.__h !== html) { body.innerHTML = html; body.__h = html; }
   }
 
   function drawMiniCurve(ctx) {
@@ -1296,10 +1336,11 @@
         drop = p < 0.5 ? Math.sin(p / 0.5 * Math.PI / 2) : Math.max(0, 1 - (p - 0.5) / 0.5);
         if (p >= 0.5 && !B.hit) {
           B.hit = true;
-          const closed = (st.ctx && (st.ctx.closed || (st.ctx.d && st.ctx.d.closed_list))) || [];
+          const closed = st.ctx ? tradedCoins(st.ctx.d) : []; // v126: vault dropper drops coins traded now
           if (closed.length && vaultB) {
-            const c = closed[Math.floor(Math.random() * Math.min(12, closed.length))];
-            st.fallers.push({ x: 0.46, y: 0.30, vy: 0.2, info: iconInfo(c.market, c, st.ctx), pnl: Number(c.pnl_usd || 0), life: 1.6 });
+            const c = closed[Math.floor(Math.random() * closed.length)];
+            const ch = chg24(c.coin, st.ctx);
+            st.fallers.push({ x: 0.46, y: 0.30, vy: 0.2, info: iconInfo(c.coin, null, st.ctx), pnl: ch == null ? 0 : ch, life: 1.6 });
           }
           spawnBulge(7, 1, "#22e58b");
         }
@@ -1394,16 +1435,17 @@
         const cur = scanCurrent(st.ctx);
         const w0 = cur ? (scanned.find((w) => w.coin === cur.coin) || scanned[0]) : scanned[0];
         st.pills.push({ arm, t: 0.92, dir: -1, txt: cleanSym(w0.coin), col: "#38bdf8", info: iconInfo(w0.market || w0.coin, null, st.ctx) });
-      } else if (arm === 7 && closed.length) {
-        const c = closed[Math.floor(Math.random() * Math.min(14, closed.length))];
+      } else if (arm === 7 && stratClosed(st.ctx).length) {
+        const c = stratClosed(st.ctx)[Math.floor(Math.random() * Math.min(14, stratClosed(st.ctx).length))];
         const lp = Number(c.pnl_usd || 0);
         st.pills.push({ arm, t: 0.08, dir: 1, txt: susd(lp), col: lp >= 0 ? "#22e58b" : "#ff4769", info: iconInfo(c.market, c, st.ctx) });
       } else if (pos.length && Math.random() < 0.5) {
         const p = pos[Math.floor(Math.random() * pos.length)];
         const lp = Number(p.pnl_usd || 0);
         st.pills.push({ arm, t: 0.92, dir: -1, txt: susd(lp), col: lp >= 0 ? "#22e58b" : "#ff4769", info: iconInfo(p.market, p, st.ctx) });
-      } else if (closed.length && Math.random() < 0.65) {
-        const c = closed[Math.floor(Math.random() * Math.min(16, closed.length))];
+      } else if (stratClosed(st.ctx).length && Math.random() < 0.65) {
+        const scl = stratClosed(st.ctx);
+        const c = scl[Math.floor(Math.random() * Math.min(16, scl.length))];
         const lp = Number(c.pnl_usd || 0);
         st.pills.push({ arm, t: 0.92, dir: -1, txt: susd(lp), col: lp >= 0 ? "#22e58b" : "#ff4769", info: iconInfo(c.market, c, st.ctx) });
       } else if (wl.length) {

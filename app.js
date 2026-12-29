@@ -856,10 +856,10 @@
       '<div class="kb-head-box" id="kb-head">' +
         '<div class="kb-glow"></div><div class="kb-aura"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
-          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=125" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=125" alt="" decoding="async">' +
-          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=125" alt="" decoding="async">' +
-          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=125" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=126" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=126" alt="" decoding="async">' +
+          '<img class="kb-himg kb-f-loss" src="./assets/kbot-loss.webp?v=126" alt="" decoding="async">' +
+          '<img class="kb-himg kb-shell" src="./assets/kbot-shell.webp?v=126" alt="" decoding="async">' +
           '<svg class="kb-eyes" viewBox="0 0 360 360" aria-hidden="true"><defs>' +
             '<radialGradient id="kbEyeG" cx="45%" cy="38%" r="70%"><stop offset="0" stop-color="#2a3442"/><stop offset=".55" stop-color="#07090d"/><stop offset="1" stop-color="#000"/></radialGradient>' +
             '<clipPath id="kbFace"><circle cx="180" cy="178" r="146"/></clipPath></defs>' +
@@ -1676,7 +1676,7 @@
         window.OctoDeck.setActive(true);
         const _r = d.risk || {}, _op = pos.reduce((a, p) => a + (p.pnl_usd || 0), 0);
         const _req = _r.hyperliquid_cash != null ? Number(_r.hyperliquid_cash) : (viewMode === "LIVE" ? Number(_r.perps_cash || 0) : Number(_r.paper_perps_cash != null ? _r.paper_perps_cash : (_r.perps_cash || 0)));
-        window.OctoDeck.update({ d, pos, st, closed: closedList(d), viewMode, realizedEq: _req, eqLive: _req + _op, openPnl: _op, r: _r, candles: lastCandles, spark, sel, watchItems: kbWatchItems(d, pos), coinImg, LOGOS, AG_NAME, markOf });
+        window.OctoDeck.update({ d, pos, st, closed: closedList(d), viewMode, realizedEq: _req, eqLive: _req + _op, openPnl: _op, r: _r, candles: lastCandles, spark, sel, watchItems: kbWatchItems(d, pos), coinImg, LOGOS, AG_NAME, markOf, ctxs });
         const av0 = activeAgents(d), ins0 = d.schedule && d.schedule.inside;
         $("#onshift").innerHTML = '<span class="dot" style="' + (ins0 ? "" : "background:#5a5f68;box-shadow:none") + '"></span>' + av0.filter((a) => a.enabled && a.status !== "off" && a.status !== "off shift").length + " on shift";
         return;
