@@ -219,6 +219,7 @@
     </div>
     <div class="pills" id="pills"></div>
     <div class="act"><span class="lbl">Activity</span><div class="acts" id="acts"></div></div>
+    <div class="ap-grid" id="actPos" hidden></div>
     <div class="card">
       <div class="tabs" id="sbtabs"><span class="t on" data-t="board">Shift board</span><span class="t" data-t="time">Timesheet</span><span class="t" data-t="pay">Payroll</span><span class="t" data-t="octo">Octo Deck</span><span class="r" id="onshift"></span></div>
       <div id="octoDeck" class="od-wrap" hidden></div>
@@ -772,10 +773,34 @@
     if (r.red && r.red.red) pills.push(`<span class="pill bad">RED: ${esc((r.red.why || []).join(", "))} · halbes Risiko</span>`);
     if (r.halted) pills.push(`<span class="pill bad">Halt: ${esc(r.halted)}</span>`); if (r.stopped) pills.push(`<span class="pill warn">STOP</span>`); if (r.killed) pills.push(`<span class="pill bad">KILL</span>`);
     setHTML($("#pills"), pills.join(""));
-    renderActivity(d); renderBoard(d, pos, st, s0, s1, now); renderChartHead(d, pos); renderRight(d); renderMinis(d, r); renderRisk(d, r); renderPositions(d, pos, eqLive, openPnl, r); renderGrid(st, d); renderStrategies(d); renderTicker();
+    renderActivity(d); renderActivityPositions(pos); renderBoard(d, pos, st, s0, s1, now); renderChartHead(d, pos); renderRight(d); renderMinis(d, r); renderRisk(d, r); renderPositions(d, pos, eqLive, openPnl, r); renderGrid(st, d); renderStrategies(d); renderTicker();
     drawMarks();
   }
 
+  // GB-199: tiny cards for up to 3 real open positions, always one row of 3
+  function renderActivityPositions(list) {
+    const el = $("#actPos"); if (!el) return;
+    const real = (list || []).filter((p) => p && !p.shadow && !(p.meta_d && p.meta_d.shadow) && (p.status == null || p.status === "open"))
+      .slice().sort((a, b) => Number(a.id) - Number(b.id)).slice(0, 3);
+    if (!real.length) { if (!el.hidden || el.__h) { el.innerHTML = ""; el.__h = ""; el.hidden = true; } return; }
+    const html = real.map((p) => {
+      const pnl = Number(p.pnl_usd || 0), up = pnl >= 0, col = up ? "#2fd46b" : "#ff4d3d";
+      let v = (Array.isArray(p.pnl_curve) ? p.pnl_curve : []).map(Number).filter(Number.isFinite);
+      if (v.length) v[v.length - 1] = pnl; else v = [0, pnl];
+      const lo = Math.min(0, ...v), hi = Math.max(0, ...v), rng = hi - lo || 1;
+      const y = (x) => 17 - (x - lo) / rng * 15;
+      const pts = v.map((x, i) => (i / (v.length - 1) * 100).toFixed(1) + "," + y(x).toFixed(1)).join(" ");
+      const m = String(p.market || ""), name = m.includes(":") ? m.split(":").slice(1).join(":") : m;
+      const side = p.side === "long" ? "L" : "S";
+      const title = m + " " + (p.side === "long" ? "Long" : "Short") + " · " + susd(pnl);
+      return '<div class="ap-card ' + (p.side === "long" ? "long" : "short") + '" title="' + esc(title) + '">' +
+        '<span class="ap-top"><b class="ap-name">' + esc(name) + '</b><i>' + side + '</i></span>' +
+        '<svg class="ap-spark" viewBox="0 0 100 19" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" stroke="#80858f" stroke-opacity=".35" stroke-width=".7" vector-effect="non-scaling-stroke"/><polyline fill="none" stroke="' + col + '" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="' + pts + '"/></svg>' +
+        '<b class="ap-pnl ' + (up ? "pos" : "neg") + '">' + esc(susd(pnl)) + '</b></div>';
+    }).join("");
+    el.hidden = false;
+    if (el.__h !== html) { el.innerHTML = html; el.__h = html; }
+  }
   function renderActivity(d) {
     const items = [];
     (d.trades || []).forEach((t) => items.push({ ts: t.ts, t }));
