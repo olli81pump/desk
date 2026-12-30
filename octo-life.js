@@ -537,7 +537,7 @@
       '<linearGradient id="' + wid + '-belly" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f4e8"/><stop offset="1" stop-color="#aebfc0"/></linearGradient>' +
       '<linearGradient id="' + wid + '-fin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="wh-mid"/><stop offset="1" class="wh-dark"/></linearGradient></defs>' +
       '<g class="wh-bubbles" fill="none" stroke="#bae6fd" stroke-width="1.2"><circle r="2"/><circle r="1.5"/><circle r="2.5"/><circle r="1.3"/></g>' +
-      '<g class="wh-far"><path class="wh-fin" d="M61 43 C72 32 83 31 94 35 C84 43 75 49 62 51Z"/></g>' +
+      '<g class="wh-side"><g class="wh-far"><path class="wh-fin" d="M61 43 C72 32 83 31 94 35 C84 43 75 49 62 51Z"/></g>' +
       '<g class="wh-tail"><path class="wh-fin" d="M-5 -6 C9 -6 17 -8 25 -14 C29 -18 30 -24 34 -27 C38 -20 36 -13 33 -8 C41 -13 45 -12 48 -8 C43 -1 36 2 29 2 C19 5 10 7 -5 7Z"/>' +
       '<path d="M10 -1 Q26 -3 34 -20 M24 0 Q35 -3 43 -7" fill="none" stroke="#ffffff" stroke-opacity=".38" stroke-width="1.2"/></g>' +
       '<path class="wh-dorsal wh-fin" d="M91 35 C98 30 101 24 106 23 C107 30 111 36 116 42Z"/>' +
@@ -554,15 +554,34 @@
       '<path d="M-5 -8 Q0 -10 5 -7.5" fill="none" stroke="#263d43" stroke-opacity=".55" stroke-width="1.3" stroke-linecap="round"/></g>' +
       '<g class="wh-pec"><path class="wh-fin" d="M-2 -2 C-5 3 0 10 7 15 C15 21 23 24 32 23 C26 19 23 13 17 7 C12 1 6 -3 -2 -2Z"/>' +
       '<path d="M3 2 C10 8 17 15 27 21" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.3" stroke-linecap="round"/></g>' +
+      '</g>' +
+      '<g class="wh-front" opacity="0">' +
+      '<g class="wh-front-tail"><path class="wh-fin" d="M80 34 C77 24 70 19 59 15 C62 12 72 14 80 20 C88 13 98 12 102 15 C91 21 84 26 82 35Z"/>' +
+      '<path d="M68 16 Q80 20 94 16" fill="none" stroke="#fff" stroke-opacity=".4"/></g>' +
+      '<path class="wh-front-finL wh-fin" d="M43 49 C29 48 17 56 10 68 C23 70 38 65 48 59Z"/>' +
+      '<path class="wh-front-finR wh-fin" d="M117 49 C131 48 143 56 150 68 C137 70 122 65 112 59Z"/>' +
+      '<path d="M80 23 C51 22 34 34 33 52 C32 70 52 83 80 83 C108 83 128 70 127 52 C126 34 109 22 80 23Z" fill="url(#'+wid+'-body)" stroke="#d5e3e5" stroke-opacity=".65" stroke-width="1.15"/>' +
+      '<path d="M35 52 C44 59 60 61 80 61 C100 61 116 59 125 52 C125 71 106 83 80 83 C54 83 35 71 35 52Z" fill="#f7f6e9"/>' +
+      '<path d="M39 58 Q80 71 121 58 M43 65 Q80 77 117 65 M50 72 Q80 82 110 72 M62 79 Q80 84 98 79" fill="none" stroke="#506b70" stroke-opacity=".38" stroke-width="1.1" stroke-linecap="round"/>' +
+      '<path class="wh-front-highlight" d="M53 32 Q72 25 94 31" fill="none" stroke="#fff" stroke-opacity=".65" stroke-width="3.2" stroke-linecap="round"/>' +
+      '<path d="M76 29 Q80 27 84 29" fill="none" stroke="#20343a" stroke-width="1.8" stroke-linecap="round"/>' +
+      '<g class="wh-front-eyes">' +
+      '<ellipse cx="52" cy="47" rx="5" ry="5.8" fill="#f7faf3" stroke="#20343a"/><ellipse cx="52" cy="47" rx="3.2" ry="4.3" fill="#0b0e14"/><circle cx="51" cy="45.3" r="1.3" fill="#fff"/>' +
+      '<ellipse cx="108" cy="47" rx="5" ry="5.8" fill="#f7faf3" stroke="#20343a"/><ellipse cx="108" cy="47" rx="3.2" ry="4.3" fill="#0b0e14"/><circle cx="107" cy="45.3" r="1.3" fill="#fff"/>' +
+      '</g>' +
+      '<path d="M37 53 Q80 67 123 53" fill="none" stroke="#14242b" stroke-width="1.7" stroke-linecap="round"/>' +
+      '</g>' +
 '</svg></div>');
     sc.whaleLayer = el("div", "ol-layer ol-whale-layer ol-whale-layer-" + sc.name);
     sc.whaleLayer.setAttribute("aria-hidden", "true");
     sc.whaleLayer.appendChild(sc.whale);
     root.appendChild(sc.whaleLayer);
     const q = (sel) => sc.whale.querySelector(sel);
-    sc.wh = { bob:q(".ol-whale-bob"), body:q(".wh-body"), belly:q(".wh-belly"), grooves:q(".wh-grooves"),
+    sc.wh = { bodyShade:q("radialGradient"), bob:q(".ol-whale-bob"), body:q(".wh-body"), belly:q(".wh-belly"), grooves:q(".wh-grooves"),
       shine:q(".wh-shine"), dorsal:q(".wh-dorsal"), tail:q(".wh-tail"), pec:q(".wh-pec"), far:q(".wh-far"),
-      eye:q(".wh-eye"), svg:q("svg"), bubbles:[...sc.whale.querySelectorAll(".wh-bubbles circle")] };
+      eye:q(".wh-eye"), svg:q("svg"), side:q(".wh-side"), front:q(".wh-front"),
+      frontTail:q(".wh-front-tail"), frontL:q(".wh-front-finL"), frontR:q(".wh-front-finR"),
+      frontEyes:q(".wh-front-eyes"), bubbles:[...sc.whale.querySelectorAll(".wh-bubbles circle")] };
     sc.whale.querySelectorAll(".wh-fin").forEach(e => {
       e.setAttribute("fill","url(#" + wid + "-fin)");
       e.setAttribute("stroke","#d5e3e5"); e.setAttribute("stroke-opacity",".5"); e.setAttribute("stroke-width","1");
@@ -974,7 +993,7 @@
       blow:2.8,dive:3.2,particles,origin:null,height:0};
     if(distance>10){
       const desired=best>w.u?1:-1;
-      if(desired!==w.dir){w.turn=1.25;w.turnFrom=w.dir;}
+      if(desired!==w.dir){w.turn=w.turnDuration=rand(1.3,1.7);w.turnFrom=w.dir;w.turnStartU=w.u;w.arcDir=null;w.turnAtEdge=false;}
     }
   }
 
@@ -1139,8 +1158,12 @@
       }
       if(w.turn>0){
         w.turn=Math.max(0,w.turn-dt);
-        const t=1-w.turn/1.25;
-        w.face=w.turnFrom*Math.cos(Math.PI*ease(t));
+        const t=1-w.turn/w.turnDuration;
+        w.face=w.turnFrom*Math.cos(Math.PI*t);
+        if(w.turnAtEdge&&!w.surface){
+          const travel=Math.min(ww*.32,Math.max(0,avail-ww)*.12);
+          w.u=clamp(w.turnStartU-w.turnFrom*travel/Math.max(1,avail-ww)*smooth(t),0,1);
+        }
         if(w.turn===0){w.face=-w.turnFrom;w.dir=-w.dir;}
       } else if(w.surface){
         const sf=w.surface;
@@ -1156,7 +1179,7 @@
         w.u+=w.dir*px*dt/Math.max(1,avail-ww);
         if(w.u>=1 || w.u<=0){
           w.u=clamp(w.u,0,1);
-          w.turn=1.25;w.turnFrom=w.dir;
+          w.turn=w.turnDuration=rand(1.3,1.7);w.turnFrom=w.dir;w.turnStartU=w.u;w.arcDir=null;w.turnAtEdge=true;
         }
       }
       if(w.time>=w.nextDepth){
@@ -1192,33 +1215,74 @@
       const surfaceY=surfaceBase-wh*.12+Math.sin(w.time*2.2)*.8;
       y=lerp(y,surfaceY,blend);
     }
+    const turning=!rm&&w.turn>0;
+    const tp=turning?clamp(1-w.turn/w.turnDuration,0,1):0;
+    const roll=turning?Math.pow(Math.sin(Math.PI*tp),2):0;
+    if(turning){
+      if(w.arcDir==null){
+        const down=maxTop-y,up=y-minTop;
+        w.arcDir=down>=wh*.48?1:up>down?-1:1;
+      }
+      const amp=Math.min(wh*.48,w.surface?8:24);
+      const arc=w.arcDir*amp*Math.pow(Math.sin(Math.PI*tp),2);
+      if(w.surface)y+=arc*(1-tp);
+      else y=clamp(y+arc,minTop,maxTop);
+    }
     if(dt>0 && w.prevY!=null){
       const vy=(y-w.prevY)/dt;
       const horizontal=clamp(avail/19,7,25);
       let angle=Math.atan2(vy,horizontal)*180/Math.PI;
       angle=clamp(angle,-17,17)*w.face;
+      if(turning){
+        // The head leads into the vertical arc and out toward the new direction.
+        const lead=Math.cos(Math.PI*tp);
+        angle=(w.arcDir||1)*lead*19*(w.face>=0?1:-1);
+      }
       w.tilt+=(angle-w.tilt)*(1-Math.exp(-dt*3));
     }
     w.prevY=y;
     setStyle(sc.whale,"transform","translate3d("+x.toFixed(2)+"px,"+y.toFixed(2)+"px,0) rotate("+w.tilt.toFixed(2)+"deg)");
     setStyle(sc.whale,"opacity","1");
-    setStyle(e.bob,"transform","scaleX("+(-w.face).toFixed(3)+")");
+    const facing=w.face>=0?1:-1;
+    const turnWidth=1-.40*roll;
+    setStyle(e.bob,"transform","scaleX("+(-facing*turnWidth).toFixed(3)+")"+
+      (turning?" scaleY("+(1+.10*roll).toFixed(3)+")":""));
     drawWhaleSpray(sc,g,w,ww,rm);
 
     const ph=rm?0:w.phase;
     const a=rm?0:Math.sin(ph)*1.5, c=rm?0:Math.sin(ph-.8)*3.2, d=rm?0:Math.sin(ph-1.5)*5.0;
     const n=v=>v.toFixed(2);
-    attr(e.body,"d","M11 53 C9 36 26 23 52 23 C77 22 96 "+n(34+a)+" 120 "+n(48+d)+
-      " Q126 "+n(53+d)+" 120 "+n(58+d)+" C99 "+n(68+c)+" 76 "+n(77+a)+" 50 75 C27 74 12 67 11 53Z");
-    attr(e.belly,"d","M13 57 C25 61 39 61 53 58 C72 55 91 "+n(56+a)+" 112 "+n(57+c)+
-      " C91 "+n(70+c)+" 72 "+n(77+a)+" 49 75 C28 74 15 67 13 57Z");
+    attr(e.body,"d","M11 53 C9 "+n(36-2*roll)+" 26 "+n(23-3*roll)+" 52 "+n(23-3*roll)+" C77 "+n(22-3*roll)+" 96 "+n(34+a)+" 120 "+n(48+d)+
+      " Q126 "+n(53+d)+" 120 "+n(58+d)+" C99 "+n(68+c)+" 76 "+n(77+a+4*roll)+" 50 "+n(75+4*roll)+" C27 "+n(74+4*roll)+" 12 "+n(67+3*roll)+" 11 53Z");
+    attr(e.belly,"d","M13 "+n(57-5*roll)+" C25 "+n(61-12*roll)+" 39 "+n(61-14*roll)+" 53 "+n(58-14*roll)+" C72 "+n(55-12*roll)+" 91 "+n(56+a-7*roll)+" 112 "+n(57+c)+
+      " C91 "+n(70+c)+" 72 "+n(77+a+4*roll)+" 49 "+n(75+4*roll)+" C28 "+n(74+4*roll)+" 15 "+n(67+3*roll)+" 13 "+n(57-5*roll)+"Z");
     attr(e.grooves,"d","M18 62 C38 67 66 "+n(63+a)+" 96 "+n(59+c)+
       " M23 67 C43 72 70 "+n(68+a)+" 99 "+n(62+c)+" M33 72 C51 75 72 "+n(71+a)+" 88 "+n(66+c));
-    attr(e.shine,"d","M23 31 C33 25 47 25 57 27");
+    attr(e.shine,"d","M23 "+n(31-3*roll)+" C33 "+n(25-3*roll)+" 47 "+n(25-3*roll)+" 57 "+n(27-2*roll));
+    attr(e.grooves,"transform","translate(0 "+n(-6*roll)+")");
+    const frontOpacity=turning?ease((tp-.20)/.23)*(1-ease((tp-.57)/.23)):0;
+    attr(e.front,"opacity",frontOpacity.toFixed(3));
+    attr(e.side,"opacity",frontOpacity>=.999?"0":"1");
+    attr(e.belly,"fill",roll>.15?"#f7f6e9":"url(#ol-wh-"+sc.name+"-belly)");
+    attr(e.bodyShade,"cx",(.32+.35*roll).toFixed(3));
+    attr(e.bodyShade,"cy",(.22+.15*roll).toFixed(3));
+    if(turning){
+      // Cancel the side-view mirroring for the frontal view, which has its own perspective.
+      const local=-facing;
+      const perspective=w.turnFrom*(1-2*tp);
+      const centerShift=-12*perspective;
+      attr(e.front,"transform","translate(80 0) scale("+(local/turnWidth).toFixed(3)+" 1) translate("+n(-80+centerShift*.35)+" 0)");
+      attr(e.frontEyes,"transform","translate("+n(perspective*8)+" 0)");
+      attr(e.frontTail,"transform","translate(80 33) rotate("+n(-perspective*30+Math.sin(tp*Math.PI*2)*12)+") translate(-80 -33)");
+      attr(e.frontL,"transform","translate(43 54) rotate("+n(-perspective*24+Math.sin(w.phase)*10)+") scale("+n(1-.18*perspective)+" 1) translate(-43 -54)");
+      attr(e.frontR,"transform","translate(117 54) rotate("+n(-perspective*24-Math.sin(w.phase)*10)+") scale("+n(1+.18*perspective)+" 1) translate(-117 -54)");
+    }
     attr(e.dorsal,"transform","translate(0 "+n(a)+")");
-    attr(e.tail,"transform","translate(119 "+n(53+d)+") rotate("+n(rm?0:Math.sin(ph-1.9)*17)+") scale(.82 .82)");
-    attr(e.pec,"transform","translate(61 "+n(57+a*.4)+") rotate("+n(rm?-8:Math.sin(ph*.85+1.1)*20-5)+")");
-    attr(e.far,"transform","translate(66 44) rotate("+n(rm?0:-Math.sin(ph*.85+1.1)*13)+") translate(-66 -44)");
+    const bank=turning?Math.sin(tp*Math.PI*2)*roll:0;
+    attr(e.tail,"transform","translate(119 "+n(53+d-4*roll)+") rotate("+n((rm?0:Math.sin(ph-1.9)*17)-28*roll+18*bank)+") scale(.82 "+n(.82+.25*roll)+")");
+    attr(e.pec,"transform","translate(61 "+n(57+a*.4-5*roll)+") rotate("+n((rm?-8:Math.sin(ph*.85+1.1)*20-5)-38*roll+22*bank)+") scale("+n(1+.15*roll)+" "+n(1+.12*roll)+")");
+    attr(e.far,"transform","translate(66 "+n(44+8*roll)+") rotate("+n((rm?0:-Math.sin(ph*.85+1.1)*13)+45*roll)+") translate(-66 -44)");
+    attr(e.pec,"opacity",n(1-.25*roll));
     const eye=w.blink>0 && !rm?.12+.88*Math.abs(w.blink/.22*2-1):1;
     attr(e.eye,"transform","scale(1 "+n(eye)+")");
 
