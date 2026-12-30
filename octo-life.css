@@ -120,3 +120,9 @@
 #kbot{isolation:isolate}
 .ol-reef{position:absolute;left:0;top:0;z-index:0;pointer-events:none;display:block;border-radius:inherit;animation:none;transition:none}
 #odBody>.ol-reef{border-radius:14px}
+
+/* Mini-chart check: brief glow on the touched tile. */
+#actPos .ap-card.ol-chart-check{
+  border-color:rgba(56,189,248,.95);
+  box-shadow:0 0 0 1.5px rgba(56,189,248,.65),0 0 16px rgba(56,189,248,.55),inset 0 0 12px rgba(56,189,248,.16);
+}

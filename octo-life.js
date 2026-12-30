@@ -1453,6 +1453,16 @@
       const strength=Math.min(1,l/(g.w*.9));
       tx=dx/l*strength;ty=dy/l*strength;
     }
+    if(!rm&&sc.reach&&sc.reach.active&&sc.reach.active.chart){
+      const ca=sc.reach.active,card=chartCard(ca);
+      if(card){
+        const b=card.getBoundingClientRect(),h=sc.headEl.getBoundingClientRect();
+        const dx=b.left+b.width/2-(h.left+h.width/2),dy=b.top+b.height/2-(h.top+h.height/2);
+        const l=Math.hypot(dx,dy)||1;
+        const weight=ca.t<2.85?smooth(clamp(ca.t/.35,0,1)):1-smooth(clamp((ca.t-2.85)/1.35,0,1));
+        tx=lerp(tx,dx/l,weight);ty=lerp(ty,dy/l,weight);
+      }
+    }
     const a=rm?1:1-Math.exp(-dt/180);
     const x=lerp(prev.x,tx,a),y=lerp(prev.y,ty,a);
     sc.catchGaze={x,y,at:now};
@@ -3530,10 +3540,57 @@ function drawWhale3D(ctx, opt){
   function hideReach(sc){
     if(sc.reach&&sc.reach.overlay)setStyle(sc.reach.overlay,"display","none");
   }
+  // Mini-chart checks: one free arm at a time reaches out of the scene to an open-position tile.
+  function chartCards(){
+    return Array.from(document.querySelectorAll("#actPos .ap-card")).filter(e=>{
+      const b=e.getBoundingClientRect();
+      return b.width>0&&b.height>0;
+    });
+  }
+  function chartCard(a){
+    const cards=chartCards();
+    const named=cards.find(e=>{const n=e.querySelector(".ap-name");return n&&n.textContent===a.name;});
+    return named||null;
+  }
+  function chartPoint(a,card){
+    const b=card.getBoundingClientRect();
+    const m=a.map;
+    let x=b.left+b.width*.5,y=b.top+b.height*.5,nx=0,ny=1;
+    const boundary=m.boundary;
+    if(b.bottom<=boundary.top+4){y=b.bottom-2;ny=1;}
+    else if(b.top>=boundary.bottom-4){y=b.top+2;ny=-1;}
+    else{
+      const hx=m.cr.left+a.hx*m.sx,hy=m.cr.top+a.hy*m.sy;
+      const dx=hx-x,dy=hy-y;
+      if(Math.abs(dx)/Math.max(1,b.width)>Math.abs(dy)/Math.max(1,b.height)){
+        nx=dx<0?-1:1;ny=0;x=nx<0?b.left+2:b.right-2;
+      }else{
+        ny=dy<0?-1:1;y=ny<0?b.top+2:b.bottom-2;
+      }
+    }
+    const t=a.t;
+    let contact=false;
+    if(t>=1.55&&t<2.85){
+      const u=(t-1.55)/1.3;
+      if(a.slide){
+        const slide=Math.sin(u*Math.PI*2-.2);
+        if(nx===0)x+=slide*Math.min(b.width*.28,42);
+        else y+=slide*Math.min(b.height*.25,12);
+      }else{
+        const away=Math.pow(Math.sin(u*Math.PI*2),2)*7;
+        x+=nx*away;y+=ny*away;
+      }
+      contact=true;
+    }
+    return {x,y,b,contact};
+  }
   function stopReach(sc){
     const r=sc&&sc.reach;
     if(!r)return;
     hideReach(sc);
+    if(r.active&&r.active.chart){
+      document.querySelectorAll(".ol-chart-check").forEach(e=>e.classList.remove("ol-chart-check"));
+    }
     r.active=null;
     r.next=performance.now()+rand(10000,18000);
   }
@@ -3555,12 +3612,65 @@ function drawWhale3D(ctx, opt){
     if(!cr.width||!cr.height||!boundary.width)return;
     r.map={cr,boundary,sx:cr.width/w,sy:cr.height/h};
     const m=r.map;
+    if(name==="shift"&&r.chartNext==null)r.chartNext=now+rand(10000,25000);
     if(r.active){
       r.active.t+=dt;
-      if(r.active.t>=6.4)stopReach(sc);
+      const a=r.active;
+      if(a.chart){
+        a.map=m;
+        const card=chartCard(a);
+        if(!card||document.hidden){stopReach(sc);}
+        else{
+          const q=chartPoint(a,card);
+          a.x=(q.x-cr.left)/m.sx;a.y=(q.y-cr.top)/m.sy;
+          a.amount=a.t<1.55?smooth(a.t/1.55):a.t<2.85?1:1-smooth(clamp((a.t-2.85)/1.35,0,1));
+          document.querySelectorAll(".ol-chart-check").forEach(e=>{if(e!==card||!q.contact)e.classList.remove("ol-chart-check");});
+          if(q.contact&&!card.classList.contains("ol-chart-check"))card.classList.add("ol-chart-check");
+          if(a.t>=4.2)stopReach(sc);
+        }
+      }else if(a.t>=6.4)stopReach(sc);
+    }
+    if(name==="shift"&&!r.active&&now>=r.chartNext){
+      const busy=sleeping||sc.event||sc.catching||document.hidden;
+      const cards=chartCards();
+      const candidates=Object.keys(r.candidates).map(i=>r.candidates[i]);
+      if(!busy&&cards.length&&candidates.length){
+        const order=[];
+        for(let k=0;k<cards.length;k++)order.push(((r.chartCycle||0)+k)%cards.length);
+        let index=order.find(k=>{
+          const b=cards[k].getBoundingClientRect();
+          return b.bottom>0&&b.top<window.innerHeight&&b.right>0&&b.left<window.innerWidth&&
+            b.top>boundary.top-450&&b.bottom<boundary.bottom+450;
+        });
+        if(index!=null){
+          const card=cards[index],b=card.getBoundingClientRect();
+          const targetX=(b.left+b.width/2-cr.left)/m.sx;
+          const used=r.chartUsed||(r.chartUsed={});
+          const cycle=(r.chartCount||0);
+          candidates.sort((a,c)=>{
+            const ua=used[a.i]??-1,uc=used[c.i]??-1;
+            if(ua!==uc)return ua-uc;
+            const side=targetX<a.hx?-1:1;
+            return (Math.sign(a.i-3.5)===side?0:1)-(Math.sign(c.i-3.5)===side?0:1);
+          });
+          // Least recently used free arm first; arms take turns.
+          const chosen=candidates[0];
+          const nameEl=card.querySelector(".ap-name");
+          const a={chart:true,i:chosen.i,index,name:nameEl?nameEl.textContent:"",t:0,
+            hx:chosen.hx,hy:chosen.hy,map:m,slide:cycle%2===1,amount:0,x:0,y:0};
+          const q=chartPoint(a,card);
+          a.x=(q.x-cr.left)/m.sx;a.y=(q.y-cr.top)/m.sy;
+          used[a.i]=cycle+1;
+          r.chartCount=cycle+1;r.chartCycle=(index+1)%cards.length;
+          r.active=a;r.lastArm=a.i;r.drawn=now;
+          r.chartNext=now+rand(10000,25000);
+          r.next=Math.max(r.next,now+6500);
+        }else r.chartNext=now+1500;
+      }else r.chartNext=now+1000;
     }
     if(!r.active&&now>=r.next){
       if(sleeping||(sc.swim&&sc.swim.surface)){r.next=now+1500;return;}
+      if(name==="shift"&&r.chartNext-now<6800){r.next=now+1500;return;}
       const candidates=Object.keys(r.candidates).map(i=>r.candidates[i]);
       if(!candidates.length){r.next=now+1500;return;}
       const dirs=["up","down","left","right"];
@@ -3602,6 +3712,7 @@ function drawWhale3D(ctx, opt){
     if(!a||a.i!==i)return null;
     if(blocked||reduced()){stopReach(sc);return null;}
     const t=a.t;
+    if(a.chart)return [lerp(x,a.x,a.amount||0),lerp(y,a.y,a.amount||0)];
     const amount=t<2.3?smooth(t/2.3):t<3.5?1:1-smooth((t-3.5)/2.9);
     // Store relative targets so resizing during a reach cannot send the arm far away.
     return [lerp(x,a.x,amount),lerp(y,a.y,amount)];
@@ -3611,7 +3722,12 @@ function drawWhale3D(ctx, opt){
     const sc=scenes.find(s=>s.name===name),r=sc&&sc.reach;
     if(!r||!r.active||r.active.i!==i||reduced()||!r.map)return;
     const {cr,boundary,sx,sy}=r.map;
-    const pad=180;
+    let pad=180;
+    if(r.active.chart){
+      const a=r.active,ax=cr.left+a.x*sx,ay=cr.top+a.y*sy;
+      if(!a.pad)a.pad=Math.max(180,Math.ceil(Math.max(boundary.top-ay,ay-boundary.bottom,boundary.left-ax,ax-boundary.right,0)+60));
+      pad=a.pad;
+    }
     const left=boundary.left-pad,top=boundary.top-pad;
     const width=Math.ceil(boundary.width+pad*2),height=Math.ceil(boundary.height+pad*2);
     if(!r.overlay){
