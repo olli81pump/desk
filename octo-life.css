@@ -116,11 +116,6 @@
 .ol-catch-outside-svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .ol-catch-outside-coins{position:absolute;left:0;top:0;width:100vw;height:100vh;pointer-events:none}
 
-/* Background reef remains behind the octopus, whale, coins and chart labels. */
-#kbot{isolation:isolate}
-.ol-reef{position:absolute;left:0;top:0;z-index:0;pointer-events:none;display:block;border-radius:inherit;animation:none;transition:none}
-#odBody>.ol-reef{border-radius:14px}
-
 /* Mini-chart check: brief glow on the touched tile. */
 #actPos .ap-card.ol-chart-check{
   border-color:rgba(56,189,248,.95);

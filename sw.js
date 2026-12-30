@@ -1,5 +1,5 @@
-const CACHE = "olli81-desk-v150";
-const PRECACHE = ["./", "./index.html", "./desk.css?v=140", "./octo.css?v=140", "./octo.js?v=150", "./app.js?v=150", "./octo-life.js?v=150", "./octo-life.css?v=150", "./assets/kbot-open.webp?v=140", "./assets/kbot-win.webp?v=140", "./assets/kbot-loss.webp?v=140", "./assets/kbot-shell.webp?v=140", "./manifest.json", "./fonts/InterVariable.woff2", "./fonts/InterDisplay-ExtraBold.woff2", "./fonts/InterDisplay-Bold.woff2"];
+const CACHE = "olli81-desk-v151";
+const PRECACHE = ["./", "./index.html", "./desk.css?v=140", "./octo.css?v=140", "./octo.js?v=151", "./app.js?v=151", "./octo-life.js?v=151", "./octo-life.css?v=151", "./assets/kbot-open.webp?v=140", "./assets/kbot-win.webp?v=140", "./assets/kbot-loss.webp?v=140", "./assets/kbot-shell.webp?v=140", "./manifest.json", "./fonts/InterVariable.woff2", "./fonts/InterDisplay-ExtraBold.woff2", "./fonts/InterDisplay-Bold.woff2"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {
