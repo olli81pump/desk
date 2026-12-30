@@ -7,7 +7,7 @@
   const LS_KEY = "desk_data_path";
   const HL = "https://api.hyperliquid.xyz/info";
   const TF_MS = { "1m": 60e3, "5m": 300e3, "15m": 900e3, "1h": 3600e3, "4h": 14400e3, "1d": 86400e3 };
-  const AG_NAME = { chief: "CHIEF", guard: "GUARD", donchian: "DONCHIAN 1D", squeeze: "SQUEEZE 4H", momfund: "MOMENTUM+FUNDING", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memeperp: "MEME PERP", aktienperp: "AKTIEN PERP", memessniff: "MEMES SNIFF", hip3new: "HIP-3 NEW" };
+  const AG_NAME = { chief: "CHIEF", guard: "GUARD", donchian: "DONCHIAN 1D", squeeze: "SQUEEZE 4H", momfund: "MOMENTUM+FUNDING", trend: "TREND", range: "RANGE", funding: "FUNDING", flush: "FLUSH", news: "NEWS", memeperp: "MEME PERP", aktienperp: "AKTIEN PERP", memessniff: "MEMES SNIFF", hip3new: "HIP-3 NEW", whale: "Whale (Shadow)" };
   const ngLine = (d) => { const g = d.news_guard; if (!g || !g.line) return "";
     return '<div class="why" style="margin:4px 4px 0">' + (g.macro_active ? '<b class="org">NEWS-Guard</b>: ' : "<b>NEWS-Guard</b>: ") + esc(g.line) + "</div>"; };
   const mpWatchLine = (d) => { const m = d.memeperp; if (!m || !agentOn(d, "memeperp") || !(m.watch || []).length) return "";
