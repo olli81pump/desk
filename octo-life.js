@@ -256,6 +256,7 @@
         sc.eventBorrowOwner = sc.event;
       } else hidden[sc.eventBorrow] = true;
     }
+    if(sc.catching&&sc.catching.borrowed)hidden[sc.catching.arm]=true;
     if (mood === "lock") {
       borrow([2, 3, 1]);
       borrow([5, 4, 6, 7]);
@@ -375,6 +376,7 @@
   }
 
   function updateSlip(now, rm) {
+    if(true){slip=null;return;}
     if (!nextSlip) scheduleSlip(now);
     if (slip) {
       const sc = slip.sc;
@@ -437,8 +439,8 @@
       }
     }
     const cy = 178;
-    const tr = lid === 1 ? "" : "translate(0 " + (cy * (1 - lid)).toFixed(3) + ") scale(1 " + lid.toFixed(3) + ")";
-    for (const e of sc.blinkEls) attr(e, "transform", tr);
+    sc.blinkLid=lid;
+    applyCatchEyes(sc);
   }
 
   // Tapered dark ribbon matching the existing tentacles.
@@ -479,7 +481,7 @@
     const body = svg("path", { class: "ol-arm-body" });
     const cups = svg("path", { class: "ol-arm-cups" });
     g.append(body, cups);
-    g.draw = (...args) => { const r = ribbon(...args); attr(body, "d", r.d); attr(cups, "d", r.s); };
+    g.draw = (...args) => { g.last=args; const r = ribbon(...args); attr(body, "d", r.d); attr(cups, "d", r.s); };
     return g;
   }
 
@@ -490,6 +492,9 @@
     if (sc.layer) sc.layer.remove();
     if (sc.under) sc.under.remove();
     if (sc.whaleLayer) sc.whaleLayer.remove();
+    if(sc.reef){sc.reef.canvas.remove();sc.reef=null;}
+    clearCatch(sc);
+    if(sc.catchOutside){sc.catchOutside.remove();sc.catchOutside=null;}
     if (sc.spray) { sc.spray.remove(); sc.spray = null; }
     if (sc.reach) { if (sc.reach.overlay) sc.reach.overlay.remove(); sc.reach = null; }
     if (sc.swim) sc.swim.surface = null;
@@ -612,6 +617,7 @@
       const previous = new Map((sc.resetCoins ? [] : sc.items || []).map((it) => [it.key, it]));
       sc.resetCoins=false;
       sc.coinSwap=null;
+      clearCatch(sc);
       sc.sig = sig;
       sc.held.innerHTML = "";
       sc.arms.innerHTML = "";
@@ -881,7 +887,7 @@
     };
 
     if(rm){sc.coinSwap=null;}
-    if(!rm&&!sc.coinSwap&&items.length>3&&clock>=sc.coinNext){
+    if(false&&!rm&&!sc.coinSwap&&items.length>3&&clock>=sc.coinNext){
       if(active){sc.coinNext=clock+1000;}
       else{
         let best=null;
@@ -1004,6 +1010,1276 @@
     }
   }
 
+  // Unified release-and-catch animation for one to six positions.
+  function clearCatch(sc){
+    const c=sc.catching;
+    if(c){
+      for(const it of [c.coin,c.released]){
+        if(!it)continue;
+        if(it.b){it.b.style.zIndex="";}
+        if(it.arm){setStyle(it.arm,"display",it.arm.style.display);}
+      }
+    }
+    sc.catching=null;
+    if(sc.catchArm)setStyle(sc.catchArm,"display","none");
+    if(sc.catchGrip)setStyle(sc.catchGrip,"display","none");
+    if(sc.catchOutside)setStyle(sc.catchOutside,"display","none");
+  }
+
+  function catchRibbon(pts,width,coin=null,coil=false){
+    const left=[],right=[],cups=[];
+    const n=pts.length-1;
+    let facing=1;
+    if(coin){
+      let score=0;
+      for(let i=4;i<=n;i+=2){
+        const a=pts[Math.max(0,i-1)],b=pts[Math.min(n,i+1)];
+        const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
+        const vx=coin[0]-pts[i][0],vy=coin[1]-pts[i][1],vl=Math.hypot(vx,vy)||1;
+        score+=(-dy/l*vx+dx/l*vy)/vl*(.4+i/n);
+      }
+      facing=score<0?-1:1;
+    }
+    for(let i=0;i<=n;i++){
+      const a=pts[Math.max(0,i-1)],b=pts[Math.min(n,i+1)];
+      const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
+      const t=i/n;
+      const w=width*(.16+.84*Math.pow(1-t,1.15))/2;
+      const nx=-dy/l,ny=dx/l;
+      left.push([pts[i][0]+nx*w,pts[i][1]+ny*w]);
+      right.push([pts[i][0]-nx*w,pts[i][1]-ny*w]);
+      if((coil?i>0:i>3)&&i<n&&i%(coil?2:3)===0){
+        const r=Math.max(.65,w*(coin ? .40 : .30));
+        let side=facing,cx=pts[i][0],cy=pts[i][1];
+        if(coin){
+          // Twist the arm so its suckered underside faces the coin; around the grip they face inward.
+          if(coil||i>26){
+            side=((coin[0]-cx)*nx+(coin[1]-cy)*ny)<0?-1:1;
+          }
+          const twist=coil?1:smooth(clamp((i-3)/8,0,1));
+          cx+=nx*side*w*.48*twist;
+          cy+=ny*side*w*.48*twist;
+        }
+        if(coil&&i===n)continue;
+        cups.push("M"+(cx-r).toFixed(1)+" "+cy.toFixed(1)+"a"+r.toFixed(1)+" "+r.toFixed(1)+" 0 1 0 "+(2*r).toFixed(1)+" 0a"+r.toFixed(1)+" "+r.toFixed(1)+" 0 1 0 "+(-2*r).toFixed(1)+" 0");
+      }
+    }
+    const all=left.concat(right.reverse());
+    return {d:all.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join("")+"Z",s:cups.join("")};
+  }
+
+  function setCatchPath(arm,path){
+    attr(arm.children[0],"d",path.d);
+    attr(arm.children[1],"d",path.s);
+    setStyle(arm,"display","");
+  }
+
+  function catchAngles(sc,g){
+    if(sc.name!=="octo")return armAngles(sc,g);
+    const proxy={name:"octo",spatial:true};
+    const spatial=armAngles(proxy,g);
+    const shiftHeld=HOLD_MAP.shift[Math.min(3,pos.length)],octoHeld=heldMap(sc);
+    const result=Array(8);
+    const free=[2,0,4,6,7,1,3,5].filter(i=>!octoHeld.includes(i));
+    let fi=0;
+    spatial.forEach((a,k)=>{const h=shiftHeld.indexOf(k);result[h>=0?octoHeld[h]:free[fi++]]=a;});
+    return result;
+  }
+
+  function angleDiff(a,b){
+    let d=a-b;
+    while(d>Math.PI)d-=Math.PI*2;
+    while(d<-Math.PI)d+=Math.PI*2;
+    return Math.abs(d);
+  }
+
+  function catchBounds(sc,g){
+    let L=0,T=0,R=g.W,B=g.H;
+    if(sc.name==="octo"){
+      const a=sc.rootEl.querySelector("#odArena");
+      if(a){
+        const r=a.getBoundingClientRect();
+        L=(r.left-g.sr.left)/g.sx-sc.rootEl.clientLeft;
+        T=(r.top-g.sr.top)/g.sy-sc.rootEl.clientTop;
+        R=(r.right-g.sr.left)/g.sx-sc.rootEl.clientLeft;
+        B=(r.bottom-g.sr.top)/g.sy-sc.rootEl.clientTop;
+      }
+    }
+    return {L,T,R,B};
+  }
+
+  function scheduleCatch(sc,doubleNext){
+    sc.catchNext=sc.catchClock+rand(6000,14000);
+    sc.catchFollow=false;
+    if(doubleNext){
+      // Schedule the second release shortly after the current animation ends.
+      sc.catchFollow=true;
+    }
+  }
+
+  function startCatch(sc,g,bs){
+    const items=sc.items||[];
+    const held=items.filter(it=>it.x!=null&&(items.length<3||it.hold>=0));
+    if(!held.length)return;
+    const k=1/clamp(Math.min(g.sx,g.sy),.35,1.5);
+    const bounds=catchBounds(sc,g);
+    const dirs=["left","right","up","down"];
+    if(!sc.catchDirs||!sc.catchDirs.length){
+      sc.catchDirs=dirs.slice();
+      for(let i=sc.catchDirs.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [sc.catchDirs[i],sc.catchDirs[j]]=[sc.catchDirs[j],sc.catchDirs[i]];
+      }
+      if(sc.catchDirs[sc.catchDirs.length-1]===sc.catchLastDir){
+        [sc.catchDirs[0],sc.catchDirs[sc.catchDirs.length-1]]=[sc.catchDirs[sc.catchDirs.length-1],sc.catchDirs[0]];
+      }
+    }
+    const dir=sc.catchDirs.pop();
+    sc.catchLastDir=dir;
+    const baseAngle={right:0,down:Math.PI/2,left:Math.PI,up:-Math.PI/2}[dir];
+    const angle=baseAngle+rand(-.28,.28);
+    const roll=Math.random();
+    const kind=roll<.32?"short":roll<.64?"medium":"long";
+    const distance=(kind==="short"?rand(30,46):kind==="medium"?rand(65,100):rand(135,205))*k;
+    const ox=g.sr.left+sc.rootEl.clientLeft*g.sx,oy=g.sr.top+sc.rootEl.clientTop*g.sy;
+    const lim={
+      l:Math.max(bounds.L-42*k,(bs*.6*g.sx+5-ox)/g.sx),
+      r:Math.min(bounds.R+42*k,(window.innerWidth-bs*.6*g.sx-5-ox)/g.sx),
+      t:Math.max(bounds.T-42*k,(bs*.6*g.sy+5-oy)/g.sy),
+      b:Math.min(bounds.B+32*k,(window.innerHeight-bs*.9*g.sy-5-oy)/g.sy)
+    };
+    // Most releases stay inside the scene; occasional long reaches extend beyond it.
+    const outside=kind==="long"&&Math.random()<.45;
+    if(!outside){
+      lim.l=Math.max(lim.l,bounds.L+bs*.65);
+      lim.r=Math.min(lim.r,bounds.R-bs*.65);
+      lim.t=Math.max(lim.t,bounds.T+bs*.65);
+      lim.b=Math.min(lim.b,bounds.B-bs*.85);
+    }
+    const obstacles=[];
+    for(const e of sc.rootEl.querySelectorAll(".kb-hotb")){
+      const r=e.getBoundingClientRect();
+      if(!r.width||!r.height)continue;
+      obstacles.push({l:(r.left-ox)/g.sx,t:(r.top-oy)/g.sy,r:(r.right-ox)/g.sx,b:(r.bottom-oy)/g.sy});
+    }
+    if(sc.name==="shift"&&g.W>=520&&!outside){
+      for(const o of obstacles){
+        if((o.l+o.r)/2<g.W/2)lim.l=Math.max(lim.l,o.r+bs*.6);
+        else lim.r=Math.min(lim.r,o.l-bs*.6);
+      }
+    }
+    const limit=p=>[clamp(p[0],Math.min(lim.l,lim.r),Math.max(lim.l,lim.r)),clamp(p[1],Math.min(lim.t,lim.b),Math.max(lim.t,lim.b))];
+
+    let best=null;
+    for(const it of held){
+      const start=[it.x,it.y];
+      const end=limit([start[0]+Math.cos(angle)*distance,start[1]+Math.sin(angle)*distance]);
+      let score=Math.random()*35;
+      if(it.key===sc.catchLastCoin&&held.length>1)score+=45;
+      const actual=Math.hypot(end[0]-start[0],end[1]-start[1]);
+      score+=Math.max(0,distance-actual)*1.8;
+      for(const u of [.25,.5,.75,1]){
+        const x=lerp(start[0],end[0],u),y=lerp(start[1],end[1],u);
+        const hd=Math.hypot((x-g.cx)/(g.w*.55+bs*.45),(y-g.cy)/(g.h*.55+bs*.45));
+        if(hd<1)score+=(1-hd)*220;
+        for(const o of obstacles){
+          if(x>o.l-bs*.4&&x<o.r+bs*.4&&y>o.t-bs*.4&&y<o.b+bs*.4)score+=35;
+        }
+        for(const other of items){
+          if(other!==it&&other.x!=null){
+            const d=Math.hypot(x-other.x,y-other.y);
+            if(d<bs*.85)score+=(bs*.85-d)*.6;
+          }
+        }
+      }
+      if(!best||score<best.score)best={it,start,end,score};
+    }
+
+    let coin=best.it,released=best.it;
+    let swap=false;
+    if(items.length>3){
+      // Alternate retrieving the released coin and exchanging it for a floating one.
+      swap=sc.catchSwapNext==null?true:sc.catchSwapNext;
+      sc.catchSwapNext=!swap;
+    }
+    if(swap){
+      const floating=items.filter(it=>it.hold<0);
+      let target=null,bestScore=Infinity;
+      for(const f of floating){
+        const a=Math.atan2(f.y-released.y,f.x-released.x);
+        const score=angleDiff(a,angle)*45+Math.random()*35
+          -(f.key===sc.catchLastFloating?-40:0)
+          -Math.min(30000,(sc.coinClock||0)-(f.coinSince||0))*.001;
+        if(score<bestScore){bestScore=score;target=f;}
+      }
+      if(target){
+        coin=target;
+        const j=released.hold,f=target.floatSlot;
+        released.hold=-1;released.floatSlot=f;released.coinSince=sc.coinClock||0;
+        coin.hold=j;coin.floatSlot=-1;coin.coinSince=sc.coinClock||0;
+        sc.catchLastFloating=coin.key;
+        sc.coinSwaps=(sc.coinSwaps||0)+1;
+      }else swap=false;
+    }
+
+    const mapping=heldMap(sc);
+    const slot=items.length<3?items.indexOf(coin):coin.hold;
+    const owner=mapping[slot];
+    const home=swap?[released.x,released.y]:[coin.x,coin.y];
+    const target=swap?[coin.x,coin.y]:best.end;
+    const targetAngle=Math.atan2(target[1]-g.cy,target[0]-g.cx);
+    const angles=catchAngles(sc,g);
+    const occupied=new Set(mapping);
+    if(sc.event&&sc.eventEl&&sc.eventBorrow!=null)occupied.add(sc.eventBorrow);
+    let arm=owner;
+    // Most catches borrow a free arm facing the drifting coin; shorter ones sometimes use the holder.
+    const useOwner=kind==="short"?Math.random()<.45:Math.random()<.18;
+    if(!useOwner){
+      let scoreBest=Infinity;
+      for(let i=0;i<8;i++){
+        if(occupied.has(i))continue;
+        const a=angles[i]*Math.PI/180;
+        let score=angleDiff(a,targetAngle)*65+Math.random()*24;
+        if(i===sc.catchLastArm)score+=48;
+        if(sc.catchPrevArm===i)score+=18;
+        if(score<scoreBest){scoreBest=score;arm=i;}
+      }
+    }
+    if(sc.reach&&sc.reach.active&&sc.reach.active.i===arm)stopReach(sc);
+
+    const borrowed=arm!==owner;
+    const driftEnd=kind==="short"?rand(.85,1.15):kind==="medium"?rand(1.05,1.35):rand(1.25,1.5);
+    const reachEnd=driftEnd+(kind==="long"?1.15:kind==="medium"?.95:.75);
+    const wrapEnd=reachEnd+.43;
+    const returnEnd=wrapEnd+(kind==="long"?1.65:1.25);
+    const duration=returnEnd+(borrowed?.55:0);
+    sc.catching={coin,released,swap,owner,arm,borrowed,dir,kind,distance,start:sc.catchClock,
+      fromHome:home.slice(),fromReleased:[released.x,released.y],fromCoin:[coin.x,coin.y],
+      delta:[best.end[0]-best.start[0],best.end[1]-best.start[1]],
+      dx:Math.cos(angle),dy:Math.sin(angle),lim,k,
+      driftEnd,reachEnd,wrapEnd,returnEnd,duration,
+      drag:rand(1.05,1.65),spin:(Math.random()<.5?-1:1)*rand(14,32),
+      side:Math.random()<.5?-1:1,ph:rand(0,Math.PI*2),phase:"release",
+      miss:Math.random()<.2,aroundSide:home[0]<g.cx?-1:1};
+    if(sc.catching.miss){
+      const c=sc.catching;
+      c.reachEnd+=1.05;c.wrapEnd+=1.05;c.returnEnd+=1.05;c.duration+=1.05;
+    }
+    sc.catching.wrapEnd+=.12;sc.catching.returnEnd+=.12;sc.catching.duration+=.12;
+    sc.catchPrevArm=sc.catchLastArm;sc.catchLastArm=arm;sc.catchLastCoin=released.key;
+    slipStats.started++;
+    const doubleNext=!sc.catchWasDouble&&Math.random()<.25;
+    sc.catchWasDouble=sc.catchFollow||false;
+    const wasFollow=!!sc.catchFollow;
+    scheduleCatch(sc,doubleNext&&!wasFollow);
+  }
+
+  function ensureCatchLayers(sc){
+    if(!sc.catchArm||!sc.catchArm.isConnected){
+      sc.catchArm=makeArm();
+      sc.catchArm.classList.add("ol-catch-arm");
+      sc.under.querySelector("svg").appendChild(sc.catchArm);
+      setStyle(sc.catchArm,"display","none");
+    }
+    if(!sc.catchGrip||!sc.catchGrip.isConnected){
+      sc.catchGrip=svg("svg",{class:"ol-svg ol-catch-grip"});
+      sc.catchGripArm=makeArm();
+      sc.catchGrip.appendChild(sc.catchGripArm);
+      sc.layer.appendChild(sc.catchGrip);
+      setStyle(sc.catchGrip,"display","none");
+    }
+  }
+
+  function catchArmCurve(sc,g,c,target,rootAngle,curl,wave,wrap,bs,activeArm=false){
+    const x0=g.cx+Math.cos(rootAngle)*g.w*.30;
+    const y0=g.cy+Math.sin(rootAngle)*g.w*.30;
+    const t=c?(sc.catchClock-c.t0)/1000:0;
+    const side=c?c.side:1;
+
+    function base(end,fold){
+      const dx=end[0]-x0,dy=end[1]-y0,len=Math.hypot(dx,dy)||1;
+      const nx=-dy/len,ny=dx/len;
+      const toward=Math.atan2(y0-end[1],x0-end[0]);
+      const entry=toward+side*.65;
+      const radius=bs*.56;
+      const ex=end[0]+Math.cos(entry)*radius;
+      const ey=end[1]+Math.sin(entry)*radius;
+      let bend=side*(7+fold*24);
+      const mx=(x0+end[0])/2,my=(y0+end[1])/2;
+      const hc=Math.hypot((mx-g.cx)/(g.w*.72),(my-g.cy)/(g.h*.72));
+      if(hc<1.25){
+        // Choose the shorter route around the side of the head.
+        const leftCost=Math.abs(end[0]-(g.cx-g.w*.7));
+        const rightCost=Math.abs(end[0]-(g.cx+g.w*.7));
+        const aroundSide=c&&c.aroundSide?c.aroundSide:(leftCost<rightCost?-1:1);
+        const desiredX=g.cx+aroundSide*g.w*.72;
+        const desiredY=g.cy+g.w*.18;
+        const projection=(desiredX-mx)*nx+(desiredY-my)*ny;
+        bend=lerp(bend,projection,clamp((1.25-hc)/.4,0,1)*.8);
+      }
+      const c1=[x0+(ex-x0)*.27+nx*bend,y0+(ey-y0)*.27+ny*bend+5];
+      const c2=[lerp(x0,ex,.73)-nx*(bend*.30+fold*16),lerp(y0,ey,.73)-ny*(bend*.30+fold*16)+7];
+      const out=[];
+      for(let i=0;i<=26;i++){
+        const u=i/26,m=1-u;
+        out.push([
+          m*m*m*x0+3*m*m*u*c1[0]+3*m*u*u*c2[0]+u*u*u*ex,
+          m*m*m*y0+3*m*m*u*c1[1]+3*m*u*u*c2[1]+u*u*u*ey
+        ]);
+      }
+      return out;
+    }
+
+    let pts=base(target,curl);
+    let endTarget=target;
+    const dx=target[0]-x0,dy=target[1]-y0,len=Math.hypot(dx,dy)||1;
+    const nx=-dy/len,ny=dx/len;
+
+    if(activeArm&&c){
+      if(c.phase==="reach"&&c.reachStart&&c.reachGoal){
+        // The bend originates at the base and travels along the arm toward the tip.
+        const p=c.reachProgress||0;
+        const retry=c.miss&&(t-c.driftEnd)/(c.reachEnd-c.driftEnd)>=.69;
+        const from=base(c.reachStart,retry ? .55 : .95);
+        const to=base(c.reachGoal,(c.miss&&p>=1)?curl:.08);
+        for(let i=1;i<=26;i++){
+          const u=i/26;
+          const local=smooth(clamp((p-u*.43)/.57,0,1));
+          const front=lerp(-.05,1.12,p);
+          const bend=Math.exp(-Math.pow((u-front)/.17,2))*Math.sin(Math.PI*u)*Math.sin(Math.PI*p);
+          const amp=Math.min(42,12+Math.hypot(c.reachGoal[0]-x0,c.reachGoal[1]-y0)*.16);
+          pts[i]=[
+            lerp(from[i][0],to[i][0],local)+nx*side*bend*amp,
+            lerp(from[i][1],to[i][1],local)+ny*side*bend*amp
+          ];
+        }
+        endTarget=target;
+      }else if(c.phase==="return"){
+        // Fetching motion: form a bend in the middle, then pull the coin toward the body.
+        const u=c.returnProgress||0;
+        // The pseudo-joint forms before the coin is pulled in and relaxes only near the body.
+        const joint=smooth(clamp(u/.28,0,1))*(1-smooth(clamp((u-.68)/.32,0,1)));
+        const amount=joint*Math.min(62,22+Math.hypot(c.returnFrom[0]-x0,c.returnFrom[1]-y0)*.23);
+        for(let i=1;i<26;i++){
+          const v=i/26;
+          const j=.48+.10*u;
+          const shape=v<j?Math.sin((v/j)*Math.PI*.5):Math.sin(((1-v)/(1-j))*Math.PI*.5);
+          const rounded=Math.pow(Math.max(0,shape),1.35);
+          pts[i][0]+=nx*side*amount*rounded;
+          pts[i][1]+=ny*side*amount*rounded;
+        }
+      }else{
+        for(let i=1;i<26;i++){
+          const u=i/26;
+          const off=Math.sin(Math.PI*u)*wave*Math.sin(u*5-t*6);
+          pts[i][0]+=nx*off;pts[i][1]+=ny*off;
+        }
+      }
+    }
+
+    // Keep the arm itself outside the face; the head remains an unchanged layer above its root.
+    if(activeArm){
+      for(let i=5;i<=26;i++){
+        const hx=(pts[i][0]-g.cx)/(g.w*.43),hy=(pts[i][1]-g.cy)/(g.h*.43);
+        const d=Math.hypot(hx,hy);
+        if(d<1&&d>.001){
+          pts[i]=[g.cx+hx/d*g.w*.43,g.cy+hy/d*g.h*.43];
+        }
+      }
+    }
+
+    const ex=pts[26][0],ey=pts[26][1];
+    const toward=Math.atan2(y0-endTarget[1],x0-endTarget[0]);
+    const entry=Math.atan2(ey-endTarget[1],ex-endTarget[0]);
+    const radius=bs*.56;
+    const prev=pts[24];
+    let tangent=Math.atan2(ey-prev[1],ex-prev[0]);
+    const hook=[[ex,ey]];
+
+    // Open tip probes toward the coin with a changing distal curl.
+    const probe=[[ex,ey]];
+    let px=ex,py=ey,ang=tangent;
+    const toCoin=Math.atan2(endTarget[1]-ey,endTarget[0]-ex);
+    const signed=Math.atan2(Math.sin(toCoin-ang),Math.cos(toCoin-ang));
+    const probeDir=Math.abs(signed)>.15?(signed>0?1:-1):side;
+    for(let i=1;i<=16;i++){
+      const u=i/16;
+      const probeAngle=signed*.045+probeDir*(.015+curl*.105)+.018*Math.sin(t*7-u*4);
+      ang+=probeAngle;
+      const step=bs*(.070-.022*u);
+      px+=Math.cos(ang)*step;py+=Math.sin(ang)*step;
+      probe.push([px,py]);
+    }
+
+    // Coil most of the way around the coin; the entry angle is measured at the actual tip.
+    const startAngle=Math.hypot(ex-endTarget[0],ey-endTarget[1])>1?entry:toward+side*.65;
+    const tangentA=startAngle+Math.PI/2;
+    const tangentB=startAngle-Math.PI/2;
+    const coilDir=angleDiff(tangent,tangentA)<angleDiff(tangent,tangentB)?1:-1;
+    if(activeArm&&c){
+      if(wrap<=.001)c.coilDir=coilDir;
+    }
+    const direction=activeArm&&c&&c.coilDir?c.coilDir:coilDir;
+    for(let i=1;i<=16;i++){
+      const u=i/16;
+      const a=startAngle+direction*u*(1.1+4.15*wrap);
+      const rr=lerp(Math.hypot(ex-endTarget[0],ey-endTarget[1]),radius,u)-u*bs*.025*wrap;
+      const cx=endTarget[0]+Math.cos(a)*rr;
+      const cy=endTarget[1]+Math.sin(a)*rr;
+      hook.push([lerp(probe[i][0],cx,wrap),lerp(probe[i][1],cy,wrap)]);
+    }
+    return {pts:pts.concat(hook.slice(1)),hook};
+  }
+
+  function applyCatchEyes(sc){
+    const lid=sc.blinkLid==null?1:sc.blinkLid,cy=178;
+    const gaze=sc.catchGaze;
+    const blinkTr=lid===1?"":"translate(0 "+(cy*(1-lid)).toFixed(3)+") scale(1 "+lid.toFixed(3)+")";
+    const look=gaze&&(gaze.x||gaze.y)?"translate("+(gaze.x*31).toFixed(2)+" "+(gaze.y*25).toFixed(2)+") ":"";
+    for(const e of sc.blinkEls||[])attr(e,"transform",look+blinkTr);
+  }
+
+  function updateCatchGaze(sc,g,now,rm){
+    const c=sc.catching;
+    const prev=sc.catchGaze||{x:0,y:0,at:now};
+    const dt=clamp(now-prev.at,0,100);
+    let tx=0,ty=0;
+    if(c&&!rm){
+      const t=(sc.catchClock-c.start)/1000;
+      // First watch the released coin, then track the coin the arm is trying to catch.
+      let look=c.swap&&t<c.driftEnd*.65?c.released:c.coin;
+      const dx=(c.lookX??look.x??g.cx)-g.cx,dy=(c.lookY??look.y??g.cy)-g.cy;
+      const l=Math.hypot(dx,dy)||1;
+      const strength=Math.min(1,l/(g.w*.9));
+      tx=dx/l*strength;ty=dy/l*strength;
+    }
+    const a=rm?1:1-Math.exp(-dt/180);
+    const x=lerp(prev.x,tx,a),y=lerp(prev.y,ty,a);
+    sc.catchGaze={x,y,at:now};
+    if(Math.abs(x)<.003&&Math.abs(y)<.003&&!c){
+      if(sc.catchGazeApplied){
+        sc.headEl.style.removeProperty("translate");
+        sc.headEl.style.removeProperty("rotate");
+        sc.headEl.style.removeProperty("scale");
+        sc.catchGazeApplied=false;
+      }
+      sc.catchGaze.x=0;sc.catchGaze.y=0;
+      return;
+    }
+    setStyle(sc.headEl,"translate",(x*g.w*.065).toFixed(2)+"px "+(y*g.h*.045).toFixed(2)+"px");
+    setStyle(sc.headEl,"rotate",(x*4).toFixed(2)+"deg");
+    // Slight foreshortening gives the impression that the head turns in depth.
+    setStyle(sc.headEl,"scale",(1-Math.abs(x)*.045).toFixed(3)+" 1");
+    sc.catchGazeApplied=true;
+  }
+
+  function catchOverlay(sc,g,bs,c,coinPos,coinTilt,path,hookPath){
+    const bounds=catchBounds(sc,g);
+    const ox=g.sr.left+sc.rootEl.clientLeft*g.sx,oy=g.sr.top+sc.rootEl.clientTop*g.sy;
+    const coins=[{it:c.coin,p:coinPos,tilt:coinTilt}];
+    if(c.swap)coins.push({it:c.released,p:[c.released.x,c.released.y],tilt:c.releasedTilt||0});
+    const outsidePoint=p=>p[0]<bounds.L+bs||p[0]>bounds.R-bs||p[1]<bounds.T+bs||p[1]>bounds.B-bs;
+    const needed=coins.some(q=>outsidePoint(q.p))||path.points.some(outsidePoint);
+    if(!needed){
+      if(sc.catchOutside)setStyle(sc.catchOutside,"display","none");
+      return;
+    }
+    if(!sc.catchOutside){
+      const box=el("div","ol-catch-outside");
+      box.setAttribute("aria-hidden","true");
+      const s=svg("svg",{class:"ol-catch-outside-svg"});
+      const cp=svg("clipPath",{id:"ol-catch-clip-"+sc.name,clipPathUnits:"userSpaceOnUse"});
+      const clip=svg("path",{"clip-rule":"evenodd"});
+      cp.appendChild(clip);
+      const defs=svg("defs",{});defs.appendChild(cp);s.appendChild(defs);
+      const group=svg("g",{"clip-path":"url(#ol-catch-clip-"+sc.name+")"});
+      const transform=svg("g",{});
+      const arm=makeArm(),grip=makeArm();
+      transform.append(arm,grip);group.appendChild(transform);s.appendChild(group);
+      box.appendChild(s);
+      const coinBox=el("div","ol-catch-outside-coins");
+      box.appendChild(coinBox);
+      document.body.appendChild(box);
+      sc.catchOutside=box;
+      sc.catchOut={s,clip,transform,arm,grip,coinBox};
+    }
+    const out=sc.catchOut,W=window.innerWidth,H=window.innerHeight;
+    attr(out.s,"width",W);attr(out.s,"height",H);
+    attr(out.s,"viewBox","0 0 "+W+" "+H);
+    const l=ox+bounds.L*g.sx,t=oy+bounds.T*g.sy,r=ox+bounds.R*g.sx,b=oy+bounds.B*g.sy;
+    const d="M0 0H"+W+"V"+H+"H0Z M"+l+" "+t+"H"+r+"V"+b+"H"+l+"Z";
+    attr(out.clip,"d",d);
+    attr(out.transform,"transform","matrix("+g.sx+" 0 0 "+g.sy+" "+ox+" "+oy+")");
+    setCatchPath(out.arm,path.ribbon);
+    if(hookPath)setCatchPath(out.grip,hookPath);else setStyle(out.grip,"display","none");
+
+    // Show the outside portion of each coin without changing the original stacking context.
+    const key=coins.map(q=>q.it.key+":"+q.it.b.dataset.pnl).join("|");
+    if(out.key!==key||out.c!==c){
+      out.coinBox.innerHTML="";
+      out.clones=coins.map(q=>{
+        const clone=q.it.b.cloneNode(true);
+        clone.removeAttribute("id");
+        clone.style.zIndex="";
+        clone.style.transformOrigin="0 0";
+        out.coinBox.appendChild(clone);
+        return clone;
+      });
+      out.key=key;out.c=c;
+    }
+    out.coinBox.style.clipPath='path(evenodd, "'+d+'")';
+    coins.forEach((q,i)=>{
+      const clone=out.clones[i];
+      clone.style.transform="translate("+(ox+q.p[0]*g.sx).toFixed(2)+"px,"+(oy+q.p[1]*g.sy).toFixed(2)+"px) scale("+g.sx+","+g.sy+") rotate("+q.tilt.toFixed(2)+"deg) translate("+(-bs/2)+"px,"+(-bs/2)+"px)";
+    });
+    setStyle(sc.catchOutside,"display","block");
+  }
+
+  function drawCatch(sc,g,now,rm,bs){
+    if(sc.catchClock==null)sc.catchClock=0;
+    const dt=sc.catchLast==null?0:clamp(now-sc.catchLast,0,100);
+    sc.catchLast=now;
+    if(!rm)sc.catchClock+=dt;
+    if(sc.catchNext==null)sc.catchNext=sc.catchClock+rand(6000,14000);
+    const items=sc.items||[];
+    if(rm||!items.length){
+      if(sc.catching)clearCatch(sc);
+      return;
+    }
+    if(sc.catching&&(!items.includes(sc.catching.coin)||!items.includes(sc.catching.released)))clearCatch(sc);
+    if(!sc.catching&&sc.catchClock>=sc.catchNext){
+      startCatch(sc,g,bs);
+    }
+    // Existing rotations must not overlap this animation.
+    const c=sc.catching;
+    if(!c)return;
+    ensureCatchLayers(sc);
+    const t=(sc.catchClock-c.start)/1000;
+    c.t0=c.start;
+    const item=c.coin,released=c.released;
+    const home=[item.x,item.y];
+    const limit=p=>[
+      clamp(p[0],Math.min(c.lim.l,c.lim.r),Math.max(c.lim.l,c.lim.r)),
+      clamp(p[1],Math.min(c.lim.t,c.lim.b),Math.max(c.lim.t,c.lim.b))];
+    const travel=(1-Math.exp(-c.drag*t))/(1-Math.exp(-c.drag*c.reachEnd));
+    const bob=Math.min(1,t*2);
+    const buoyancy=Math.min(t,2.5)*2.2*c.k;
+    const drift=limit([
+      c.fromReleased[0]+c.delta[0]*travel+Math.sin(t*2.4+c.ph)*2*c.k*bob-Math.sin(c.ph)*2*c.k*bob,
+      c.fromReleased[1]+c.delta[1]*travel-buoyancy+Math.sin(t*3.5+c.ph)*2.6*c.k*bob-Math.sin(c.ph)*2.6*c.k*bob
+    ]);
+
+    const angles=catchAngles(sc,g);
+    const catchRoot=(angles[c.arm]||0)*Math.PI/180;
+    const ownerRoot=(angles[c.owner]||0)*Math.PI/180;
+    const restAngle=catchRoot;
+    const rest=[g.cx+Math.cos(restAngle)*g.w*.95,g.cy+Math.sin(restAngle)*g.w*.95];
+    const ownerRest=[g.cx+Math.cos(ownerRoot)*g.w*.78,g.cy+Math.sin(ownerRoot)*g.w*.78];
+
+    let target;
+    if(c.swap){
+      target=[c.fromCoin[0]+(released.x-c.fromCoin[0])*0,
+              c.fromCoin[1]];
+      // Track the floating coin's current position before the catch.
+      target=[item.x+Math.sin(t*2+c.ph)*3*c.k*bob,item.y-Math.min(t,2)*2*c.k];
+      if(t<c.reachEnd)c.contact=target.slice();
+    }else target=drift;
+
+    let coinPos,armPos,curl=.2,wrap=0,wave=0;
+    if(t<c.driftEnd){
+      c.phase="release";
+      const u=smooth(t/c.driftEnd);
+      coinPos=c.swap?target:drift;
+      if(c.borrowed)armPos=rest;
+      else armPos=[lerp(c.fromHome[0],ownerRest[0],u*.7),lerp(c.fromHome[1],ownerRest[1],u*.7)];
+      curl=.15+.8*u;
+      wave=3;
+    }else if(t<c.reachEnd){
+      c.phase="reach";
+      const u=(t-c.driftEnd)/(c.reachEnd-c.driftEnd);
+      const start=c.borrowed?rest:[lerp(c.fromHome[0],ownerRest[0],.7),lerp(c.fromHome[1],ownerRest[1],.7)];
+      coinPos=c.swap?target:drift;
+      c.reachStart=start;c.reachGoal=coinPos.slice();c.reachProgress=u;c.retry=0;
+      curl=.95*(1-smooth(u*1.1))+.08;
+      wave=Math.sin(Math.PI*u)*(c.kind==="long"?15:c.kind==="medium"?11:7);
+      armPos=coinPos.slice();
+      if(c.miss){
+        const dx=coinPos[0]-g.cx,dy=coinPos[1]-g.cy,l=Math.hypot(dx,dy)||1;
+        const ux=dx/l,uy=dy/l,nx=-uy*c.side,ny=ux*c.side;
+        const miss=[coinPos[0]+nx*bs*.90+ux*bs*.20,coinPos[1]+ny*bs*.90+uy*bs*.20];
+        const back=[coinPos[0]+nx*bs*.30-ux*bs*1.15,coinPos[1]+ny*bs*.30-uy*bs*1.15];
+        if(u<.45){
+          c.reachProgress=u/.45;c.reachGoal=miss;
+          curl=.95*(1-smooth(c.reachProgress*1.1))+.08;
+        }else if(u<.56){
+          const q=(u-.45)/.11;
+          c.reachProgress=1;c.reachGoal=miss;
+          curl=.08+.45*Math.sin(Math.PI*q);
+        }else if(u<.69){
+          const q=smooth((u-.56)/.13);
+          c.reachProgress=1;
+          c.reachGoal=[lerp(miss[0],back[0],q),lerp(miss[1],back[1],q)];
+          curl=.08+.47*q;
+        }else{
+          const q=(u-.69)/.31;
+          c.reachProgress=q;c.reachStart=back;c.reachGoal=coinPos.slice();
+          curl=.55*(1-q)+.08*q;
+        }
+      }
+        }else if(t<c.wrapEnd){
+      c.phase="wrap";
+      const u=(t-c.reachEnd)/(c.wrapEnd-c.reachEnd);
+      coinPos=c.swap?(c.contact||target):drift;
+      armPos=coinPos;
+      wrap=smooth(u);curl=.08*(1-u);
+    }else if(t<c.returnEnd){
+      c.phase="return";
+      if(!c.caught){c.caught=true;slipStats.caught++;c.returnFrom=(c.swap?(c.contact||target):drift).slice();}
+      const u=(t-c.wrapEnd)/(c.returnEnd-c.wrapEnd);
+      const e=smooth(clamp((u-.12)/.88,0,1));
+      const a=c.returnFrom;
+      const dx=home[0]-a[0],dy=home[1]-a[1],l=Math.hypot(dx,dy)||1;
+      const arc=Math.sin(Math.PI*e)*(c.kind==="long"?18:9);
+      coinPos=limit([lerp(a[0],home[0],e)-dy/l*arc*c.side,
+                     lerp(a[1],home[1],e)+dx/l*arc*c.side]);
+      // Avoid carrying the coin across the octopus face.
+      const hx=(coinPos[0]-g.cx)/(g.w*.62+bs*.3),hy=(coinPos[1]-g.cy)/(g.h*.62+bs*.3);
+      const hd=Math.hypot(hx,hy);
+      if(hd<1&&hd>.001){
+        coinPos=[g.cx+hx/hd*(g.w*.62+bs*.3),g.cy+hy/hd*(g.h*.62+bs*.3)];
+      }
+      armPos=coinPos;
+      wrap=1-smooth((u-.82)/.18);
+      curl=.12+.25*Math.sin(Math.PI*u);
+      wave=3*Math.sin(Math.PI*u);
+    }else{
+      c.phase="handover";
+      const u=clamp((t-c.returnEnd)/Math.max(.001,c.duration-c.returnEnd),0,1);
+      coinPos=home;wrap=0;curl=.2+.6*Math.sin(Math.PI*u);
+      armPos=[lerp(home[0],rest[0],smooth(u)),lerp(home[1],rest[1],smooth(u))];
+    }
+
+    let wobble=0;
+    if(t>=c.reachEnd&&t<c.returnEnd){
+      const since=t-c.reachEnd;
+      const fade=smooth(clamp(since/.18,0,1))*(1-smooth(clamp((t-(c.returnEnd-.35))/.35,0,1)));
+      const pull=c.phase==="return"?.65+.35*Math.sin(Math.PI*(t-c.wrapEnd)/(c.returnEnd-c.wrapEnd)):.55;
+      wobble=Math.sin(since*12.5+c.ph)*fade*pull*Math.exp(-since*.18);
+      const dx=coinPos[0]-g.cx,dy=coinPos[1]-g.cy,l=Math.hypot(dx,dy)||1;
+      coinPos=[coinPos[0]-dy/l*wobble*bs*.075,coinPos[1]+dx/l*wobble*bs*.075];
+      armPos=coinPos.slice();
+    }
+    if(c.phase==="return")c.returnProgress=(t-c.wrapEnd)/(c.returnEnd-c.wrapEnd);
+    const spin=c.spin*Math.sin(Math.PI*clamp(t/c.returnEnd,0,1))*(t<c.reachEnd?1:.65);
+    const coinTilt=spin+Math.sin(t*4+c.ph)*3*Math.sin(Math.PI*clamp(t/c.duration,0,1))+wobble*11;
+    item.x=coinPos[0];item.y=coinPos[1];
+    setStyle(item.b,"transform","translate3d("+(coinPos[0]-bs/2).toFixed(2)+"px,"+(coinPos[1]-bs/2).toFixed(2)+"px,0) rotate("+coinTilt.toFixed(2)+"deg)");
+    setStyle(item.b,"zIndex","3");
+    item.b.classList.toggle("ol-slipped",t<c.reachEnd);
+    item.b.dataset.coinState=t<c.reachEnd?(c.swap?"floating":"released"):"held";
+
+    if(c.swap){
+      const floatHome=[released.x,released.y];
+      const u=smooth((t-c.driftEnd)/(c.returnEnd-c.driftEnd));
+      const p=u<=0?drift:coinArc(g,drift,floatHome,u,12);
+      released.x=p[0];released.y=p[1];
+      c.releasedTilt=-c.spin*.7*Math.sin(Math.PI*clamp(t/c.returnEnd,0,1));
+      setStyle(released.b,"transform","translate3d("+(p[0]-bs/2).toFixed(2)+"px,"+(p[1]-bs/2).toFixed(2)+"px,0) rotate("+c.releasedTilt.toFixed(2)+"deg)");
+      released.b.classList.add("ol-slipped");
+      released.b.dataset.coinState="released";
+      setStyle(released.arm,"display","none");
+      released.arm.removeAttribute("data-arm");
+    }
+
+    const width=13*clamp(g.w/88,.85,1.35)*(1-(c.kind==="long"?.18:0)*Math.sin(Math.PI*clamp(t/c.duration,0,1)));
+    const rootAngle=c.borrowed?catchRoot:lerp(ownerRoot,ownerRoot+Math.atan2(Math.sin(Math.atan2(armPos[1]-g.cy,armPos[0]-g.cx)-ownerRoot),Math.cos(Math.atan2(armPos[1]-g.cy,armPos[0]-g.cx)-ownerRoot))*.35,Math.sin(Math.PI*clamp(t/c.duration,0,1)));
+    let curve=catchArmCurve(sc,g,c,armPos,rootAngle,curl,wave,wrap,bs,true);
+    let pts=curve.pts;
+    // Blend into the normal holding pose at the beginning and end.
+    const normal=item.arm;
+    if(!c.borrowed&&normal.last){
+      const begin=1-smooth(t/.35);
+      const end=smooth((t-(c.returnEnd-.3))/.3);
+      const blend=Math.max(begin,end);
+      if(blend>0){
+        const a=normal.last,normalPts=sampleArm(a,pts.length);
+        pts=pts.map((p,i)=>[lerp(p[0],normalPts[i][0],blend),lerp(p[1],normalPts[i][1],blend)]);
+      }
+    }
+    const body=catchRibbon(pts,lerp(width,13*clamp(g.w/88,.85,1.35),wrap<.01&&t>c.returnEnd-.1?1:0),coinPos);
+    if(c.borrowed){
+      setCatchPath(sc.catchArm,body);
+      attr(sc.catchArm,"data-arm",c.arm);
+      let ownerPos;
+      if(t<c.returnEnd-.65){
+        const u=smooth(t/.65);
+        ownerPos=[lerp(c.fromHome[0],ownerRest[0],u),lerp(c.fromHome[1],ownerRest[1],u)];
+      }else if(t<c.returnEnd){
+        const u=smooth((t-(c.returnEnd-.65))/.65);
+        ownerPos=[lerp(ownerRest[0],home[0],u),lerp(ownerRest[1],home[1],u)];
+      }else ownerPos=home;
+      const ownerCurve=catchArmCurve(sc,g,c,ownerPos,ownerRoot,t<c.returnEnd-.65?.85:.15,1,0,bs);
+      let ownerPts=ownerCurve.pts;
+      const begin=1-smooth(t/.35),end=smooth((t-c.returnEnd)/.25);
+      const blend=Math.max(begin,end);
+      if(blend>0&&normal.last){
+        const np=sampleArm(normal.last,ownerPts.length);
+        ownerPts=ownerPts.map((p,i)=>[lerp(p[0],np[i][0],blend),lerp(p[1],np[i][1],blend)]);
+      }
+      setCatchPath(item.arm,catchRibbon(ownerPts,13*clamp(g.w/88,.85,1.35)));
+      attr(item.arm,"data-arm",c.owner);
+    }else{
+      setStyle(sc.catchArm,"display","none");
+      setCatchPath(item.arm,body);
+      attr(item.arm,"data-arm",c.owner);
+    }
+
+    let hookPath=null;
+    if(wrap>.02){
+      // The tip is drawn over the coin edge so the grip is visibly wrapped around it.
+      // First part passes behind the coin; the remaining coil crosses its outer edge in front.
+      const index=Math.max(26,pts.length-17+(wrap>.55?5:0));
+      hookPath=catchRibbon(pts.slice(index),6.8*clamp(g.w/88,.85,1.35),coinPos,true);
+      attr(sc.catchGrip,"viewBox","0 0 "+g.W+" "+g.H);
+      setCatchPath(sc.catchGripArm,hookPath);
+      setStyle(sc.catchGrip,"display","block");
+    }else setStyle(sc.catchGrip,"display","none");
+
+    c.lookX=c.swap&&t<c.driftEnd*.65?released.x:coinPos[0];
+    c.lookY=c.swap&&t<c.driftEnd*.65?released.y:coinPos[1];
+    catchOverlay(sc,g,bs,c,coinPos,coinTilt,{points:pts,ribbon:body},hookPath);
+
+    if(t>=c.duration){
+      slipStats.completed++;
+      if(c.catchFollow||sc.catchFollow)sc.catchNext=sc.catchClock+rand(450,1100);
+      clearCatch(sc);
+    }
+  }
+
+  function sampleArm(a,count){
+    const pts=[];
+    for(let i=0;i<count;i++){
+      const u=i/(count-1),m=1-u;
+      pts.push([m*m*m*a[0]+3*m*m*u*a[2]+3*m*u*u*a[4]+u*u*u*a[6],
+                m*m*m*a[1]+3*m*m*u*a[3]+3*m*u*u*a[5]+u*u*u*a[7]]);
+    }
+    return pts;
+  }
+
+  // Background coral reef. One visible canvas per scene; static scenery is cached offscreen.
+  function drawReef(sc,g,now,rm){
+    if(document.hidden)return;
+    const root=sc.rootEl;
+    const arena=sc.name==="octo"?root.querySelector("#odArena"):root;
+    if(!arena)return;
+    let left=0,top=0,W=g.W,H=g.H;
+    if(arena!==root){
+      let e=arena;
+      while(e&&e!==root){left+=e.offsetLeft;top+=e.offsetTop;e=e.offsetParent;}
+      if(e!==root){
+        const ar=arena.getBoundingClientRect();
+        left=(ar.left-g.sr.left)/g.sx-root.clientLeft;
+        top=(ar.top-g.sr.top)/g.sy-root.clientTop;
+      }else{
+        left-=root.clientLeft;top-=root.clientTop;
+      }
+      W=arena.clientWidth;H=arena.clientHeight;
+    }
+    if(W<20||H<20)return;
+    let R=sc.reef;
+    if(!R||R.canvas.parentNode!==root){
+      if(R)R.canvas.remove();
+      const canvas=document.createElement("canvas");
+      canvas.className="ol-reef";
+      canvas.setAttribute("aria-hidden","true");
+      root.insertBefore(canvas,root.firstChild);
+      R=sc.reef={canvas,ctx:canvas.getContext("2d"),cache:document.createElement("canvas"),
+        time:2,last:now,drawn:-1000,key:"",frames:0};
+    }
+    if(!R.ctx)return;
+    const mobile=window.innerWidth<700;
+    const displayScale=Math.min(1,Math.max(.35,g.sx));
+    const dpr=Math.min(window.devicePixelRatio||1,mobile?1.5:1.5)*displayScale;
+    const key=[W,H,Math.round(dpr*100)].join(":");
+    const dt=Math.min(.1,Math.max(0,(now-R.last)/1000));
+    R.last=now;
+    if(!rm)R.time+=dt;
+    setStyle(R.canvas,"left",Math.round(left)+"px");
+    setStyle(R.canvas,"top",Math.round(top)+"px");
+
+    if(R.key!==key){
+      R.key=key;
+      let seed=sc.name==="octo"?9371:4217;
+      const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+      const rr=(a,b)=>a+(b-a)*rnd();
+      const c=R.cache;
+      c.width=R.canvas.width=Math.max(1,Math.round(W*dpr));
+      c.height=R.canvas.height=Math.max(1,Math.round(H*dpr));
+      setStyle(R.canvas,"width",W+"px");setStyle(R.canvas,"height",H+"px");
+      const x=c.getContext("2d");
+      x.setTransform(dpr,0,0,dpr,0,0);
+      const s=clamp(Math.min(H/210,W/300),.65,1.9);
+      R.s=s;R.dpr=dpr;R.W=W;R.H=H;
+
+      const water=x.createLinearGradient(0,0,0,H);
+      water.addColorStop(0,"#105368");water.addColorStop(.32,"#0b3d52");
+      water.addColorStop(.72,"#082b40");water.addColorStop(1,"#051d2c");
+      x.fillStyle=water;x.fillRect(0,0,W,H);
+      const glow=x.createRadialGradient(W*.48,-H*.15,2,W*.48,-H*.15,Math.max(W*.6,H));
+      glow.addColorStop(0,"rgba(83,174,181,.24)");glow.addColorStop(1,"rgba(30,110,140,0)");
+      x.fillStyle=glow;x.fillRect(0,0,W,H);
+
+      const shade=(hex,f)=>{
+        const n=parseInt(hex.slice(1),16);
+        return "rgb("+[n>>16,(n>>8)&255,n&255].map(v=>Math.round(clamp(v*f,0,255))).join(",")+")";
+      };
+      function coral(ctx,bx,by,len,a,wid,depth,col,light,detail=true){
+        const bend=rr(-.22,.22);
+        const ex=bx+Math.cos(a)*len,ey=by+Math.sin(a)*len;
+        const mx=(bx+ex)/2+Math.cos(a+Math.PI/2)*len*bend;
+        const my=(by+ey)/2+Math.sin(a+Math.PI/2)*len*bend;
+        ctx.lineCap="round";ctx.lineJoin="round";
+        // Taper each branch by drawing successive segments.
+        const steps=4;
+        let px=bx,py=by;
+        for(let i=1;i<=steps;i++){
+          const u=i/steps,v=1-u;
+          const qx=v*v*bx+2*v*u*mx+u*u*ex,qy=v*v*by+2*v*u*my+u*u*ey;
+          ctx.strokeStyle=col;ctx.lineWidth=Math.max(.8,wid*(1-u*.32));
+          ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(qx,qy);ctx.stroke();
+          px=qx;py=qy;
+        }
+        if(detail&&wid>1.5){
+          ctx.strokeStyle=light;ctx.lineWidth=Math.max(.5,wid*.28);
+          ctx.beginPath();ctx.moveTo(bx-wid*.18,by);ctx.quadraticCurveTo(mx-wid*.18,my,ex-wid*.12,ey);ctx.stroke();
+          if(wid>3){
+            ctx.fillStyle=light;
+            for(let j=0;j<3;j++){
+              const u=rnd(),v=1-u;
+              const qx=v*v*bx+2*v*u*mx+u*u*ex,qy=v*v*by+2*v*u*my+u*u*ey;
+              ctx.beginPath();ctx.arc(qx+rr(-wid,wid)*.2,qy,Math.max(.45,wid*.09),0,Math.PI*2);ctx.fill();
+            }
+          }
+        }
+        if(depth<=0){
+          if(detail){
+            ctx.fillStyle=light;ctx.beginPath();ctx.arc(ex,ey,Math.max(.7,wid*.33),0,Math.PI*2);ctx.fill();
+          }
+          return;
+        }
+        const branches=depth>2&&rnd()<.35?3:2;
+        for(let j=0;j<branches;j++){
+          const off=branches===3?(j-1)*.48:(j===0?-1:1)*rr(.25,.52);
+          const na=clamp(a+off,-Math.PI+.25,-.25);
+          coral(ctx,ex,ey,len*rr(.60,.78),na,wid*.66,depth-1,col,light,detail);
+        }
+      }
+
+      // Distant reef ridges, increasingly hazy with depth.
+      for(let layer=0;layer<2;layer++){
+        const base=H*(.66+layer*.13);
+        x.fillStyle=layer===0?"#0c3548":"#0b3040";
+        x.beginPath();x.moveTo(0,H);x.lineTo(0,base);
+        for(let i=0;i<=60;i++){
+          const u=i/60;
+          const edge=.45+.55*Math.pow(Math.abs(u-.5)*2,1.4);
+          const y=base-H*edge*(.10+.07*Math.sin(u*15+layer*2)+.045*Math.sin(u*31+layer)+.025*Math.cos(u*59));
+          x.lineTo(u*W,y);
+        }
+        x.lineTo(W,H);x.closePath();x.fill();
+        const count=Math.min(mobile?13:23,Math.ceil(W/(mobile?32:40)));
+        for(let i=0;i<count;i++){
+          const bx=(i+rnd()*.8)/count*W;
+          const by=H*(.75+layer*.10)+rr(-7,7)*s;
+          const col=layer===0?"#104052":(i%3===0?"#173f4d":"#103b49");
+          coral(x,bx,by,rr(12,24)*s,-Math.PI/2+rr(-.3,.3),rr(2,4)*s,3,col,col,false);
+        }
+      }
+
+      function rock(bx,by,rx,ry,near){
+        const pts=[];
+        for(let i=0;i<=16;i++){
+          const a=Math.PI+i/16*Math.PI;
+          const f=i===0||i===16?1:rr(.82,1.12);
+          pts.push([bx+Math.cos(a)*rx*f,by+Math.sin(a)*ry*f]);
+        }
+        const grad=x.createLinearGradient(bx-rx*.4,by-ry,bx+rx*.5,by);
+        grad.addColorStop(0,near?"#31565a":"#1c4550");
+        grad.addColorStop(.45,near?"#203f46":"#143846");
+        grad.addColorStop(1,near?"#0d2933":"#0d2d3b");
+        x.fillStyle=grad;x.beginPath();x.moveTo(bx-rx,H);
+        pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));
+        x.lineTo(bx+rx,H);x.closePath();x.fill();
+        x.strokeStyle=near?"rgba(117,151,139,.20)":"rgba(90,140,145,.12)";
+        x.lineWidth=.8*s;x.beginPath();
+        pts.slice(1,-1).forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.stroke();
+        for(let j=0;j<Math.min(45,Math.round(rx/s*.45));j++){
+          const a=rr(Math.PI,Math.PI*2),d=Math.sqrt(rnd())*.88;
+          const px=bx+Math.cos(a)*rx*d,py=by+Math.sin(a)*ry*d;
+          x.fillStyle=rnd()<.5?"rgba(139,162,143,.13)":"rgba(2,18,27,.24)";
+          x.beginPath();x.ellipse(px,py,rr(.6,2.8)*s,rr(.4,1.3)*s,rr(-.4,.4),0,Math.PI*2);x.fill();
+        }
+      }
+
+      function brain(bx,by,rx,ry,col){
+        const gr=x.createRadialGradient(bx-rx*.3,by-ry*.55,1,bx,by-ry*.3,rx*1.1);
+        gr.addColorStop(0,shade(col,1.25));gr.addColorStop(1,shade(col,.48));
+        x.save();x.beginPath();x.ellipse(bx,by,rx,ry,0,Math.PI,Math.PI*2);
+        x.quadraticCurveTo(bx,by+ry*.3,bx-rx,by);x.closePath();
+        x.fillStyle=gr;x.fill();x.clip();
+        x.strokeStyle=shade(col,.48);x.lineWidth=Math.max(.65,.85*s);
+        for(let j=-4;j<=4;j++){
+          x.beginPath();
+          for(let i=0;i<=24;i++){
+            const u=i/24;
+            const px=bx-rx+2*rx*u;
+            const py=by-ry*.5+j*ry*.17+Math.sin(u*17+j*1.8)*ry*.10+Math.sin(u*31+j)*ry*.035
+              +Math.pow((u-.5)*2,2)*ry*.45;
+            if(i)x.lineTo(px,py);else x.moveTo(px,py);
+          }
+          x.stroke();
+        }
+        x.restore();
+      }
+      function tubes(bx,by,size,col){
+        for(let j=0;j<4;j++){
+          const h=size*rr(.45,1),w=size*rr(.20,.32);
+          const px=bx+(j-1.5)*w*.9,lean=rr(-.22,.22)*h;
+          const gr=x.createLinearGradient(px-w/2,0,px+w/2,0);
+          gr.addColorStop(0,shade(col,.55));gr.addColorStop(.4,shade(col,1.12));gr.addColorStop(1,shade(col,.5));
+          x.fillStyle=gr;x.beginPath();
+          x.moveTo(px-w*.35,by);x.quadraticCurveTo(px-w*.5,by-h*.5,px+lean-w/2,by-h);
+          x.lineTo(px+lean+w/2,by-h);x.quadraticCurveTo(px+w*.5,by-h*.45,px+w*.4,by);x.closePath();x.fill();
+          x.fillStyle=shade(col,1.3);x.beginPath();x.ellipse(px+lean,by-h,w/2,w*.19,0,0,Math.PI*2);x.fill();
+          x.fillStyle="#09232b";x.beginPath();x.ellipse(px+lean,by-h,w*.32,w*.11,0,0,Math.PI*2);x.fill();
+        }
+      }
+      function table(bx,by,size,col){
+        x.strokeStyle=shade(col,.65);x.lineWidth=size*.16;
+        x.beginPath();x.moveTo(bx,by);x.quadraticCurveTo(bx-size*.1,by-size*.3,bx,by-size*.55);x.stroke();
+        for(let k=0;k<2;k++){
+          const yy=by-size*(.30+k*.27),ww=size*(.48+k*.30),xx=bx+(k===0?size*.16:-size*.04);
+          x.fillStyle=shade(col,.55);x.beginPath();
+          x.moveTo(xx-ww,yy);x.quadraticCurveTo(xx,yy+size*.30,xx+ww,yy-size*.04);
+          x.lineTo(xx,yy-size*.13);x.closePath();x.fill();
+          x.fillStyle=col;x.beginPath();x.ellipse(xx,yy-size*.03,ww,size*.12,-.04,0,Math.PI*2);x.fill();
+          x.strokeStyle=shade(col,1.3);x.lineWidth=.7*s;x.stroke();
+        }
+      }
+
+      // Side outcrops frame a lower, open sandy channel.
+      const edgeCount=W>650?5:3;
+      for(let side=0;side<2;side++){
+        for(let j=0;j<edgeCount;j++){
+          const u=.015+j*.085;
+          const bx=W*(side?1-u:u);
+          rock(bx,H*.98,rr(45,85)*s,rr(38,72)*s*(1-j*.10),false);
+        }
+      }
+
+      const palette=["#b96755","#a96d87","#b28d50","#7e719e","#b85f70","#4e9282"];
+      const clusters=mobile?9:(W>700?15:11);
+      R.soft=[];R.fans=[];R.anemones=[];
+      for(let i=0;i<clusters;i++){
+        const u=(i+.5)/clusters+(rr(-.25,.25)/clusters);
+        const edge=Math.abs(u-.5)*2;
+        const bx=u*W,by=H*(.86+.08*rnd());
+        const size=H*rr(.15,.25)*(.62+.65*edge)* (H>380?.85:1);
+        const col=palette[(i*5+1)%palette.length];
+        const type=i%5;
+        if(type===0||type===3){
+          coral(x,bx,by,size*.38,-Math.PI/2+rr(-.18,.18),Math.max(3,size*.14),4,shade(col,.82),shade(col,1.25),true);
+          coral(x,bx+size*.25,by+2,size*.20,-Math.PI/2+.4,Math.max(2,size*.07),3,shade(col,.7),shade(col,1.1),true);
+        }else if(type===1)tubes(bx,by,size*.8,col);
+        else if(type===2)table(bx,by,size*.9,col);
+        else brain(bx,by+3,size*.42,size*.34,palette[(i+2)%palette.length]);
+      }
+
+      const floor=x.createLinearGradient(0,H*.83,0,H);
+      floor.addColorStop(0,"#173f43");floor.addColorStop(.4,"#133538");floor.addColorStop(1,"#0b262e");
+      x.fillStyle=floor;x.beginPath();x.moveTo(0,H*.91);
+      x.bezierCurveTo(W*.22,H*.84,W*.35,H*.91,W*.52,H*.89);
+      x.bezierCurveTo(W*.72,H*.86,W*.85,H*.88,W,H*.91);
+      x.lineTo(W,H);x.lineTo(0,H);x.closePath();x.fill();
+
+      for(let i=0;i<Math.min(180,Math.round(W/4));i++){
+        const px=rnd()*W,py=H*rr(.91,1);
+        x.fillStyle=rnd()<.6?"rgba(164,174,139,.13)":"rgba(2,18,25,.30)";
+        x.beginPath();x.ellipse(px,py,rr(.5,2.2)*s,rr(.3,.8)*s,0,0,Math.PI*2);x.fill();
+      }
+      rock(W*.015,H*1.02,W*.10,H*.20,true);
+      rock(W*.985,H*1.02,W*.11,H*.23,true);
+      brain(W*.43,H*.98,25*s,13*s,"#9b8350");
+      brain(W*.88,H*.99,29*s,17*s,"#6e8b73");
+
+      const softCount=mobile?7:11;
+      for(let i=0;i<softCount;i++){
+        const side=i%2;
+        const u=i<softCount-2?(side?1-rr(.02,.34):rr(.02,.34)):rr(.36,.65);
+        R.soft.push({x:u*W,y:H*rr(.94,1.01),h:H*rr(.16,.32),ph:rr(0,6.28),
+          lean:rr(-.25,.25),col:["#bb718a","#c58b54","#967db4","#629e8c"][i%4]});
+      }
+      R.fans=[
+        {x:W*.075,y:H*.91,h:H*.43,col:"#b87568",ph:.4},
+        {x:W*.72,y:H*.92,h:H*.31,col:"#9b78a8",ph:2.2},
+        {x:W*.94,y:H*.94,h:H*.39,col:"#b38b57",ph:4.1}
+      ];
+      if(mobile)R.fans.splice(2,1);
+      R.anemones=[
+        {x:W*.285,y:H*.965,s:1.0*s,col:"#bd7b78",ph:1},
+        {x:W*.625,y:H*.985,s:.72*s,col:"#8e82ae",ph:3.4}
+      ];
+      const particles=mobile?22:42;
+      R.particles=Array.from({length:particles},()=>({x:rnd(),y:rnd(),r:rr(.35,1.05),ph:rr(0,6.28),v:rr(.006,.022)}));
+      R.fish=Array.from({length:mobile?9:15},(_,i)=>({
+        school:i<(mobile?5:9)?0:1,dx:rr(-1,1),dy:rr(-1,1),ph:rr(0,6.28),size:rr(.75,1.2)
+      }));
+      R.rays=[];
+      for(let i=0;i<6;i++){
+        const gr=x.createLinearGradient(0,0,0,H);
+        gr.addColorStop(0,"rgba(155,220,218,.105)");
+        gr.addColorStop(.55,"rgba(120,198,204,.040)");
+        gr.addColorStop(1,"rgba(100,180,190,0)");
+        R.rays.push({x:(i+.3)/6,w:rr(.025,.065),ph:rr(0,6.28),gr});
+      }
+      // Darken the cached scene under the chart columns without blurring foreground text.
+      if(sc.name==="shift"&&W>=520){
+        for(const side of [0,1]){
+          const gr=x.createLinearGradient(side?W:0,0,side?W*.70:W*.30,0);
+          gr.addColorStop(0,"rgba(3,15,25,.48)");gr.addColorStop(1,"rgba(3,15,25,0)");
+          x.fillStyle=gr;x.fillRect(0,0,W,H);
+        }
+      }
+      x.fillStyle="rgba(3,16,28,.12)";x.fillRect(0,0,W,H);
+      R.drawn=-1000;
+    }
+
+    if(rm){
+      if(R.static&&R.staticKey===key)return;
+    }else if(now-R.drawn<(mobile?40:32))return;
+
+    const t=rm?2:R.time,ctx=R.ctx,s=R.s;
+    ctx.setTransform(R.dpr,0,0,R.dpr,0,0);
+    ctx.globalAlpha=1;
+    ctx.drawImage(R.cache,0,0,W,H);
+
+    // Light shafts coming down from the surface.
+    for(const ray of R.rays){
+      const px=W*(ray.x+.025*Math.sin(t*.18+ray.ph));
+      const ww=W*ray.w;
+      ctx.fillStyle=ray.gr;
+      ctx.globalAlpha=.72+.28*Math.sin(t*.45+ray.ph);
+      ctx.beginPath();ctx.moveTo(px-ww*.25,0);ctx.lineTo(px+ww*.35,0);
+      ctx.lineTo(px-W*.10+ww*1.5,H);ctx.lineTo(px-W*.10-ww*.7,H);ctx.closePath();ctx.fill();
+    }
+    ctx.globalAlpha=1;
+
+    // Small caustic highlights shimmer across the sandy bottom.
+    ctx.lineWidth=.7*s;
+    ctx.strokeStyle="rgba(133,201,187,.14)";
+    ctx.beginPath();
+    const caustics=mobile?10:20;
+    for(let i=0;i<caustics;i++){
+      const px=((i*.618033)%1)*W,py=H*(.925+((i*.381)%1)*.065);
+      const len=(12+(i%4)*5)*s;
+      ctx.moveTo(px,py);
+      ctx.bezierCurveTo(px+len*.3,py-3*s*Math.sin(t*.9+i),px+len*.65,py+3*s*Math.cos(t*.7+i*2),px+len,py+Math.sin(t+i)*s);
+    }
+    ctx.stroke();
+
+    function fish(px,py,size,dir,t0,body,belly,clown=false){
+      ctx.save();ctx.translate(px,py);
+      const turn=dir<0?-1:1;
+      ctx.scale(turn*Math.max(.32,Math.abs(dir)),1);
+      const wag=Math.sin(t0)*size*.28;
+      ctx.fillStyle=body;
+      ctx.beginPath();ctx.moveTo(-size*.65,0);
+      ctx.lineTo(-size*1.35,-size*.48+wag);
+      ctx.quadraticCurveTo(-size*1.12,wag*.5,-size*1.32,size*.48+wag);
+      ctx.closePath();ctx.fill();
+      ctx.beginPath();ctx.moveTo(-size*.4,-size*.2);
+      ctx.quadraticCurveTo(0,-size*.95,size*.35,-size*.28);ctx.closePath();ctx.fill();
+      ctx.beginPath();ctx.ellipse(0,0,size,size*(clown ? .57 : .40),0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=belly;ctx.beginPath();
+      ctx.ellipse(size*.05,size*.16,size*.72,size*.18,0,0,Math.PI);ctx.fill();
+      if(clown){
+        ctx.save();ctx.beginPath();ctx.ellipse(0,0,size,size*.57,0,0,Math.PI*2);ctx.clip();
+        ctx.strokeStyle="#30251f";ctx.lineWidth=size*.33;
+        for(const a of [-.48,.35]){ctx.beginPath();ctx.moveTo(size*a,-size);ctx.quadraticCurveTo(size*(a-.15),0,size*a,size);ctx.stroke();}
+        ctx.strokeStyle="#e4dfd0";ctx.lineWidth=size*.20;
+        for(const a of [-.48,.35]){ctx.beginPath();ctx.moveTo(size*a,-size);ctx.quadraticCurveTo(size*(a-.15),0,size*a,size);ctx.stroke();}
+        ctx.restore();
+      }
+      ctx.strokeStyle=belly;ctx.lineWidth=Math.max(.5,size*.16);
+      ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-size*.35,size*(.3+.15*Math.sin(t0*1.4)));ctx.stroke();
+      ctx.fillStyle="#071821";ctx.beginPath();ctx.arc(size*.57,-size*.10,Math.max(.55,size*.12),0,Math.PI*2);ctx.fill();
+      ctx.restore();
+    }
+
+    // Two loose schools cross the water in opposite directions.
+    const unit=clamp(1/displayScale,1,1.65);
+    for(const f of R.fish){
+      const second=f.school===1;
+      const speed=second?-.010:.013;
+      const cycle=((t*speed+(second?.83:.22))%1+1)%1;
+      const cx=-40+cycle*(W+80);
+      const cy=H*(second?.60:.30)+Math.sin(t*.32+f.school*2)*H*.055;
+      const burst=Math.sin(t*.8+f.school)*3;
+      const px=cx+f.dx*(second?23:36)*s+Math.sin(t*1.1+f.ph)*2+burst;
+      const py=cy+f.dy*(second?9:14)*s+Math.sin(t*1.6+f.ph)*2.2;
+      ctx.globalAlpha=second?.58:.76;
+      fish(px,py,(second?3.2:4.2)*Math.max(.85,s)*Math.sqrt(unit)*f.size,second?-1:1,t*8+f.ph,
+        second?"#8eaaa0":(f.ph>3?"#b8a76e":"#82aeb0"),"#b9c8b7");
+    }
+    ctx.globalAlpha=1;
+
+    // Sea fans bend gently from their base.
+    for(const f of R.fans){
+      const ribs=9,points=[];
+      const sway=Math.sin(t*.75+f.ph);
+      for(let j=0;j<ribs;j++){
+        const a=-Math.PI/2+(j/(ribs-1)-.5)*2.05;
+        const row=[];
+        for(let k=0;k<=6;k++){
+          const u=k/6;
+          const len=f.h*(.86+.14*Math.sin(j/(ribs-1)*Math.PI));
+          row.push([f.x+Math.cos(a)*len*u*.72+sway*f.h*.09*u*u,
+                    f.y+Math.sin(a)*len*u+Math.cos(t*.6+j+f.ph)*u*u*s]);
+        }
+        points.push(row);
+      }
+      ctx.fillStyle=f.col;ctx.globalAlpha=.12;
+      ctx.beginPath();ctx.moveTo(f.x,f.y);
+      for(const row of points)ctx.lineTo(row[6][0],row[6][1]);
+      ctx.closePath();ctx.fill();ctx.globalAlpha=.72;
+      ctx.strokeStyle=f.col;ctx.lineCap="round";
+      for(let j=0;j<ribs;j++){
+        ctx.lineWidth=(j===4?2:.9)*s;
+        ctx.beginPath();points[j].forEach((p,k)=>k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();
+      }
+      ctx.lineWidth=.55*s;ctx.beginPath();
+      for(let k=1;k<=6;k++)for(let j=0;j<ribs-1;j++){
+        const a=points[j][k],b=points[j+1][k];
+        ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);
+        if(k<6){const q=points[j+1][k+1];ctx.moveTo(a[0],a[1]);ctx.lineTo(q[0],q[1]);}
+      }
+      ctx.stroke();ctx.globalAlpha=1;
+    }
+
+    // Feather-like soft corals.
+    for(const f of R.soft){
+      const pts=[];
+      for(let k=0;k<=10;k++){
+        const u=k/10;
+        pts.push([f.x+f.lean*f.h*u+Math.sin(t*.95+f.ph-u*2.1)*f.h*.15*u*u,f.y-f.h*u]);
+      }
+      ctx.strokeStyle=f.col;ctx.fillStyle=f.col;ctx.globalAlpha=.78;ctx.lineCap="round";
+      ctx.lineWidth=2.1*s;ctx.beginPath();
+      pts.forEach((p,k)=>k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();
+      ctx.lineWidth=1.15*s;
+      for(let k=2;k<=10;k++){
+        const p=pts[k],u=k/10,spread=f.h*.20*Math.sin(Math.PI*(.15+u*.80));
+        for(const side of [-1,1]){
+          const ex=p[0]+side*spread+Math.sin(t*1.3+k+f.ph)*1.5*s;
+          const ey=p[1]-spread*.65;
+          ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.quadraticCurveTo(p[0]+side*spread*.5,p[1],ex,ey);ctx.stroke();
+          ctx.beginPath();ctx.arc(ex,ey,1.25*s,0,Math.PI*2);ctx.fill();
+        }
+      }
+      ctx.globalAlpha=1;
+    }
+
+    // Anemones and their waving tentacles.
+    for(const a of R.anemones){
+      const as=a.s;
+      ctx.fillStyle="#344b43";ctx.beginPath();ctx.ellipse(a.x,a.y+2*as,19*as,5*as,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="#785c59";ctx.beginPath();
+      ctx.moveTo(a.x-12*as,a.y+2*as);ctx.quadraticCurveTo(a.x-8*as,a.y-7*as,a.x-15*as,a.y-12*as);
+      ctx.lineTo(a.x+15*as,a.y-12*as);ctx.quadraticCurveTo(a.x+8*as,a.y-5*as,a.x+12*as,a.y+2*as);ctx.closePath();ctx.fill();
+      const count=mobile?13:19;
+      for(let j=0;j<count;j++){
+        const u=j/(count-1),angle=-Math.PI+.18+u*(Math.PI-.36);
+        const len=(16+12*Math.sin(u*Math.PI)+4*Math.sin(j*2.4))*as;
+        const bx=a.x+(u-.5)*25*as,by=a.y-10*as;
+        const wave=Math.sin(t*1.45+a.ph+j*.65);
+        const ex=bx+Math.cos(angle)*len+wave*5*as;
+        const ey=by+Math.sin(angle)*len+Math.cos(t*1.1+j)*1.7*as;
+        ctx.strokeStyle=a.col;ctx.globalAlpha=j%2?.92:.68;ctx.lineWidth=(j%2?2.5:1.8)*as;
+        ctx.beginPath();ctx.moveTo(bx,by);
+        ctx.bezierCurveTo(bx+Math.cos(angle)*len*.3,by-len*.65,
+          ex-wave*6*as,ey+len*.35,ex,ey);ctx.stroke();
+        ctx.fillStyle="#d0b59b";ctx.beginPath();ctx.arc(ex,ey,.85*as,0,Math.PI*2);ctx.fill();
+      }
+      ctx.globalAlpha=1;
+    }
+
+    // Clownfish stays close to its anemone, occasionally turning back.
+    const home=R.anemones[0];
+    const cp=t*.48;
+    const turn=Math.cos(cp);
+    fish(home.x+Math.sin(cp)*27*s,home.y-35*s+Math.sin(t*1.3)*4*s,
+      5.4*Math.max(.9,s)*Math.sqrt(unit),(turn<0?-1:1)*Math.min(1,.32+Math.abs(turn)*3),
+      t*9,"#d9823e","#c8753c",true);
+
+    // A seahorse drifts upright near the right-hand reef.
+    {
+      const hx=W*.80+Math.sin(t*.16)*12*s,hy=H*.57+Math.sin(t*.65)*6*s;
+      const hs=Math.max(.85,s)*Math.sqrt(unit);
+      ctx.save();ctx.translate(hx,hy);ctx.scale(hs,hs);ctx.rotate(Math.sin(t*.5)*.08);
+      ctx.strokeStyle="#b6a16d";ctx.fillStyle="#b6a16d";ctx.lineCap="round";
+      ctx.lineWidth=3.2;ctx.beginPath();ctx.moveTo(0,-7);
+      ctx.bezierCurveTo(6,0,3,7,-1,10);
+      ctx.bezierCurveTo(-7,15,-8,7,-3,7);
+      ctx.bezierCurveTo(0,7,-1,11,-3,10);ctx.stroke();
+      ctx.beginPath();ctx.ellipse(1,-9,3.7,4.5,-.25,0,Math.PI*2);ctx.fill();
+      ctx.lineWidth=2.2;ctx.beginPath();ctx.moveTo(2,-9);ctx.lineTo(8,-8);ctx.stroke();
+      ctx.fillStyle="rgba(184,190,145,.65)";ctx.beginPath();
+      ctx.ellipse(-3,-1,2.5+Math.sin(t*12),.0+3, -.5,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="#10222a";ctx.beginPath();ctx.arc(2,-10,.8,0,Math.PI*2);ctx.fill();
+      ctx.restore();
+    }
+
+    // Crab walks sideways along the sand, with pauses between short walks.
+    {
+      const period=12,phase=(t%period)/period;
+      const cycle=Math.floor(t/period);
+      const move=clamp((phase-.18)/.48,0,1);
+      const eased=ease(move);
+      const a=cycle%2===0?.48:.56,b=cycle%2===0?.56:.48;
+      const cx=W*lerp(a,b,eased),cy=H*.955;
+      const walking=move>0&&move<1;
+      const cs=Math.max(.8,s)*Math.sqrt(unit);
+      ctx.save();ctx.translate(cx,cy);ctx.scale(cs,cs);
+      ctx.strokeStyle="#b8795d";ctx.fillStyle="#a9654e";ctx.lineWidth=1.2;ctx.lineCap="round";
+      for(const side of [-1,1]){
+        for(let j=0;j<3;j++){
+          const step=walking?Math.sin(t*10+j*1.8)*1.5:0;
+          ctx.beginPath();ctx.moveTo(side*3,-2+j);
+          ctx.lineTo(side*(7+j*1.3),-3+j*1.5+step*.3);
+          ctx.lineTo(side*(9+j*1.5)+step,2+j*.5);ctx.stroke();
+        }
+        ctx.beginPath();ctx.moveTo(side*4,-3);ctx.lineTo(side*8,-6);
+        ctx.lineTo(side*7,-9);ctx.stroke();
+        ctx.beginPath();ctx.arc(side*7,-10,2.2,0,Math.PI*1.65);ctx.fill();
+      }
+      ctx.beginPath();ctx.ellipse(0,-2,6,3.5,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="#101b20";
+      ctx.fillRect(-2.6,-5,1.2,1.2);ctx.fillRect(1.5,-5,1.2,1.2);
+      ctx.restore();
+    }
+
+    // Suspended marine particles.
+    ctx.fillStyle="#c4e2d8";
+    for(const p of R.particles){
+      const py=(((p.y-t*p.v)%1)+1)%1;
+      const px=(((p.x+Math.sin(t*.15+p.ph)*.012+t*.0015)%1)+1)%1;
+      ctx.globalAlpha=(.16+.22*(.5+.5*Math.sin(t*.8+p.ph)));
+      ctx.beginPath();ctx.arc(px*W,py*H,p.r*Math.max(.8,Math.min(1.4,s)),0,Math.PI*2);ctx.fill();
+    }
+    ctx.globalAlpha=1;
+    R.drawn=now;R.frames++;R.static=rm;R.staticKey=key;
+  }
+
   function draw(now) {
     lastDraw = now;
     raf = 0;
@@ -1015,13 +2291,14 @@
       applyMood(sc);
       blink(sc, now, rm);
       if (!visible(sc)) {
+        clearCatch(sc);
         hideSpray(sc);
         if(sc.reach&&sc.reach.active)stopReach(sc);
         if (sc.eventEl) clearEvent(sc);
         continue;
       }
       syncHeld(sc);
-      if (!sc.visible) { hideSpray(sc); if(sc.reach&&sc.reach.active)stopReach(sc); continue; }
+      if (!sc.visible) { clearCatch(sc); hideSpray(sc); if(sc.reach&&sc.reach.active)stopReach(sc); continue; }
       if(sc.reach&&sc.reach.active&&(rm||(sc.reach.drawn&&now-sc.reach.drawn>1000)))stopReach(sc);
       const g = geometry(sc); if (!g) continue;
       const { W, H, cx, cy } = g;
@@ -1084,6 +2361,9 @@
           rm ? null : { sec, ph, amp: sc.name === "octo" ? 4 : small ? 2.8 : 4.2 });
       });
 
+      drawCatch(sc,g,now,rm,bs);
+      updateCatchGaze(sc,g,now,rm);
+      applyCatchEyes(sc);
       setStyle(sc.z, "display", sleeping && mood !== "lock" ? "block" : "none");
       if (sleeping) {
         const zx = clamp(cx + size * .43, 3, W - 43);
@@ -1148,6 +2428,7 @@
           }
         }
       }
+      drawReef(sc,g,now,rm);
       drawWhale(sc, g, now, rm);
     }
 
@@ -1719,51 +3000,115 @@ function drawWhale3D(ctx, opt){
  ctx.restore();
 }
 
-  let bubbleSprite=null;
-  function getBubbleSprite(){
-    if(bubbleSprite)return bubbleSprite;
-    const c=document.createElement("canvas");
-    c.width=c.height=96;
-    const x=c.getContext("2d");
-    x.translate(48,48);
-    const r=43;
-    const body=x.createRadialGradient(-12,-14,3,0,0,r);
-    body.addColorStop(0,"rgba(151,211,224,.09)");
-    body.addColorStop(.60,"rgba(105,184,207,.14)");
-    body.addColorStop(.84,"rgba(139,207,224,.30)");
-    body.addColorStop(.95,"rgba(197,237,246,.48)");
-    body.addColorStop(1,"rgba(224,248,255,.15)");
-    x.fillStyle=body;x.beginPath();x.arc(0,0,r,0,Math.PI*2);x.fill();
+  function bubbleOutline(ctx,r,q,t){
+    const kind=q.kind;
+    const N=32,pts=[];
+    const wobble1=Math.sin(t*q.freq*1.7+q.ph);
+    const wobble2=Math.sin(t*q.freq*2.63+q.ph*1.9);
+    const deform=kind==="large"?1:kind==="medium"?.55:.08;
+    for(let i=0;i<N;i++){
+      const a=i/N*Math.PI*2,cs=Math.cos(a),sn=Math.sin(a);
+      let x=cs,y=sn;
+      if(kind==="large"){
+        x=cs*(1.30+.15*wobble1);
+        if(sn<0){
+          y=sn*(q.cap?.78:.60-.09*wobble1);
+        }else if(q.cap){
+          // A rounded dome over an indented, wobbling underside.
+          y=sn*.48-q.capDepth*Math.pow(sn,3)+.09*Math.sin(cs*4.5+t*q.freq*1.8+q.ph)*sn;
+        }else{
+          y=sn*(.65+.10*wobble1)+.07*wobble2*Math.sin(cs*3.5)*sn;
+        }
+      }else if(kind==="medium"){
+        x=cs*(1.14+.09*wobble1);
+        y=sn*(.82-.09*wobble1);
+      }
+      const irregular=deform*(.035*Math.sin(3*a+t*q.freq+q.ph)+.025*Math.cos(2*a-t*q.freq*1.3+q.ph));
+      const tilt=deform*.12*Math.cos(t*q.freq+q.ph);
+      x*=1+irregular;y*=1+irregular;
+      pts.push([(x*Math.cos(tilt)-y*Math.sin(tilt))*r,(x*Math.sin(tilt)+y*Math.cos(tilt))*r]);
+    }
+    ctx.beginPath();
+    const last=pts[N-1],first=pts[0];
+    ctx.moveTo((last[0]+first[0])/2,(last[1]+first[1])/2);
+    for(let i=0;i<N;i++){
+      const p=pts[i],n=pts[(i+1)%N];
+      ctx.quadraticCurveTo(p[0],p[1],(p[0]+n[0])/2,(p[1]+n[1])/2);
+    }
+    ctx.closePath();
+  }
 
-    // Thin bright rim, darker refraction just inside the lower-right edge.
-    x.lineWidth=4.5;
-    x.strokeStyle="rgba(3,25,36,.65)";
-    x.beginPath();x.arc(0,0,r-5,-.15,Math.PI*.78);x.stroke();
-    x.lineWidth=4;
-    x.strokeStyle="rgba(7,39,53,.35)";
-    x.beginPath();x.arc(0,0,r-5,Math.PI*.85,Math.PI*1.45);x.stroke();
+  function renderWaterBubble(ctx,q,x,y,r,t,alpha){
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.globalAlpha=alpha;
+    bubbleOutline(ctx,r,q,t);
+    const fill=ctx.createRadialGradient(r*.12,r*.16,r*.08,0,0,r*1.3);
+    fill.addColorStop(0,"rgba(160,215,226,.015)");
+    fill.addColorStop(.60,"rgba(105,183,202,.035)");
+    fill.addColorStop(.82,"rgba(4,35,48,.20)");
+    fill.addColorStop(.94,"rgba(157,222,235,.18)");
+    fill.addColorStop(1,"rgba(208,244,250,.28)");
+    ctx.fillStyle=fill;ctx.fill();
 
-    const rim=x.createLinearGradient(-r,-r,r,r);
-    rim.addColorStop(0,"rgba(239,252,255,.98)");
-    rim.addColorStop(.42,"rgba(151,216,232,.74)");
-    rim.addColorStop(.75,"rgba(192,236,244,.88)");
-    rim.addColorStop(1,"rgba(231,250,255,.95)");
-    x.strokeStyle=rim;x.lineWidth=4.5;
-    x.beginPath();x.arc(0,0,r-1,0,Math.PI*2);x.stroke();
+    ctx.save();
+    ctx.clip();
+    // Dark refraction band just inside the lower edge and sides.
+    ctx.lineWidth=Math.max(.8*q.k,r*.20);
+    ctx.strokeStyle="rgba(1,19,30,.65)";
+    ctx.beginPath();
+    ctx.ellipse(0,-r*.03,r*(q.kind==="large"?1.04:.87),r*(q.kind==="large"?.57:.86),0,.02,Math.PI-.02);
+    ctx.stroke();
+    ctx.lineWidth=Math.max(.55*q.k,r*.10);
+    ctx.strokeStyle="rgba(2,25,36,.38)";
+    ctx.beginPath();
+    ctx.ellipse(r*.03,0,r*(q.kind==="large"?1.02:.86),r*(q.kind==="large"?.65:.85),0,Math.PI*.92,Math.PI*1.35);
+    ctx.stroke();
 
-    x.lineCap="round";
-    x.strokeStyle="rgba(255,255,255,.65)";x.lineWidth=3;
-    x.beginPath();x.arc(0,0,r-10,Math.PI*.12,Math.PI*.38);x.stroke();
+    // Subtle inverted refraction and a lower caustic, leaving the centre transparent.
+    if(q.kind!=="small"&&q.kind!=="tiny"){
+      ctx.strokeStyle="rgba(154,218,224,.15)";
+      ctx.lineWidth=Math.max(.6*q.k,r*.12);
+      ctx.beginPath();
+      ctx.moveTo(-r*.55,r*.12);
+      ctx.quadraticCurveTo(-r*.05,r*(.28+.05*Math.sin(t*q.freq+q.ph)),r*.58,-r*.02);
+      ctx.stroke();
+    }
+    ctx.lineCap="round";
+    ctx.strokeStyle="rgba(193,239,246,.56)";
+    ctx.lineWidth=Math.max(.6*q.k,r*.10);
+    ctx.beginPath();
+    const by=q.kind==="large"?(q.cap?.10:.39):.66;
+    ctx.moveTo(-r*.38,r*by);
+    ctx.quadraticCurveTo(r*.08,r*(by+.13),r*.48,r*(by-.05));
+    ctx.stroke();
+    ctx.restore();
 
-    x.save();
-    x.translate(-15,-17);x.rotate(-.65);
-    x.fillStyle="rgba(255,255,255,.96)";
-    x.beginPath();x.ellipse(0,0,11,5.8,0,0,Math.PI*2);x.fill();
-    x.restore();
-    x.fillStyle="rgba(239,252,255,.62)";
-    x.beginPath();x.arc(18,22,4.2,0,Math.PI*2);x.fill();
-    bubbleSprite=c;
-    return c;
+    bubbleOutline(ctx,r,q,t);
+    const rim=ctx.createLinearGradient(-r*.25,-r,r*.3,r*.8);
+    rim.addColorStop(0,"rgba(239,253,255,.96)");
+    rim.addColorStop(.35,"rgba(165,222,235,.68)");
+    rim.addColorStop(.72,"rgba(116,190,211,.48)");
+    rim.addColorStop(1,"rgba(190,234,243,.76)");
+    ctx.strokeStyle=rim;
+    ctx.lineWidth=Math.max(.65*q.k,Math.min(1.15*q.k,r*.15));
+    ctx.stroke();
+
+    // Strongest reflection sits on the upper surface.
+    const top=q.kind==="large"?(q.cap?-.65:-.52):q.kind==="medium"?-.62:-.65;
+    ctx.lineCap="round";
+    ctx.strokeStyle="rgba(255,255,255,.93)";
+    ctx.lineWidth=Math.max(.8*q.k,r*.13);
+    ctx.beginPath();
+    ctx.moveTo(-r*.48,r*(top+.19));
+    ctx.quadraticCurveTo(-r*.22,r*(top-.12),r*.16,r*(top+.01));
+    ctx.stroke();
+    if(q.kind==="large"||q.kind==="medium"){
+      ctx.fillStyle="rgba(255,255,255,.78)";
+      ctx.beginPath();ctx.arc(r*.36,r*(top+.13),Math.max(.45*q.k,r*.055),0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+    ctx.globalAlpha=1;
   }
 
   function drawWhaleBubbles(sc,g,w,ww,b,dt,rm){
@@ -1772,34 +3117,51 @@ function drawWhale3D(ctx, opt){
       sc.bubbleCanvas.className="ol-whale-bubbles";
       sc.bubbleCanvas.setAttribute("aria-hidden","true");
       sc.whaleLayer.appendChild(sc.bubbleCanvas);
-      w.bubbleItems=[];w.bubbleQueue=[];sc.bubbleRegion=null;
+      w.bubbleItems=[];w.bubbleQueue=[];w.bubbleTrail=[];sc.bubbleRegion=null;
     }
     const cv=sc.bubbleCanvas;
     if(rm){
-      w.bubbleItems=[];w.bubbleQueue=[];
+      w.bubbleItems=[];w.bubbleQueue=[];w.bubbleTrail=[];
       setStyle(cv,"display","none");
       return;
     }
+    if(!w.bubbleTrail)w.bubbleTrail=[];
     if(w.clusterNext==null)w.clusterNext=w.time+rand(1.5,3);
     const surface=sc.name==="octo"?Math.max(0,b.top-2):1;
-    // Fixed on-screen sizes keep every burst readable on a phone.
     const k=1/clamp(Math.min(g.sx,g.sy),.35,1.5);
+
+    function makeBubble(kind,burstSpeed){
+      const r=kind==="large"?rand(8.2,11.6):kind==="medium"?rand(4.8,7.2):rand(2.5,3.8);
+      const base=kind==="large"?rand(24,34):kind==="medium"?rand(19,30):rand(13,25);
+      return {r:r*k,k,kind,ph:rand(0,Math.PI*2),freq:rand(2.8,5.1),
+        speed:clamp(base*burstSpeed*rand(.65,1.4),9,57)*k,
+        spread:rand(-1.65,1.65)*k,spiral:Math.random()<.6,
+        cap:kind==="large"&&Math.random()<.7,capDepth:rand(.25,.43),
+        splitAt:null,pop:null,trailAt:0};
+    }
+
     if(w.time>=w.clusterNext){
-      const count=6+Math.floor(Math.random()*3);
-      // Every burst has a mixed set of clearly visible bubbles.
-      const sizes=["medium","large","small","medium",Math.random()<.6?"large":"medium","small","medium","small"];
-      const fromMouth=Math.random()<.45;
-      const drift=[-.15,.8,-.9,.25,-.45,1.15,-1.2,.55];
+      const roll=Math.random();
+      const burst=roll<.25?"small":roll<.53?"big":"mixed";
+      const burstSpeed=rand(.65,1.4);
+      const count=4+Math.floor(Math.random()*4);
+      const fromMouth=Math.random()<.3;
       let delay=0;
       for(let i=0;i<count;i++){
-        const kind=sizes[i];
-        const r=kind==="large"?rand(8.5,9.8):kind==="medium"?rand(5.8,6.9):rand(3.7,4.5);
-        w.bubbleQueue.push({at:w.time+delay,r:r*k,k,kind,fromMouth,
-          dx:rand(-2,2)*k,dy:rand(-1,1)*k,ph:rand(0,Math.PI*2),freq:rand(3.2,4.6),
-          spread:(drift[i]+rand(-.2,.2))*k});
-        delay+=rand(.12,.23);
+        let kind;
+        const v=Math.random();
+        if(burst==="small")kind=v<.65?"small":v<.95?"medium":"large";
+        else if(burst==="big")kind=v<.48?"large":v<.83?"medium":"small";
+        else kind=v<.30?"large":v<.67?"medium":"small";
+        if(i===0&&burst==="small")kind="medium";
+        if(i===0&&burst!=="small")kind="large";
+        const q=makeBubble(kind,burstSpeed);
+        Object.assign(q,{at:w.time+delay,fromMouth,dx:rand(-2,2)*k,dy:rand(-1,1)*k,burstSpeed});
+        if(kind==="large"&&(i===0?Math.random()<.8:Math.random()<.35))q.splitAt=rand(1.05,1.9);
+        w.bubbleQueue.push(q);
+        delay+=rand(.16,.36);
       }
-      w.clusterNext=w.time+rand(4.5,7);
+      w.clusterNext=w.time+rand(4.5,7.5);
     }
     for(let i=0;i<w.bubbleQueue.length;){
       const q=w.bubbleQueue[i];
@@ -1807,22 +3169,60 @@ function drawWhale3D(ctx, opt){
       w.bubbleQueue.splice(i,1);
       const origin=q.fromMouth?w.mouth:w.blow;
       if(!origin||origin.y<surface+q.r*1.2)continue;
-      if(w.bubbleItems.length>=14)w.bubbleItems.shift();
-      const speed=q.kind==="large"?32:q.kind==="medium"?26:20;
-      w.bubbleItems.push(Object.assign(q,{x:origin.x+q.dx,y:origin.y+q.dy,birth:w.time,
-        speed:speed*q.k*rand(.92,1.08),pop:null}));
+      if(w.bubbleItems.length>=16)w.bubbleItems.shift();
+      w.bubbleItems.push(Object.assign(q,{x:origin.x+q.dx,y:origin.y+q.dy,birth:w.time}));
     }
-    const items=w.bubbleItems;
-    if(!items.length){setStyle(cv,"display","none");return;}
+
+    const items=w.bubbleItems,trail=w.bubbleTrail;
+    for(let i=trail.length-1;i>=0;i--){
+      const p=trail[i];
+      p.y-=p.speed*dt;
+      if(w.time-p.birth>p.life||p.y<surface)trail.splice(i,1);
+    }
+    if(!items.length&&!trail.length){setStyle(cv,"display","none");return;}
     const width=Math.max(1,g.W),height=Math.max(1,g.H);
-    // Render only around the active bubbles, not the entire secondary dashboard.
+
+    // Split irregular large bubbles after they leave the whale.
+    for(let i=items.length-1;i>=0;i--){
+      const q=items[i];
+      if(q.splitAt==null||q.pop!=null||w.time-q.birth<q.splitAt)continue;
+      if(q.y<surface+q.r*2.5){q.splitAt=null;continue;}
+      items.splice(i,1);
+      const count=Math.random()<.5?2:3;
+      for(let j=0;j<count;j++){
+        const child=makeBubble(j===0?"medium":j===1?(Math.random()<.5?"medium":"small"):"small",q.burstSpeed||1);
+        child.r*=rand(.85,1.08);
+        const side=j-(count-1)/2;
+        Object.assign(child,{x:(q.drawX??q.x)+side*q.r*1.05,y:q.y+rand(-2,2)*k,
+          birth:w.time,child:true,spread:side*rand(1.0,1.5)*k});
+        if(items.length>=18)items.shift();
+        items.push(child);
+      }
+    }
+
+    for(let i=0;i<items.length;i++){
+      for(let j=i+1;j<items.length;j++){
+        const a=items[i],b=items[j];
+        if(a.pop!=null||b.pop!=null)continue;
+        const ax=a.drawX??a.x,ay=a.y,bx=b.drawX??b.x,by=b.y;
+        const dx=bx-ax,dy=(by-ay)*1.15;
+        const d=Math.hypot(dx,dy);
+        const minimum=(a.r+b.r)*1.08;
+        if(d>=minimum)continue;
+        const dir=Math.abs(dx)>.05?(dx<0?-1:1):((i+j)%2?1:-1);
+        const push=(minimum-d)*Math.min(1,dt*12)*.5;
+        a.x-=dir*push;b.x+=dir*push;
+      }
+    }
+
     let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
-    for(const q of items){
-      const x=q.drawX??q.x,m=(q.r*1.8+18*q.k);
+    for(const q of items.concat(trail)){
+      const x=q.drawX??q.x,m=(q.r*2+24*q.k);
       minX=Math.min(minX,q.x-m,x-m);maxX=Math.max(maxX,q.x+m,x+m);
       minY=Math.min(minY,q.y-m);maxY=Math.max(maxY,q.y+m);
       if(q.pop!=null){minY=Math.min(minY,surface-m);maxY=Math.max(maxY,surface+m);}
     }
+    if(!Number.isFinite(minX)){setStyle(cv,"display","none");return;}
     let region=sc.bubbleRegion;
     const dpr=Math.min(window.devicePixelRatio||1,2)*Math.min(1,Math.max(.35,g.sx,g.sy));
     if(!region||minX<region.x||minY<region.y||maxX>region.x+region.w||maxY>region.y+region.h||
@@ -1835,53 +3235,74 @@ function drawWhale3D(ctx, opt){
       cv.style.left=region.x+"px";cv.style.top=region.y+"px";
     }
     const bw=Math.max(1,Math.round(region.w*dpr)),bh=Math.max(1,Math.round(region.h*dpr));
-    if(cv.width!==bw||cv.height!==bh){
-      cv.width=bw;cv.height=bh;
-    }
-    setStyle(cv,"width",region.w+"px");
-    setStyle(cv,"height",region.h+"px");
+    if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh;}
+    setStyle(cv,"width",region.w+"px");setStyle(cv,"height",region.h+"px");
     setStyle(cv,"display","block");
     const ctx=cv.getContext("2d");
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,region.w,region.h);
     ctx.transform(1,0,0,1,-region.x,-region.y);
     ctx.globalAlpha=1;
-    const sprite=getBubbleSprite();
+
+    for(const p of trail){
+      const u=(w.time-p.birth)/p.life;
+      ctx.globalAlpha=(1-u)*.68;
+      ctx.strokeStyle="rgba(190,231,241,.9)";
+      ctx.lineWidth=.65*p.k;
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.stroke();
+      ctx.fillStyle="rgba(235,251,255,.8)";
+      ctx.fillRect(p.x-p.r*.45,p.y-p.r*.65,Math.max(.5,p.r*.55),Math.max(.5,p.r*.55));
+    }
+    ctx.globalAlpha=1;
+
     for(let i=items.length-1;i>=0;i--){
       const q=items[i],t=w.time-q.birth;
       if(q.pop==null){
-        q.y-=(q.speed+Math.min(t,6)*1.4*q.k)*dt;
+        q.y-=(q.speed+Math.min(t,6)*1.1*q.k)*dt;
         if(q.y-q.r<=surface+1){q.y=surface+1+q.r*.4;q.pop=w.time;}
       }
       const grow=1+Math.min(t,6)*.045;
       const emerge=ease(t/.18);
-      const r=q.r*grow*(.4+.6*emerge);
+      const r=q.r*grow*(q.child?.75+.25*emerge:.4+.6*emerge);
       if(q.pop!=null){
         const u=(w.time-q.pop)/.32;
         if(u>=1){items.splice(i,1);continue;}
-        ctx.strokeStyle="rgba(204,240,255,"+(.8*(1-u)).toFixed(3)+")";
-        ctx.lineWidth=1.1*q.k;
+        ctx.strokeStyle="rgba(204,240,255,"+(.7*(1-u)).toFixed(3)+")";
+        ctx.lineWidth=.9*q.k;
         ctx.beginPath();
         ctx.ellipse(q.drawX??q.x,surface+2,r*(1+u*.65),Math.max(.5,r*.65*(1-u)),0,0,Math.PI*2);
         ctx.stroke();
         continue;
       }
-      if(t>14){items.splice(i,1);continue;}
-      const large=q.kind!=="small";
-      const wave=Math.sin(t*q.freq+q.ph)-Math.sin(q.ph);
-      const amp=(q.kind==="large"?4.5:q.kind==="medium"?2.4:0)*q.k;
-      let x=q.x+q.spread*17*ease(t/1.5)+wave*amp*Math.min(1,t*1.5);
+      if(t>16){items.splice(i,1);continue;}
+      let lateral=0;
+      if(q.kind!=="small"){
+        const amp=(q.kind==="large"?6.0:3.4)*q.k;
+        const phase=t*q.freq*.72;
+        if(q.spiral){
+          lateral=(Math.sin(phase+q.ph)-Math.sin(q.ph))*.72*amp
+            +(Math.sin(phase*2+q.ph*.7)-Math.sin(q.ph*.7))*.18*amp;
+        }else{
+          const tri=Math.asin(Math.sin(phase+q.ph));
+          const initial=Math.asin(Math.sin(q.ph));
+          lateral=(tri-initial)/Math.PI*1.65*amp;
+        }
+        lateral*=Math.min(1,t*1.4);
+      }else{
+        lateral=(Math.sin(t*2+q.ph)-Math.sin(q.ph))*.55*q.k*Math.min(1,t);
+      }
+      let x=q.x+q.spread*15*ease(t/1.5)+lateral;
       x=clamp(x,r+2,Math.max(r+2,width-r-2));
       q.drawX=x;
-      const osc=large?Math.sin(t*q.freq*2+q.ph):0;
-      const flatten=q.kind==="large"?.09:q.kind==="medium"?.045:0;
-      const sx=(1+osc*flatten),sy=(1-osc*flatten);
-      ctx.globalAlpha=Math.min(1,t/.10+.25);
-      const extent=r*48/43;
-      ctx.drawImage(sprite,x-extent*sx,q.y-extent*sy,extent*2*sx,extent*2*sy);
-      ctx.globalAlpha=1;
+      if((q.kind==="large"||q.kind==="medium")&&t>.2&&w.time>=q.trailAt){
+        q.trailAt=w.time+rand(.13,.25);
+        if(trail.length>=36)trail.shift();
+        trail.push({x:x+rand(-r*.3,r*.3),y:q.y+r*.65,r:rand(.55,1.35)*q.k,k:q.k,
+          speed:q.speed*rand(.35,.65),birth:w.time,life:rand(.55,1.15)});
+      }
+      renderWaterBubble(ctx,q,x,q.y,r,t,Math.min(1,t/.10+.25));
     }
-    if(!items.length)setStyle(cv,"display","none");
+    if(!items.length&&!trail.length)setStyle(cv,"display","none");
   }
 
   function drawWhale(sc, g, now, rm) {
@@ -2255,7 +3676,7 @@ function drawWhale3D(ctx, opt){
     freeArms: (name) => {
       const sc = scenes.find((q) => q.name === name);
       const held = data ? heldMap(sc) : [];
-      return [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => !held.includes(i));
+      return [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => !held.includes(i)&&!(sc.catching&&sc.catching.borrowed&&sc.catching.arm===i));
     },
     placeReadout: () => {
       const sc = scenes[0];
@@ -2263,8 +3684,7 @@ function drawWhale3D(ctx, opt){
     },
     status: () => ({ mood, sleeping, whale: whaleMood, whaleVisible: scenes.some(sc => !!(sc.whale && !sc.whale.hidden && visible(sc))), held: pos.map((p) => p.market),
       active: active && active.type, queued: queue.length, history: history.slice(),
-      slip: slip ? { scene: slip.sc.name, key: slip.key, phase: slip.phase } : null,
-      slipStats: Object.assign({}, slipStats), slipIn: Math.max(0, nextSlip - performance.now()),
+      slip: (()=>{const sc=scenes.find(q=>q.catching);if(!sc)return null;const c=sc.catching;return {scene:sc.name,key:c.coin.key,phase:c.phase,dir:c.dir,kind:c.kind,arm:c.arm,owner:c.owner,swap:c.swap};})(), slipStats: Object.assign({}, slipStats), slipIn: (()=>{const sc=pickScene();return sc&&sc.catchNext!=null?Math.max(0,sc.catchNext-sc.catchClock):0;})(),
       arms: Object.fromEntries(scenes.map((sc) => [sc.name, { held: data ? heldMap(sc).slice() : [], replaced: plan(sc, -1) }])) })
   };
 })();

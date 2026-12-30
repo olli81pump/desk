@@ -110,3 +110,13 @@
 .ol-whale-3d{position:absolute;display:block;pointer-events:none}
 .ol-whale-bob{position:relative}
 .ol-whale-bubbles{position:absolute;left:0;top:0;z-index:2;pointer-events:none;display:none}
+
+.ol-catch-grip{z-index:3;pointer-events:none;display:none}
+.ol-catch-outside{position:fixed;left:0;top:0;width:0;height:0;z-index:19;pointer-events:none;display:none;animation:none;transition:none}
+.ol-catch-outside-svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.ol-catch-outside-coins{position:absolute;left:0;top:0;width:100vw;height:100vh;pointer-events:none}
+
+/* Background reef remains behind the octopus, whale, coins and chart labels. */
+#kbot{isolation:isolate}
+.ol-reef{position:absolute;left:0;top:0;z-index:0;pointer-events:none;display:block;border-radius:inherit;animation:none;transition:none}
+#odBody>.ol-reef{border-radius:14px}
