@@ -769,3 +769,18 @@ tr.kb-row-focus.m-near>td:first-child{box-shadow:inset 2px 0 0 #f59e0b}
 }
 .ap-whale{width:12px;height:10px;flex:none;display:block;margin-left:1px}
 @media(max-width:560px){.ap-whale{width:10px;height:9px}}
+
+/* GB-204: self-explanatory shadow scoreboard results */
+.sf-head .sf-legend{flex-basis:100%;color:var(--txt)}
+#shadowScore .sf-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#shadowScore .sf-item>span,#shadowScore .sf-item>b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+#shadowScore .sf-item .sf-v{font-size:11px;line-height:1.35}
+#shadowScore .sf-item.neutral .sf-v{color:#94a3b8}
+@media(max-width:560px){
+ #shadowScore .sf-grid{grid-template-columns:1fr}
+ #shadowScore .sf-item{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;row-gap:2px;padding:5px 7px;font-size:11px}
+ #shadowScore .sf-name{grid-column:1;grid-row:1;font-size:11px}
+ #shadowScore .sf-n{grid-column:2;grid-row:1}
+ #shadowScore .sf-d{grid-column:1 / -1;grid-row:3}
+ #shadowScore .sf-item .sf-v{grid-column:1 / -1;grid-row:2;text-align:left;font-size:12px}
+}

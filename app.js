@@ -842,24 +842,49 @@
     const rfmt = (x) => (Number(x) >= 0 ? "+" : "") + Number(x || 0).toFixed(2) + "R";
     const cells = fs.map((f) => {
       const has = Number(f.closed || 0) + (f.name === "max_open" ? Number(f.open || 0) : 0);
-      let tone = !has ? "" : Number(f.usd) < 0 ? "help" : Number(f.usd) > 0 ? "hurt" : "";
-      let top;
-      if (f.name === "maker_fill") top = esc(f.n) + " verpasst · " + esc(f.measured || 0) + " gem.";
-      else top = esc(f.n) + " " + (f.name === "max_open" ? "verpasst" : Number(f.n) === 1 ? "Signal" : "Signale");
-      let detail = '<span class="' + (Number(f.losers) ? 'pos' : '') + '">' + esc(f.losers) + ' Verlust</span> · <span class="' + (Number(f.winners) ? 'neg' : '') + '">' + esc(f.winners) + ' Gewinn</span>';
-      let result = has ? rfmt(f.r) + " · " + susd(f.usd) : "noch keine Trades";
+      const v = Number(f.usd) || 0;
+      const nearZero = (x) => Math.abs(Number(x) || 0) < .005;
+      const plus = (x) => "+$" + Math.abs(Number(x) || 0).toFixed(2);
+      const minus = (x) => "−$" + Math.abs(Number(x) || 0).toFixed(2);
+      const neutral = () => "$0.00";
+      const rr = (x) => (Number(x) >= 0 ? "+" : "−") + Math.abs(Number(x) || 0).toFixed(2) + " R";
+      const n = Number(f.n) || 0;
+      let tone = "", top, detail, result;
+      let name = f.name;
       if (f.name === "max_open") {
-        detail = esc(f.closed) + " geschl. · " + esc(f.open || 0) + " offen";
-        result = "Summe " + rfmt(f.r) + " · " + susd(f.usd);
-      } else if (f.name === "maker_fill" && !has && Number(f.measured || 0) > 0) {
-        detail = "Maker-Ersparnis";
-        result = rfmt(f.saved_r) + " · " + susd(f.saved_usd);
-        tone = Number(f.saved_usd) > 0 ? "help" : Number(f.saved_usd) < 0 ? "hurt" : "";
+        name = "max " + (Number(d.risk && d.risk.max_open) > 0 ? Number(d.risk.max_open) : 3) + " offen";
+        top = n + " verpasst";
+        detail = esc(f.closed || 0) + " geschl. · " + esc(f.open || 0) + " offen";
+        if (!has) result = "Limit: noch keine Trades";
+        else if (nearZero(v)) result = "Limit: nahezu neutral (" + neutral() + ")";
+        else if (v > 0) { tone = "hurt"; result = "Limit hat gekostet: " + plus(v) + " (" + rr(f.r) + ")"; }
+        else { tone = "help"; result = "Limit hat geschützt: " + minus(v); }
+      } else if (f.name === "maker_fill") {
+        const measured = Number(f.measured || 0), saved = Number(f.saved_usd) || 0;
+        top = n + " verpasst · " + measured + " gem.";
+        // Net effect: savings on filled limit orders plus the effect of missed trades.
+        const effect = (measured > 0 ? saved : 0) - (has ? v : 0);
+        detail = has
+          ? "Ersparnis " + esc(susd(saved)) + " · verpasst " + esc(susd(v))
+          : "Gebühren und Preisvorteil";
+        if (!has && !measured) result = "Limit-Order: noch keine Daten";
+        else if (nearZero(effect)) result = "Limit-Order: nahezu neutral (" + neutral() + ")";
+        else if (effect > 0) { tone = "help"; result = "Limit-Order hätte gespart: " + plus(effect); }
+        else { tone = "hurt"; result = "Limit-Order hätte gekostet: " + minus(effect); }
+      } else {
+        const subject = f.name === "whale" ? "Wal-Filter" : "Filter";
+        top = "hätte " + n + " blockiert";
+        detail = esc(f.losers || 0) + " Verlust · " + esc(f.winners || 0) + " Gewinn" +
+          (Number(f.open || 0) ? " · " + esc(f.open) + " offen" : "");
+        if (!has) result = subject + ": noch keine Trades";
+        else if (nearZero(v)) result = subject + ": nahezu neutral (" + neutral() + ")";
+        else if (v < 0) { tone = "help"; result = subject + " hätte geholfen: " + plus(-v); }
+        else { tone = "hurt"; result = subject + " hätte geschadet: " + minus(v); }
       }
-      const name = f.name === "max_open" ? "max-open" : f.name;
+      if (!tone) tone = "neutral";
       const title = name +
         (f.name === "max_open" ? ": virtuelle verpasste Trades (max. offene Positionen)" :
-         f.name === "maker_fill" ? ": Trades, die ein Maker-Einstieg ohne Fallback verpasst hätte. Maker-Ersparnis der gefüllten Einstiege: " + rfmt(f.saved_r) + " / " + susd(f.saved_usd) :
+         f.name === "maker_fill" ? ": Nettoeffekt aus Ersparnis bei gefüllten Limit-Orders (" + rfmt(f.saved_r) + " / " + susd(f.saved_usd) + ") und entgangenen Ergebnissen verpasster Trades" :
          ": hätte " + f.n + " Signale blockiert") +
         "\nBlockierte Verlierer: " + f.losers + " (" + rfmt(f.loss_r) + ", " + susd(f.loss_usd) + ")" +
         "\nBlockierte Gewinner: " + f.winners + " (" + rfmt(f.win_r) + ", " + susd(f.win_usd) + ")" +
@@ -871,7 +896,7 @@
     const sinceTxt = since.length === 3 ? since[2] + "." + since[1] + "." : "";
     board.hidden = false;
     setHTML(board, '<div class="sf-head"><b>Shadow-Filter</b><span>' + esc(ins.lane) + (sinceTxt ? " · ab " + esc(sinceTxt) : "") +
-      ' · nur Protokoll · <span class="pos">grün</span> hätte geholfen · <span class="neg">rot</span> hätte geschadet</span></div><div class="sf-grid">' + cells + '</div>');
+      ' · nur Protokoll</span><span class="sf-legend">Bewertet die Sperre, nicht den Trade.</span></div><div class="sf-grid">' + cells + '</div>');
   }
 
   // GB-199: tiny cards for up to 3 real open positions, always one row of 3
