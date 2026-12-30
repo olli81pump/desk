@@ -841,7 +841,8 @@
     if (!fs.length) { board.hidden = true; return; }
     const rfmt = (x) => (Number(x) >= 0 ? "+" : "") + Number(x || 0).toFixed(2) + "R";
     const cells = fs.map((f) => {
-      const has = Number(f.closed || 0) + (f.name === "max_open" ? Number(f.open || 0) : 0);
+      const isLimit = f.name === "max_open" || f.name === "risk_cap" || f.name === "same_dir";
+      const has = Number(f.closed || 0) + (isLimit ? Number(f.open || 0) : 0);
       const v = Number(f.usd) || 0;
       const nearZero = (x) => Math.abs(Number(x) || 0) < .005;
       const plus = (x) => "+$" + Math.abs(Number(x) || 0).toFixed(2);
@@ -851,8 +852,10 @@
       const n = Number(f.n) || 0;
       let tone = "", top, detail, result;
       let name = f.name;
-      if (f.name === "max_open") {
-        name = "max " + (Number(d.risk && d.risk.max_open) > 0 ? Number(d.risk.max_open) : 3) + " offen";
+      if (isLimit) {
+        name = f.name === "max_open" ? "max " + (Number(d.risk && d.risk.max_open) > 0 ? Number(d.risk.max_open) : 3) + " offen"
+          : (f.label || (f.name === "risk_cap" ? "max " + Number((d.risk && d.risk.max_total_risk_pct) || 30) + "% Risiko"
+             : "max " + Number((d.risk && d.risk.max_same_dir_per_cat) || 3) + " gleiche Richtung/Kategorie"));
         top = n + " verpasst";
         detail = esc(f.closed || 0) + " geschl. · " + esc(f.open || 0) + " offen";
         if (!has) result = "Limit: noch keine Trades";
@@ -883,7 +886,7 @@
       }
       if (!tone) tone = "neutral";
       const title = name +
-        (f.name === "max_open" ? ": virtuelle verpasste Trades (max. offene Positionen)" :
+        (isLimit ? ": virtuelle verpasste Trades (" + (f.name === "risk_cap" ? "Gesamtrisiko" : f.name === "same_dir" ? "gleiche Richtung je Kategorie" : "max. offene Positionen") + ")" :
          f.name === "maker_fill" ? ": Nettoeffekt aus Ersparnis bei gefüllten Limit-Orders (" + rfmt(f.saved_r) + " / " + susd(f.saved_usd) + ") und entgangenen Ergebnissen verpasster Trades" :
          ": hätte " + f.n + " Signale blockiert") +
         "\nBlockierte Verlierer: " + f.losers + " (" + rfmt(f.loss_r) + ", " + susd(f.loss_usd) + ")" +
@@ -899,11 +902,11 @@
       ' · nur Protokoll</span><span class="sf-legend">Bewertet die Sperre, nicht den Trade.</span></div><div class="sf-grid">' + cells + '</div>');
   }
 
-  // GB-199: tiny cards for up to 3 real open positions, always one row of 3
+  // GB-199/205: tiny cards for up to 6 real open positions, always one row
   function renderActivityPositions(list) {
     const el = $("#actPos"); if (!el) return;
     const real = (list || []).filter((p) => p && !p.shadow && !(p.meta_d && p.meta_d.shadow) && (p.status == null || p.status === "open"))
-      .slice().sort((a, b) => Number(a.id) - Number(b.id)).slice(0, 3);
+      .slice().sort((a, b) => Number(a.id) - Number(b.id)).slice(0, 6);
     if (!real.length) { if (!el.hidden || el.__h) { el.innerHTML = ""; el.__h = ""; el.hidden = true; } return; }
     const html = real.map((p) => {
       const pnl = Number(p.pnl_usd || 0), up = pnl >= 0, col = up ? "#2fd46b" : "#ff4d3d";
@@ -920,6 +923,7 @@
         '<svg class="ap-spark" viewBox="0 0 100 19" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" stroke="#80858f" stroke-opacity=".35" stroke-width=".7" vector-effect="non-scaling-stroke"/><polyline fill="none" stroke="' + col + '" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="' + pts + '"/></svg>' +
         '<b class="ap-pnl ' + (up ? "pos" : "neg") + '">' + esc(susd(pnl)) + '</b></div>' + activityRangeBar(p, col) + '</div>';
     }).join("");
+    el.classList.toggle("ap-many", real.length > 3);
     el.hidden = false;
     if (el.__h !== html) { el.innerHTML = html; el.__h = html; }
   }
