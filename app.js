@@ -782,6 +782,20 @@
     drawMarks();
   }
 
+  // GB-201: latest whale verdict on the Activity mini card
+  function activityWhale(p) {
+    const w = p.whale || {}, v = w.verdict;
+    const col = v === "with" ? "#2fd46b" : v === "against" ? "#ff4d3d" : "#80858f";
+    const label = v === "with" ? "mit Walen" : v === "against" ? "gegen Wale" : v === "neutral" ? "Wale neutral" : "Wale: keine Daten";
+    let title = label;
+    if (w.n_long != null && w.n_short != null) title += " · " + w.n_long + " long / " + w.n_short + " short";
+    if (w.net != null) title += " · netto " + (Number(w.net) / 1e6).toFixed(2) + " Mio. USD";
+    if (w.ts) title += " · " + new Date(Number(w.ts) * 1000).toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" });
+    return '<svg class="ap-whale" data-whale="' + esc(v || "na") + '" viewBox="0 0 20 14" role="img" aria-label="' + esc(title) + '"><title>' + esc(title) + '</title>' +
+      '<path fill="' + col + '" d="M14.2 6.1c.2-2.3 1.7-4.1 4.9-4.8-.3 2.2-1.2 3.8-2.8 4.8 1.7.2 3 .9 3.6 2-1.8.9-3.5.8-5.1-.2C13.8 11.2 11.3 13 7.4 13 3.4 13 .8 10.5.4 7.2c-.1-.8.4-1.4 1.2-1.5l2.2.1c2.4-2.2 7.1-2.2 10.4.3z"/>' +
+      '<circle cx="3.5" cy="8.1" r=".85" fill="#0a0e16"/></svg>';
+  }
+
   // GB-200: original stop -> TP1; works for long and short because it is directional
   function activityRangeBar(p, col) {
     const num = (x) => x == null || x === "" ? NaN : Number(x);
@@ -876,7 +890,7 @@
       const side = p.side === "long" ? "L" : "S";
       const title = m + " " + (p.side === "long" ? "Long" : "Short") + " · " + susd(pnl);
       return '<div class="ap-cell"><div class="ap-card ' + (p.side === "long" ? "long" : "short") + '" title="' + esc(title) + '">' +
-        '<span class="ap-top"><b class="ap-name">' + esc(name) + '</b><i>' + side + '</i></span>' +
+        '<span class="ap-top"><b class="ap-name">' + esc(name) + '</b><i>' + side + '</i>' + activityWhale(p) + '</span>' +
         '<svg class="ap-spark" viewBox="0 0 100 19" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" stroke="#80858f" stroke-opacity=".35" stroke-width=".7" vector-effect="non-scaling-stroke"/><polyline fill="none" stroke="' + col + '" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="' + pts + '"/></svg>' +
         '<b class="ap-pnl ' + (up ? "pos" : "neg") + '">' + esc(susd(pnl)) + '</b></div>' + activityRangeBar(p, col) + '</div>';
     }).join("");

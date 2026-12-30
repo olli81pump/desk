@@ -767,3 +767,5 @@ tr.kb-row-focus.m-near>td:first-child{box-shadow:inset 2px 0 0 #f59e0b}
  .sf-head{gap:2px 5px}
  .sf-item{grid-template-columns:78px minmax(0,1fr) minmax(0,1.2fr);padding:2px 5px}
 }
+.ap-whale{width:12px;height:10px;flex:none;display:block;margin-left:1px}
+@media(max-width:560px){.ap-whale{width:10px;height:9px}}
