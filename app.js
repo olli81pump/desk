@@ -778,7 +778,8 @@
     if (r.halted) pills.push(`<span class="pill bad">Halt: ${esc(r.halted)}</span>`); if (r.stopped) pills.push(`<span class="pill warn">STOP</span>`); if (r.killed) pills.push(`<span class="pill bad">KILL</span>`);
     setHTML($("#pills"), pills.join(""));
     renderInsight(d, viewMode);
-    renderActivity(d); renderActivityPositions(pos); renderBoard(d, pos, st, s0, s1, now); renderChartHead(d, pos); renderRight(d); renderMinis(d, r); renderRisk(d, r); renderPositions(d, pos, eqLive, openPnl, r); renderGrid(st, d); renderStrategies(d); renderTicker();
+    renderActivity(d); renderActivityPositions(pos); renderBoard(d, pos, st, s0, s1, now);
+    try { if (window.OctoLife) window.OctoLife.update(d, pos, coin, viewMode); } catch (e) { console.warn("Octo animation", e); } renderChartHead(d, pos); renderRight(d); renderMinis(d, r); renderRisk(d, r); renderPositions(d, pos, eqLive, openPnl, r); renderGrid(st, d); renderStrategies(d); renderTicker();
     drawMarks();
   }
 
@@ -967,6 +968,7 @@
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (w === kb.w && h === kb.h && dpr === kb.dpr) return;
     kb.w = w; kb.h = h; kb.dpr = dpr;
+    if (kb.hotData) kbRenderHot(kb.hotData);
     for (const id of ["#kb-bg", "#kb-fg"]) {
       const cv = $(id); if (!cv) continue;
       cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
@@ -1155,6 +1157,7 @@
       ro.style.top = Math.max(6, Math.min(kb.h - 58, kb.py + 30)) + "px";
     }
     ro.classList.add("show");
+    if (window.OctoLife && window.OctoLife.placeReadout) window.OctoLife.placeReadout();
   }
 
   function kbSetHeadMood(m) {
@@ -1759,6 +1762,7 @@
   function kbRenderHot(d) {
     const box = $("#kb-hot"), stage = $("#kbot");
     if (!box || !stage) return;
+    kb.hotData = d;
     if (!d || !d.hl_scan || !Array.isArray(d.agents) || d.agents.indexOf("trend") < 0) { if (box.innerHTML) box.innerHTML = ""; return; }
     const W = stage.clientWidth || kb.w || 600, H = stage.clientHeight || 200;
     const mob = W < 520;
