@@ -1198,7 +1198,15 @@
       if (b[0] === kb.lastArm) b.push(b.shift());
       kb.armBag = b;
     }
-    const a = kb.armBag.shift();
+    let a = kb.armBag.shift();
+    if (window.OctoLife && window.OctoLife.freeArms) {
+      const free = window.OctoLife.freeArms("shift");
+      if (!free.includes(a)) {
+        const preferred = free.filter((k) => k !== kb.lastArm);
+        const choices = preferred.length ? preferred : free;
+        a = choices[Math.floor(Math.random() * choices.length)];
+      }
+    }
     kb.lastArm = a; kb.armLog = (kb.armLog || []).concat(a).slice(-16);
     return a;
   }
@@ -1247,6 +1255,7 @@
       [L0, R0].forEach((e) => { if (!e) return; const rc = e.querySelector(".kb-cap"), pc = e.querySelector("path"); if (rc) rc.style.display = straining ? "none" : ""; if (pc) pc.style.display = straining ? "" : "none"; });
       if ((kb.breath || 0) > 0.05) lid = Math.min(lid, 1 - kb.breath * 0.72);
     }
+    if (window.OctoLife && window.OctoLife.ready && window.OctoLife.ready()) lid = 1;
     const ox = kb.lookX * 60, oy = kb.lookY * 52;
     const L = $("#kbEyeL"), R = $("#kbEyeR"); if (!L || !R) return;
     const sxL = 1 - Math.max(0, -kb.lookX) * 0.0 - Math.max(0, kb.lookX) * 0.22;
@@ -1412,10 +1421,13 @@
     for (const b of (kb.bulges || [])) if (b.arm === arm) s += b.amp * Math.exp(-Math.pow((t - b.t) / 0.065, 2)) * Math.min(1, b.life * 2);
     return s;
   }
-  function kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, x3, y3, rgb, active, sec, gripR, arm) {
+  const lifeMotionQuery = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  const lifeReduced = () => !!(lifeMotionQuery && lifeMotionQuery.matches);
+  function kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, x3, y3, rgb, active, sec, gripR, arm, motion) {
     const N0 = 44, pts = [];
     const i = arm || 0;
-    const amp = (kb.w < 520 ? 7.5 : 11) * (active ? 0.7 : 1) * (1 - (kb.breath || 0) * 0.3);
+    const still = !!motion && lifeReduced();
+    const amp = still ? 0 : (kb.w < 520 ? 7.5 : 11) * (active ? 0.7 : 1) * (1 - (kb.breath || 0) * 0.3);
     for (let k = 0; k <= N0; k++) {
       const t = k / N0, mt = 1 - t;
       const px = mt * mt * mt * x0 + 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t * t * t * x3;
@@ -1431,7 +1443,7 @@
     if (!active) {
       let ang = Math.atan2(pts[N0][1] - pts[N0 - 2][1], pts[N0][0] - pts[N0 - 2][0]);
       let cx = pts[N0][0], cy = pts[N0][1];
-      const hook = (i < 4 ? 1 : -1) * (0.8 + 0.5 * Math.sin(sec * 1.9 + i));
+      const hook = (i < 4 ? 1 : -1) * (motion ? .65 + 1.45 * motion.curl + (still ? 0 : .2 * Math.sin(sec * 1.9 + motion.ph)) : 0.8 + 0.5 * Math.sin(sec * 1.9 + i));
       for (let k = 1; k <= 6; k++) { ang += hook / 6; cx += Math.cos(ang) * 2.2; cy += Math.sin(ang) * 2.2; pts.push([cx, cy]); }
     }
     const N = pts.length - 1;
@@ -1545,14 +1557,37 @@
     const hr = (mob ? 74 : 88) * 0.47;
     const breath = kb.breath || 0;
 
+    const life = window.OctoLife && window.OctoLife.ready && window.OctoLife.ready() ? window.OctoLife : null;
+    const angles = life ? life.armAngles("shift", hubX, hubY, mob ? 74 : 88, w) : null;
+    if (life && activePhase && !life.freeArms("shift").includes(kb.armIdx)) kb.armIdx = kbArmFor(kb.cur, kb.sx);
+    const replaced = life ? life.armPlan("shift", activePhase ? kb.armIdx : -1) : null;
+    if (life && activePhase && replaced[kb.armIdx]) {
+      const free = [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => !replaced[k]);
+      if (free.length) kb.armIdx = free[0];
+    }
+    let drawnArms = 0;
+
     for (let i = 0; i < 8; i++) {
       const a = anchors[i];
-      const ar = a.ang * Math.PI / 180;
+      const ar = (angles ? angles[i] : a.ang) * Math.PI / 180;
       const x0 = hubX + Math.cos(ar) * hr * 0.55, y0 = hubY + Math.sin(ar) * hr * 0.55;
+      const m = life ? life.armMotion("shift", i) : null;
       let idleX = a.tx + kb.swX * 0.55 + drag * (0.6 + Math.abs(Math.cos(ar))) + Math.sin(sec * 1.4 + a.ph) * 7;
       let idleY = a.ty + Math.cos(sec * 1.2 + a.ph) * 6;
-      // breathing: relax idle tips ~25% toward head
       idleX += (hubX - idleX) * breath * 0.25; idleY += (hubY - idleY) * breath * 0.25;
+      if (m) {
+        const dx0 = Math.cos(ar), dy0 = Math.sin(ar), pad = 16;
+        let edge = mob ? 235 : 480;
+        if (dx0 > .001) edge = Math.min(edge, (w - pad - hubX) / dx0);
+        else if (dx0 < -.001) edge = Math.min(edge, (pad - hubX) / dx0);
+        if (dy0 > .001) edge = Math.min(edge, (h - pad - hubY) / dy0);
+        else if (dy0 < -.001) edge = Math.min(edge, (pad - hubY) / dy0);
+        edge = Math.max(hr * 1.5, edge);
+        const reach = edge * Math.min(.97, (.32 + .47 * m.reach) * (1 - breath * .12));
+        const sway = m.sway * (mob ? 10 : 17);
+        idleX = Math.max(10, Math.min(w - 10, hubX + dx0 * reach - dy0 * sway));
+        idleY = Math.max(10, Math.min(h - 10, hubY + dy0 * reach + dx0 * sway));
+      }
       const isAct = activePhase && i === kb.armIdx;
 
       let tx = idleX, ty = idleY, gripR = 0;
@@ -1579,15 +1614,21 @@
 
       const dx = tx - x0, dy = ty - y0, len = Math.hypot(dx, dy) || 1;
       const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
-      const bow1 = a.side * (isAct ? 30 : 40), bow2 = -a.side * (isAct ? 14 : 26);
+      const bow1 = a.side * (isAct ? 30 : m ? (mob ? 15 : 23) + (mob ? 17 : 25) * m.curl : 40);
+      const bow2 = -a.side * (isAct ? 14 : m ? (mob ? 9 : 14) + (mob ? 15 : 22) * m.curl : 26);
       const c1x = x0 + ux * len * 0.32 + nx * bow1;
       const c1y = y0 + uy * len * 0.32 + ny * bow1 + (isAct ? 10 : 6);
       const c2x = x0 + ux * len * 0.72 + nx * bow2;
       const c2y = y0 + uy * len * 0.72 + ny * bow2;
 
       const ctx = isAct ? fg : bg;
-      kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, tx, ty, null, isAct, sec, gripR, i);
+      if (!replaced || !replaced[i]) {
+        const drawSec = m ? (lifeReduced() ? 0 : m.wave) : sec;
+        kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, tx, ty, null, isAct, drawSec, gripR, i, m);
+        drawnArms++;
+      }
     }
+    window.__kbArms = { canvas: drawnArms, replaced: replaced ? replaced.filter(Boolean).length : 0 };
     window.__kbMotion = { tips: (kb.tipLog || []).map((t) => t ? [Math.round(t[0]), Math.round(t[1])] : null), bulges: kb.bulges.length, breath: +(kb.breath || 0).toFixed(2), strain: +(kb.strain || 0).toFixed(2), swY: +kb.swY.toFixed(1), lookX: +kb.lookX.toFixed(2), lookY: +kb.lookY.toFixed(2), phase: kb.phase };
   }
 

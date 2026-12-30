@@ -76,3 +76,12 @@
  #kbot[data-ol-held="1"]{min-height:232px}
  #kbot[data-ol-held="1"] .kb-readout{padding:3px 8px}
 }
+
+/* v139: give all eight arms room in the compact Octo Deck view */
+@media(max-width:859px){
+ #odBody .od-arena#odArena{min-height:310px}
+}
+@media(max-width:859px) and (min-width:0px){
+ .od-cockpit #odArena{min-height:372px}
+}
+.ol-pos.ol-slipped::after{opacity:0}

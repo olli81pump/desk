@@ -1,4 +1,4 @@
-/* GB-202 v138: octopus moods and activity animations, driven only by published state. */
+/* GB-202 v139: octopus moods and activity animations, driven only by published state. */
 (function () {
   "use strict";
   const NS = "http://www.w3.org/2000/svg";
@@ -77,23 +77,72 @@
     }
     return false;
   }
+  function stamp(v) {
+    const t = Number(v) || 0;
+    return t > 1e12 ? t / 1000 : t;
+  }
+  const scannerActivity = new Map();
+
+  function observeScanner(now) {
+    if (!data) return;
+    const d = data;
+    let a = scannerActivity.get(currentMode);
+    if (!a) { a = { last: 0, crypto: 0 }; scannerActivity.set(currentMode, a); }
+    const mark = (obj, t) => {
+      t = stamp(t);
+      // Ignore stale published scans and routine heartbeats.
+      if (!t || now - t > 600 || t > now + 60) return;
+      t = Math.min(t, now);
+      a.last = Math.max(a.last, t);
+      if (isCrypto(obj, d)) a.crypto = Math.max(a.crypto, t);
+    };
+    const meaningful = (reason) => {
+      const why = String(reason || "").replace(/^[^:]+:\s*/, "");
+      if (/not routed|wochenende|weekend|geschlossen|\bclosed\b/i.test(why)) return false;
+      return /^(candidate|vol\b|volume|RSI|OI\b|signal|squeeze)/i.test(why);
+    };
+    const scan = d.hl_scan || {};
+    for (const c of arr(scan.coins)) {
+      if (!c) continue;
+      if (c.firing || c.squeeze_now || meaningful(c.trend_reason)) mark(c, c.last_check || scan.ts || d.ts);
+    }
+    for (const c of arr(d.agent_checks)) {
+      if (!c) continue;
+      const verdict = String(c.verdict || "").toLowerCase();
+      if (["yes", "ok", "candidate", "signal", "entry", "pass", "open"].includes(verdict) || meaningful(c.reason))
+        mark(c, c.ts);
+    }
+  }
+
+  function recentActivity(now) {
+    const d = data || {};
+    const all = arr(d.signals).concat(arr(d.trades)).filter(Boolean);
+    let last = 0, crypto = 0;
+    const add = (obj, v) => {
+      const t = stamp(v);
+      if (!t || t > now + 60) return;
+      if (t > last) last = t;
+      if (isCrypto(obj, d) && t > crypto) crypto = t;
+    };
+    for (const x of all) add(x, x.ts);
+    for (const x of arr(d.closed_list)) if (x) add(x, x.closed_at);
+    const a = scannerActivity.get(currentMode);
+    if (a) { last = Math.max(last, a.last); crypto = Math.max(crypto, a.crypto); }
+    return { last, crypto };
+  }
+
   function sleepState(now) {
     if (!data) return false;
-    const d = data;
-    const signals = arr(d.signals).filter((s) => s && s.agent === "trend" && Number(s.ts) > 0);
-    const opens = arr(d.trades).filter((t) => t && t.action === "open" && (t.reason === "trend" || t.agent === "trend"));
-    const all = signals.concat(opens);
-    let last = 0, lastCrypto = 0;
-    for (const s of all) {
-      const t = Number(s.ts) || 0;
-      if (t > last) last = t;
-      if (isCrypto(s, d) && t > lastCrypto) lastCrypto = t;
-    }
+    // Managing open positions always keeps the octopus awake.
+    if (pos.length) return false;
+    observeScanner(now);
+    const { last, crypto } = recentActivity(now);
     if (now < wakeUntil) return false;
     if (!last || now - last >= TWO_H) return true;
-    if (weekendLocked(d, now) && (!lastCrypto || now - lastCrypto >= TWO_H)) return true;
+    if (weekendLocked(data, now) && (!crypto || now - crypto >= TWO_H)) return true;
     return false;
   }
+
   function latestWhale(p) {
     const meta = p.meta && typeof p.meta === "object" ? p.meta : {};
     const candidates = [];
@@ -126,6 +175,270 @@
       else if (v === "against" || v === "gegen") score--;
     }
     whaleMood = score > 0 ? "with" : score < 0 ? "against" : "neutral";
+  }
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const smooth = (t) => { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
+  const HOLD_MAP = {
+    shift: [[], [6], [2, 5], [1, 3, 6], [1, 3, 4, 6]],
+    octo: [[], [7], [4, 7], [4, 6, 7], [2, 4, 6, 7]]
+  };
+  const STILL = { reach: 1, sway: 0, curl: .25, wave: 0, ph: 0 };
+
+  function channel(now, initial, kind, i) {
+    return { kind, from: initial, to: initial, value: initial, start: now,
+      duration: rand(180, 700) + i * rand(60, 150), pause: 0, initial: true };
+  }
+  function choose(c) {
+    if (c.kind === "sway") {
+      if (Math.abs(c.to) > .25 && Math.random() < .72)
+        return -Math.sign(c.to) * rand(.35, 1);
+      return rand(-.85, .85);
+    }
+    let mode;
+    const r = Math.random();
+    if (c.to < .78) mode = r < .76 ? "long" : "mid";
+    else if (c.to > 1.12) mode = r < .76 ? "short" : "mid";
+    else mode = r < .46 ? "short" : r < .92 ? "long" : "mid";
+    if (mode === "short") return rand(.54, .72);
+    if (mode === "long") return rand(1.18, 1.38);
+    return rand(.86, 1.05);
+  }
+  function stepChannel(c, now) {
+    if (now >= c.start + c.duration + c.pause) {
+      c.from = c.to;
+      c.to = choose(c);
+      c.start = now;
+      c.duration = rand(1300, 3600);
+      c.pause = Math.random() < .7 ? rand(120, 1000) : 0;
+      c.initial = false;
+    }
+    c.value = lerp(c.from, c.to, smooth((now - c.start) / c.duration));
+    return c.value;
+  }
+  function motion(sc, i, now) {
+    if (reduced()) return STILL;
+    if (!sc.motions) sc.motions = [];
+    let m = sc.motions[i];
+    if (!m) {
+      m = { reach: 1, sway: 0, curl: .25, wave: 0, ph: rand(0, Math.PI * 2),
+        speed: rand(.65, 1.35) };
+      m.r = channel(now, 1, "reach", i);
+      m.s = channel(now, 0, "sway", i);
+      sc.motions[i] = m;
+    }
+    m.reach = stepChannel(m.r, now);
+    m.sway = stepChannel(m.s, now);
+    m.curl = clamp((1.08 - m.reach) / .5, 0, 1);
+    m.wave = now / 1000 * m.speed;
+    return m;
+  }
+
+  function heldMap(sc) {
+    const count = Math.min(4, pos.length);
+    return HOLD_MAP[sc.name][count];
+  }
+  function plan(sc, activeArm) {
+    const hidden = Array(8).fill(false);
+    if (!data) return hidden;
+    const held = heldMap(sc);
+    held.forEach((i) => { hidden[i] = true; });
+    const borrow = (preferred) => {
+      const free = preferred.concat([0, 1, 2, 3, 4, 5, 6, 7])
+        .filter((i) => !hidden[i]);
+      const pick = free.find((i) => i !== activeArm);
+      const k = pick != null ? pick : free[0];
+      if (k != null) hidden[k] = true;
+      return k;
+    };
+    if (sc.event && sc.eventEl && sc.event.type !== "stop") {
+      if (sc.eventBorrow == null || hidden[sc.eventBorrow] || sc.eventBorrowOwner !== sc.event) {
+        sc.eventBorrow = borrow(sc.name === "shift" ? [7, 0, 5, 2] : [3, 2, 0, 5]);
+        sc.eventBorrowOwner = sc.event;
+      } else hidden[sc.eventBorrow] = true;
+    }
+    if (mood === "lock") {
+      borrow([2, 3, 1]);
+      borrow([5, 4, 6, 7]);
+    }
+    return hidden;
+  }
+
+  // Eight arms fan out from the lower half of the head, four on each side normally.
+  function heldBase(sc, g, n, i) {
+    const size = Math.max(g.w, 1), small = g.W < 520;
+    const f = n === 1 ? 0 : (i / (n - 1)) * 2 - 1;
+    const spread = sc.name === "octo" ? 96 : small ? 82 : 128;
+    if (n === 1) return [g.cx + size * .88, g.cy + size * .55];
+    if (n === 4) {
+      const wide = sc.name === "octo" ? 125 : small ? 125 : 175;
+      const inner = Math.abs(f) < .5;
+      return [g.cx + f * wide, g.cy + size * (inner ? 1.02 : .65)];
+    }
+    return [g.cx + f * spread,
+      g.cy + size * (sc.name === "octo" ? .88 : .83) - Math.abs(f) * (sc.name === "octo" ? 28 : 17)];
+  }
+
+  function armAngles(sc, g) {
+    const held = sc.spatial ? HOLD_MAP.shift[Math.min(4, pos.length)] : heldMap(sc), n = held.length;
+    const angles = Array(8).fill(0);
+    if (!n) {
+      for (let i = 0; i < 8; i++) angles[i] = 194 - i * (208 / 7);
+      return angles;
+    }
+    const fixed = held.map((idx, j) => {
+      const b = heldBase(sc, g || { w: 88, W: 390, cx: 0, cy: 0 }, n, j);
+      const cx = g ? g.cx : 0, cy = g ? g.cy : 0;
+      return { idx, angle: Math.atan2(b[1] - cy, b[0] - cx) * 180 / Math.PI };
+    });
+    for (let k = -1; k < n; k++) {
+      const left = k < 0 ? { idx: -1, angle: 204 } : fixed[k];
+      const right = k === n - 1 ? { idx: 8, angle: -24 } : fixed[k + 1];
+      const count = right.idx - left.idx - 1;
+      for (let j = 1; j <= count; j++) {
+        angles[left.idx + j] = lerp(left.angle, right.angle, j / (count + 1));
+      }
+    }
+    fixed.forEach((x) => { angles[x.idx] = x.angle; });
+    return angles;
+  }
+
+  let slip = null, nextSlip = 0, lastSlipKey = null;
+  const slipStats = { started: 0, caught: 0, completed: 0 };
+  const SLIP_DURATION = 5400;
+  function scheduleSlip(now) { nextSlip = now + rand(30000, 60000); }
+
+  function slipOffsets(sc, it, g, x, y, now, rm) {
+    if (!slip || slip.sc !== sc || slip.key !== it.key) return null;
+    if (rm) { slip = null; scheduleSlip(now); return null; }
+    const t = now - slip.start;
+    if (t >= SLIP_DURATION) {
+      slipStats.completed++;
+      slip = null;
+      return null;
+    }
+    if (slip.dx == null) {
+      const dist = sc.name === "octo" ? 48 : g.W < 520 ? 34 : 46;
+      const radial = Math.atan2(y - g.cy, x - g.cx);
+      const candidates = [];
+      for (const off of [0, -.35, .35, -.7, .7, -1.05, 1.05, -1.4, 1.4]) {
+        candidates.push([Math.cos(radial + off), Math.sin(radial + off)]);
+      }
+      let best = null;
+      for (let k = 0; k < candidates.length; k++) {
+        const v = candidates[k];
+        const dx = v[0] * dist, dy = v[1] * dist;
+        const ex = x + dx, ey = y + dy;
+        let score = k * 2;
+        if (ex < 28 || ex > g.W - 28) score += 100;
+        if (ey < 25 || ey > g.H - 36) score += 100;
+        if (Math.hypot(ex - g.cx, ey - g.cy) < g.w * .5 + 32) score += 100;
+        if (sc.name === "shift") {
+          const ro = sc.rootEl.querySelector("#kb-readout");
+          if (ro && ro.classList.contains("show")) {
+            const rl = ro.offsetLeft, rt = ro.offsetTop;
+            if (ex + 20 > rl && ex - 20 < rl + ro.offsetWidth && ey + 30 > rt && ey - 20 < rt + ro.offsetHeight) score += 150;
+          }
+        }
+        for (const other of sc.items) {
+          if (other !== it && other.x != null) {
+            for (const u of [.5, 1]) {
+              const distance = Math.hypot(x + dx * u - other.x, y + dy * u - other.y);
+              if (distance < 48) score += (48 - distance) * 5;
+            }
+          }
+        }
+        if (!best || score < best.score) best = { dx, dy, score };
+      }
+      slip.dx = best.dx; slip.dy = best.dy;
+    }
+    let coinK, armK;
+    if (t < 2200) {
+      coinK = smooth(t / 2200);
+      armK = -.12 * smooth(t / 2200);
+      slip.phase = "drift";
+    } else if (t < 3500) {
+      const u = smooth((t - 2200) / 1300);
+      coinK = 1 + .06 * u;
+      armK = lerp(-.12, coinK, u);
+      slip.phase = "reach";
+    } else {
+      if (!slip.caught) { slip.caught = true; slipStats.caught++; }
+      const u = smooth((t - 3700) / 1700);
+      coinK = armK = 1.06 * (1 - u);
+      slip.phase = "return";
+    }
+    const separation = Math.max(0, coinK - armK);
+    return { coinX: slip.dx * coinK, coinY: slip.dy * coinK,
+      armX: slip.dx * armK, armY: slip.dy * armK,
+      tilt: Math.sign(slip.dx || 1) * 8 * Math.sin(Math.PI * clamp(t / SLIP_DURATION, 0, 1)),
+      separation, phase: slip.phase };
+  }
+
+  function updateSlip(now, rm) {
+    if (!nextSlip) scheduleSlip(now);
+    if (slip) {
+      const sc = slip.sc;
+      if (rm || !visible(sc) || !sc.visible || !sc.items || !sc.items.some((it) => it.key === slip.key)) {
+        slip = null;
+        if (nextSlip < now) scheduleSlip(now);
+      } else if (now - slip.start >= SLIP_DURATION) {
+        slipStats.completed++;
+        slip = null;
+      }
+    }
+    if (now < nextSlip || slip) return;
+    if (rm || active || sleeping || mood === "lock") { nextSlip = now + 3000; return; }
+    const candidates = [];
+    for (const sc of scenes) {
+      if (!visible(sc) || !sc.visible || !sc.items) continue;
+      for (const it of sc.items) if (it.x != null) candidates.push({ sc, key: it.key });
+    }
+    if (!candidates.length) { scheduleSlip(now); return; }
+    const varied = candidates.length > 1 ? candidates.filter((c) => c.sc.name + ":" + c.key !== lastSlipKey) : candidates;
+    const chosen = (varied.length ? varied : candidates)[Math.floor(Math.random() * (varied.length || candidates.length))];
+    slip = { sc: chosen.sc, key: chosen.key, start: now, phase: "drift" };
+    lastSlipKey = chosen.sc.name + ":" + chosen.key;
+    slipStats.started++;
+    scheduleSlip(now);
+  }
+
+  let nextBlink = 0, blinkStart = -1, doubleBlink = false;
+  function blink(sc, now, rm) {
+    if (!nextBlink) nextBlink = now + rand(1200, 2200);
+    if (blinkStart < 0 && now >= nextBlink) {
+      blinkStart = now;
+      if (!doubleBlink) doubleBlink = Math.random() < .16;
+    }
+    let lid = 1;
+    if (blinkStart >= 0) {
+      const u = (now - blinkStart) / 190;
+      if (u >= 1) {
+        blinkStart = -1;
+        nextBlink = now + (doubleBlink ? 150 : rand(2600, 5500));
+        if (doubleBlink) doubleBlink = false;
+      } else lid = 1 - .92 * Math.sin(Math.PI * u);
+    }
+    if (rm) lid = 1;
+    if (!sc.blinkEls || sc.blinkFace !== sc.face) {
+      sc.blinkFace = sc.face;
+      sc.blinkEls = Array.from(sc.face.querySelectorAll(".ol-blink"));
+      const original = sc.headEl.querySelector(".kb-eyes, .od-eyes");
+      if (original) {
+        let group = original.querySelector(".ol-base-blink");
+        if (!group) {
+          group = svg("g", { class: "ol-base-blink" });
+          for (const child of Array.from(original.children)) {
+            if (child.tagName.toLowerCase() !== "defs") group.appendChild(child);
+          }
+          original.appendChild(group);
+        }
+        sc.blinkEls.push(group);
+      }
+    }
+    const cy = 178;
+    const tr = lid === 1 ? "" : "translate(0 " + (cy * (1 - lid)).toFixed(3) + ") scale(1 " + lid.toFixed(3) + ")";
+    for (const e of sc.blinkEls) attr(e, "transform", tr);
   }
 
   // Tapered dark ribbon matching the existing tentacles.
@@ -187,8 +500,8 @@
       '<g>' +
         '<g class="ol-tint ol-tint-green"><circle cx="180" cy="178" r="144"/><circle cx="180" cy="178" r="144" fill="url(#' + id + '-shade)"/></g>' +
         '<g class="ol-tint ol-tint-blue"><circle cx="180" cy="178" r="144"/><circle cx="180" cy="178" r="144" fill="url(#' + id + '-shade)"/></g>' +
-        '<g class="ol-happy" fill="none" stroke="#0b0e14" stroke-width="17" stroke-linecap="round"><path d="M126 181 Q148 145 170 181"/><path d="M190 181 Q212 145 234 181"/></g>' +
-        '<g class="ol-worried"><ellipse cx="148" cy="184" rx="15" ry="23" fill="#0b0e14"/><ellipse cx="212" cy="184" rx="15" ry="23" fill="#0b0e14"/>' +
+        '<g class="ol-happy"><g class="ol-blink"><path d="M132 174 Q132 139 148 139 Q164 139 164 174 Q164 194 148 194 Q132 194 132 174Z" fill="#0b0e14"/><path d="M196 174 Q196 139 212 139 Q228 139 228 174 Q228 194 212 194 Q196 194 196 174Z" fill="#0b0e14"/><circle cx="153" cy="155" r="5.5" fill="#fff"/><circle cx="217" cy="155" r="5.5" fill="#fff"/></g></g>' +
+        '<g class="ol-worried"><g class="ol-blink"><ellipse cx="148" cy="184" rx="15" ry="23" fill="#0b0e14"/><ellipse cx="212" cy="184" rx="15" ry="23" fill="#0b0e14"/></g>' +
           '<g fill="none" stroke="#0b0e14" stroke-width="12" stroke-linecap="round"><path d="M126 149 L166 132"/><path d="M194 132 L234 149"/></g></g>' +
         '<g class="ol-sleep" fill="none" stroke="#0b0e14" stroke-width="15" stroke-linecap="round"><path d="M126 174 Q148 198 170 174"/><path d="M190 174 Q212 198 234 174"/></g>' +
       '</g>' +
@@ -322,9 +635,11 @@
     raf = 0;
     if (!data || document.hidden) { schedule(); return; }
     const rm = reduced();
+    updateSlip(now, rm);
     for (const sc of scenes) {
       if (!mount(sc)) continue;
       applyMood(sc);
+      blink(sc, now, rm);
       if (!visible(sc)) {
         if (sc.eventEl) clearEvent(sc);
         continue;
@@ -339,38 +654,55 @@
       attr(sc.actions, "viewBox", "0 0 " + W + " " + H);
       const n = sc.items.length;
       const bs = sc.name === "octo" ? 32 : small ? 27 : 30;
+      const mapping = heldMap(sc);
       sc.items.forEach((it, i) => {
         const f = n === 1 ? 0 : (i / (n - 1)) * 2 - 1;
-        const spread = sc.name === "octo" ? 91 : small ? 68 : 108;
-        let x, y;
-        if (n === 1) { x = cx + size * .88; y = cy + size * .55; }
-        else {
-          x = cx + f * spread;
-          y = cy + size * (sc.name === "octo" ? .88 : .83) - Math.abs(f) * (sc.name === "octo" ? 28 : 17);
-          if (n === 2) y = cy + size * .68;
-        }
-        // Keep each arm on the same side even when its tip sways across the center.
+        const base = heldBase(sc, g, n, i);
+        let x = base[0], y = base[1];
         const side = n === 1 ? 1 : f < -.01 ? -1 : f > .01 ? 1 : -1;
         it.baseX = x; it.baseY = y;
-        const sec = now / 1000;
-        const ph = it.phase != null ? it.phase : (it.phase = (Array.from(String(it.key)).reduce((a,c) => (a * 31 + c.charCodeAt(0)) % 997, 7) / 997) * Math.PI * 2 + i * 1.7);
-        const amp = sc.name === "octo" ? 7.5 : small ? 5.5 : 8;
-        const swayX = rm ? 0 : amp * (.76 * Math.sin(sec * 1.65 + ph) + .24 * Math.sin(sec * 2.73 + ph * 1.4));
-        const swayY = rm ? 0 : amp * .72 * (.78 * Math.sin(sec * 1.65 + ph + .85) + .22 * Math.cos(sec * 2.37 + ph));
-        const curl = rm ? 0 : Math.sin(sec * 1.65 + ph - .65);
-        x = clamp(x + swayX, bs / 2 + 12, W - bs / 2 - 12);
-        y = clamp(y + swayY, bs / 2 + 4, H - bs / 2 - (sc.name === "shift" ? 29 : 10));
-        it.x = x; it.y = y;
+        const armIndex = mapping[i];
+        const m = motion(sc, armIndex, now);
+        const ph = m.ph;
+        const sec = rm ? 0 : m.wave;
+        const swayAmp = sc.name === "octo" ? 17 : small ? 10 : 15;
+        const vx = (x - cx) * m.reach, vy = (y - cy) * m.reach;
+        x = cx + vx + m.sway * swayAmp;
+        y = cy + vy + m.sway * swayAmp * (f === 0 ? .15 : -.28 * side);
+        // A retracted coin stays just outside the head, with a visible piece of arm.
+        const minD = size * .5 + bs * .72;
+        const dd = Math.hypot(x - cx, y - cy) || 1;
+        if (dd < minD) {
+          x = cx + (x - cx) / dd * minD;
+          y = cy + (y - cy) / dd * minD;
+        }
+        x = clamp(x, bs / 2 + 12, W - bs / 2 - 12);
+        y = clamp(y, bs / 2 + 4, H - bs / 2 - (sc.name === "shift" ? 29 : 10));
+        const sl = slipOffsets(sc, it, g, x, y, now, rm);
+        const coinX = sl ? clamp(x + sl.coinX, bs / 2 + 4, W - bs / 2 - 4) : x;
+        const coinY = sl ? clamp(y + sl.coinY, bs / 2 + 3, H - bs / 2 - 15) : y;
+        const armX = sl ? clamp(x + sl.armX, bs / 2 + 4, W - bs / 2 - 4) : x;
+        const armY = sl ? clamp(y + sl.armY, bs / 2 + 3, H - bs / 2 - 15) : y;
+        it.x = coinX; it.y = coinY;
+        it.tipX = armX; it.tipY = armY;
+        const loose = !!(sl && sl.separation > .12);
+        if (it.b.classList.contains("ol-slipped") !== loose) it.b.classList.toggle("ol-slipped", loose);
         setStyle(it.b, "width", bs + "px");
         setStyle(it.b, "height", bs + "px");
-        setStyle(it.b, "transform", "translate3d(" + (x-bs/2).toFixed(2) + "px," + (y-bs/2).toFixed(2) + "px,0) rotate(" + (curl*3.5).toFixed(2) + "deg)");
-        const x0 = cx + side * size * (.16 + .07 * Math.abs(f)), y0 = cy + size * .28;
-        const endX = x + side * bs * (.30 + .08 * curl);
-        const endY = y + bs * (.36 - .04 * curl);
+        const tilt = m.sway * 4 + (sl ? sl.tilt : 0);
+        setStyle(it.b, "transform", "translate3d(" + (coinX-bs/2).toFixed(2) + "px," + (coinY-bs/2).toFixed(2) + "px,0) rotate(" + tilt.toFixed(2) + "deg)");
+        const rootAngle = Math.atan2(base[1] - cy, base[0] - cx);
+        const x0 = cx + Math.cos(rootAngle) * size * .30;
+        const y0 = cy + Math.sin(rootAngle) * size * .30;
+        const curl = m.curl;
+        const endX = armX + side * bs * (.30 + .08 * curl);
+        const endY = armY + bs * (.36 - .04 * curl);
+        attr(it.arm, "data-arm", armIndex);
         it.arm.draw(x0, y0,
-          lerp(x0, x, .25) + side * (5 + 5 * curl), Math.max(y0, y) + (25 + 5 * curl) * Math.min(1.3, scale),
-          x - side * (20 - 6 * curl), y + bs * (.85 + .10 * curl),
-          endX, endY, 11 * clamp(scale, .85, 1.35),
+          lerp(x0, armX, .27) + side * (5 + 15 * curl) - m.sway * 3,
+          lerp(y0, armY, .48) + (15 + 15 * curl) * Math.min(1.3, scale),
+          armX - side * (22 - 4 * curl), armY + bs * (.65 + .40 * curl),
+          endX, endY, 13 * clamp(scale, .85, 1.35),
           rm ? null : { sec, ph, amp: sc.name === "octo" ? 4 : small ? 2.8 : 4.2 });
       });
 
@@ -483,7 +815,8 @@
       ro._olOrigin = { left, top };
     }
     const origin = ro._olOrigin || { left, top };
-    const obstacles = sc.items.map(it => ({x:(it.baseX ?? it.x)-24,y:(it.baseY ?? it.y)-20,w:48,h:52}));
+    const obstacles = sc.items.map(it => ({x:(it.baseX ?? it.x)-32,y:(it.baseY ?? it.y)-20,w:64,h:60}));
+    for (const it of sc.items) if (it.x != null) obstacles.push({x:it.x-20,y:it.y-16,w:40,h:44});
     obstacles.push({x:g.x+8,y:g.y+5,w:g.w-16,h:g.h-10});
     const overlap = (a,b) => Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
     const candidates = [origin];
@@ -588,7 +921,7 @@
     const now = performance.now();
     const switched = currentMode !== null && currentMode !== mode;
     if (switched) {
-      queue = []; active = null; wakeUntil = 0;
+      queue = []; active = null; wakeUntil = 0; slip = null;
       scenes.forEach(clearEvent);
     }
     currentMode = mode; data = d; coinFn = renderCoin || coinFn;
@@ -642,11 +975,43 @@
   window.OctoLife = {
     update,
     sync,
+    ready: () => !!data,
+    armPlan: (name, activeArm) => {
+      const sc = scenes.find((q) => q.name === name);
+      return plan(sc, activeArm);
+    },
+    armMotion: (name, i) => motion(scenes.find((q) => q.name === name), i, performance.now()),
+    armAngles: (name, cx, cy, size, W) => {
+      const sc = scenes.find((q) => q.name === name);
+      if (name !== "octo") return armAngles(sc, { cx, cy, w: size, W });
+      const g = { cx, cy, w: size, W };
+      const proxy = { name: "octo", spatial: true };
+      const spatial = armAngles(proxy, g);
+      const shiftHeld = HOLD_MAP.shift[Math.min(4, pos.length)];
+      const octoHeld = heldMap(sc);
+      const result = Array(8);
+      const freeOcto = [2, 0, 4, 6, 7, 1, 3, 5].filter((i) => !octoHeld.includes(i));
+      let fi = 0;
+      spatial.forEach((angle, k) => {
+        const h = shiftHeld.indexOf(k);
+        const id = h >= 0 ? octoHeld[h] : freeOcto[fi++];
+        result[id] = angle;
+      });
+      return result;
+    },
+    freeArms: (name) => {
+      const sc = scenes.find((q) => q.name === name);
+      const held = data ? heldMap(sc) : [];
+      return [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => !held.includes(i));
+    },
     placeReadout: () => {
       const sc = scenes[0];
       if (sc.geometry && sc.items && sc.rootEl && sc.rootEl.isConnected) avoidReadout(sc, sc.geometry);
     },
     status: () => ({ mood, sleeping, whale: whaleMood, whaleVisible: !!whale, held: pos.map((p) => p.market),
-      active: active && active.type, queued: queue.length, history: history.slice() })
+      active: active && active.type, queued: queue.length, history: history.slice(),
+      slip: slip ? { scene: slip.sc.name, key: slip.key, phase: slip.phase } : null,
+      slipStats: Object.assign({}, slipStats), slipIn: Math.max(0, nextSlip - performance.now()),
+      arms: Object.fromEntries(scenes.map((sc) => [sc.name, { held: data ? heldMap(sc).slice() : [], replaced: plan(sc, -1) }])) })
   };
 })();

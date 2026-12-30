@@ -912,6 +912,8 @@
     return (base + harm) * amp;
   }
 
+  const odMotionQuery = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  function odReducedMotion() { return !!(odMotionQuery && odMotionQuery.matches); }
   function armSamples(cv, i, sec, amp) {
     const N = 44, pts = [];
     for (let k = 0; k <= N; k++) {
@@ -1126,6 +1128,7 @@
       });
       let sy = Math.max(0.1, lid * reactY);
       if (breath > 0.05) sy = Math.min(sy, 1 - breath * 0.72); // calm relaxed slits while exhaling
+      if (window.OctoLife && window.OctoLife.ready && window.OctoLife.ready()) sy = reactY < .65 ? .65 : Math.max(.85, reactY);
       eL.setAttribute("transform", "translate(" + (148 + gx).toFixed(1) + "," + (176 + gy).toFixed(1) + ") scale(1," + sy.toFixed(3) + ")");
       eR.setAttribute("transform", "translate(" + (212 + gx).toFixed(1) + "," + (176 + gy).toFixed(1) + ") scale(1," + sy.toFixed(3) + ")");
     }
@@ -1159,20 +1162,33 @@
     });
 
     if (mob) {
-      // Karten: compact waving arms around the head, lively
+      // Karten: eight arms fanned around the lower half of the head.
+      const life = window.OctoLife && window.OctoLife.ready && window.OctoLife.ready() ? window.OctoLife : null;
+      const hidden = life ? life.armPlan("octo", -1) : [];
+      const shared = life ? life.armAngles("octo", hx, hy, headR / .47, w) : null;
+      let drawn = 0;
       for (let i = 0; i < 8; i++) {
-        const side = i < 4 ? -1 : 1, idx = i < 4 ? i : i - 4;
-        const ang = (side < 0 ? Math.PI : 0) + side * (-0.35 + idx * 0.28);
-        const len = 58 + (idx % 2) * 16;
-        const tx = hx + Math.cos(ang) * len, ty = hy + Math.sin(ang) * len * 0.6 + Math.sin(S * 2.2 + i) * 9;
+        if (hidden[i]) continue;
+        const m = life ? life.armMotion("octo", i) : null;
+        const side = shared ? (shared[i] > 90 ? -1 : 1) : (i < 4 ? -1 : 1);
+        const idx = i < 4 ? i : i - 4;
+        const ang = shared ? shared[i] * Math.PI / 180 : (side < 0 ? Math.PI : 0) + side * (-0.35 + idx * 0.28);
+        const baseLen = life ? headR + 62 + (i % 2) * 14 : 58 + (idx % 2) * 16;
+        const len = m ? headR * .55 + (baseLen - headR * .55) * Math.max(.45, Math.min(1.35, m.reach)) : baseLen;
+        const sway = m ? m.sway * 13 : 0;
+        const tx = hx + Math.cos(ang) * len - Math.sin(ang) * sway;
+        const ty = hy + Math.sin(ang) * len * (life ? .88 : .6) + (m ? Math.cos(ang) * sway : Math.sin(S * 2.2 + i) * 9);
         const x0 = hx + Math.cos(ang) * headR * 0.55, y0 = hy + Math.sin(ang) * headR * 0.55;
-        const bow = (idx % 2 ? 1 : -1) * 16;
+        const bow = (idx % 2 ? 1 : -1) * (m ? 12 + 14 * m.curl : 16);
         const cvv = [x0, y0, x0 + Math.cos(ang) * len * 0.3 - Math.sin(ang) * bow, y0 + Math.sin(ang) * len * 0.3 + Math.cos(ang) * bow,
           tx - Math.cos(ang) * 12 + Math.sin(ang) * bow * 0.6, ty - Math.sin(ang) * 8 - Math.cos(ang) * bow * 0.6, tx, ty];
-        const pts = armSamples(cvv, i, S, 11 * (1 - breath * 0.25));
-        curlTail(pts, side * (0.9 + 0.5 * Math.sin(S * 2 + i)), 14, 6);
+        const still = !!m && odReducedMotion();
+        const pts = armSamples(cvv, i, m ? m.wave : S, still ? 0 : (life ? 5 : 11) * (1 - breath * 0.25));
+        curlTail(pts, side * (m ? .8 + 1.5 * m.curl : 0.9 + 0.5 * Math.sin(S * 2 + i)), 14, 6);
         drawTentacle(g, pts, 0.72, i);
+        drawn++;
       }
+      window.__odArms = { canvas: drawn, replaced: hidden.filter(Boolean).length };
       st.tips = [];
       return;
     }
@@ -1370,6 +1386,21 @@
       curls.push([drop > 0.6 ? 2.2 : 1.2, 18]);
     }
 
+    const life = window.OctoLife && window.OctoLife.ready && window.OctoLife.ready() ? window.OctoLife : null;
+    const hidden = life ? life.armPlan("octo", -1) : [];
+    if (life) {
+      tips.forEach((t, i) => {
+        if (hidden[i]) return;
+        const m = life.armMotion("octo", i);
+        const dx = t[0] - hx, dy = t[1] - hy, len = Math.hypot(dx, dy) || 1;
+        // Free arms still reach their panels, with independent retraction and sideways sway.
+        const factor = .72 + (m.reach - .54) / .84 * .34;
+        const sway = m.sway * Math.min(38, 16 + len * .045);
+        t[0] = hx + dx * factor - dy / len * sway;
+        t[1] = hy + dy * factor + dx / len * sway;
+        if (curls[i]) curls[i] = [curls[i][0] + .9 * m.curl, curls[i][1] + 6 * m.curl];
+      });
+    }
     // breathing relax: pull tips toward head
     if (relax > 0) tips.forEach((t) => { t[0] = t[0] + (hx - t[0]) * relax; t[1] = t[1] + (hy - t[1]) * relax; });
 
@@ -1399,7 +1430,7 @@
       const c2x = hx + ux * len * c[1][0] + nx * c[1][1], c2y = hy + uy * len * c[1][0] + ny * c[1][1];
       const cvv = [x0, y0, c1x, c1y, c2x, c2y, tx, ty];
       let pts;
-      const amp = AMP[i] * (1 - breath * 0.3);
+      const amp = life && odReducedMotion() ? 0 : AMP[i] * (1 - breath * 0.3);
       if (i === 1 && gapRoute) {
         const gy = gapRoute.y, xl = gapRoute.x0 - 26;
         const tipX = tx, tipY = ty;
@@ -1426,11 +1457,13 @@
       }
       return { cv: cvv, pts };
     });
-    paths.forEach((p, i) => drawTentacle(g, p.pts, 1, i));
+    let drawn = 0;
+    paths.forEach((p, i) => { if (!hidden[i]) { drawTentacle(g, p.pts, 1, i); drawn++; } });
+    window.__odArms = { canvas: drawn, replaced: hidden.filter(Boolean).length };
     st.tips = paths.map((p) => { const e = p.pts[p.pts.length - 1]; return [e[0], e[1]]; });
 
     // stylus spark at chart contact
-    if (st.tips[1]) {
+    if (st.tips[1] && !hidden[1]) {
       const [sx0, sy0] = st.tips[1];
       g.save(); g.fillStyle = "rgba(255,255,255,.9)"; g.shadowColor = "#22e58b"; g.shadowBlur = 10;
       g.beginPath(); g.arc(sx0, sy0, 2.2 + Math.abs(Math.sin(S * 9)) * 1.2, 0, Math.PI * 2); g.fill(); g.restore();
@@ -1475,6 +1508,7 @@
     st.pills = st.pills.filter((pl) => {
       pl.t += dt * 0.24 * pl.dir;
       if (pl.t <= 0.06 || pl.t >= 0.96) return false;
+      if (hidden[pl.arm]) return false;
       const pa = paths[pl.arm]; if (!pa) return false;
       const [px0, py0] = ptAlong(pa.pts, Math.min(pl.t, 0.9));
       const dd = Math.hypot(px0 - hx, py0 - hy);
