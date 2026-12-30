@@ -441,12 +441,12 @@
     const d = ctx.d, r = ctx.r || d.risk || {}, pos = ctx.pos || [], closed = ctx.closed || d.closed_list || [], sigs = d.signals || [];
     const vm = String(d.mode || "PAPER").toUpperCase();
     const openPnl = ctx.openPnl != null ? Number(ctx.openPnl) : pos.reduce((a, p) => a + Number(p.pnl_usd || 0), 0);
-    const realizedEq = ctx.realizedEq != null ? Number(ctx.realizedEq) : Number(r.perps_cash || 0);
+    const realizedEq = ctx.realizedEq != null ? Number(ctx.realizedEq) : Number(r.hyperliquid_cash != null ? r.hyperliquid_cash : (r.perps_cash || 0));
     const eqLive = ctx.eqLive != null ? Number(ctx.eqLive) : (realizedEq + openPnl);
-    const baseEq = vm === "LIVE" ? realizedEq : Number(r.session_start_cash || realizedEq || 0);
+    const baseEq = Number(r.session_start_cash || realizedEq || 0);
     const closedPnl = closed.reduce((a, c) => a + Number(c.pnl_usd || 0), 0);
     const totPnl = closedPnl + openPnl;
-    const rmEl = q("odRunMode"); if (rmEl) rmEl.textContent = "octo deck · " + vm.toLowerCase();
+    const rmEl = q("odRunMode"); if (rmEl) rmEl.textContent = "octo deck · " + (vm === "LIVE" ? "cash live" : vm.toLowerCase());
     const clkEl = q("odClk"); if (clkEl) clkEl.textContent = new Date().toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " CET";
     const eqEl = q("odEqVal"); if (eqEl) eqEl.textContent = usd(realizedEq); // GB-172: unified Hyperliquid Cash
     const dlEl = q("odEqDelta");

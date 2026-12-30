@@ -341,6 +341,7 @@
     const out = Object.assign({}, d);
     const same = (x) => String((x && x.mode) || "").toUpperCase() === vm;
     const ms = d.mode_stats && d.mode_stats[vm];
+    out.positions = (d.positions || []).filter(same);
     out.closed_list = (ms && Array.isArray(ms.closed_list) ? ms.closed_list : (d.closed_list || [])).filter(same);
     out.trades = (d.trades || []).filter((t) => !t.mode || same(t));
     out.signals = (d.signals || []).filter((x) => !x.mode || same(x));
@@ -763,7 +764,8 @@
     }
     if ($("#progb")) $("#progb").style.width = startCash > 0 ? Math.max(0, Math.min(100, (perpsNow - startCash) / (startCash * tx - startCash) * 100)) + "%" : "0";
     const age = Math.round(now - d.ts);
-    const pills = [`<span class="badge ${esc(mode)}">${esc(mode)}${mode === "SIGNALS" ? "" : " · " + esc(String(d.level || "AUTO").replace(/ \(L\d\)/, ""))}</span>`,
+    const modeBadge = mode === "LIVE" ? "CASH LIVE" : (mode === "SIGNALS" ? "SIGNALS" : mode + " · " + String(d.level || "AUTO").replace(/ \(L\d\)/, ""));
+    const pills = [`<span class="badge ${esc(mode)}">${esc(modeBadge)}</span>`,
       `<span class="pill">${esc(d.profile)}${d.shadow ? " · Schatten: " + esc(d.shadow) : ""}</span>`,
       `<span class="pill ${age < 180 ? "ok" : age < 900 ? "warn" : "bad"}">Stand ${hms(d.ts)} (${age < 120 ? age + " s" : Math.round(age / 60) + " min"})${tick && now - tick.ts < 15 ? " · <span class=\"ldot\"></span>live" : ""}</span>`];
     
