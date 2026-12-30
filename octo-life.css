@@ -106,3 +106,6 @@
 /* Temporary reaching arms: extend the same tentacle beyond the scene. */
 .ol-layer.ol-under{overflow:visible}
 .ol-arm-reach{position:fixed;left:0;top:0;z-index:19;pointer-events:none;display:none;animation:none;transition:none}
+
+.ol-whale-3d{position:absolute;display:block;pointer-events:none}
+.ol-whale-bob{position:relative}

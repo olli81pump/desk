@@ -572,6 +572,11 @@
       '<path d="M37 53 Q80 67 123 53" fill="none" stroke="#14242b" stroke-width="1.7" stroke-linecap="round"/>' +
       '</g>' +
 '</svg></div>');
+    const cv3 = document.createElement("canvas");
+    cv3.className = "ol-whale-3d";
+    cv3.setAttribute("aria-hidden", "true");
+    sc.whale.querySelector(".ol-whale-bob").appendChild(cv3);
+    sc.whale.querySelector("svg").style.display = "none";
     sc.whaleLayer = el("div", "ol-layer ol-whale-layer ol-whale-layer-" + sc.name);
     sc.whaleLayer.setAttribute("aria-hidden", "true");
     sc.whaleLayer.appendChild(sc.whale);
@@ -581,7 +586,7 @@
       shine:q(".wh-shine"), dorsal:q(".wh-dorsal"), tail:q(".wh-tail"), pec:q(".wh-pec"), far:q(".wh-far"),
       eye:q(".wh-eye"), svg:q("svg"), side:q(".wh-side"), front:q(".wh-front"),
       frontTail:q(".wh-front-tail"), frontL:q(".wh-front-finL"), frontR:q(".wh-front-finR"),
-      frontEyes:q(".wh-front-eyes"), bubbles:[...sc.whale.querySelectorAll(".wh-bubbles circle")] };
+      frontEyes:q(".wh-front-eyes"), bubbles:[...sc.whale.querySelectorAll(".wh-bubbles circle")], cv:cv3 };
     sc.whale.querySelectorAll(".wh-fin").forEach(e => {
       e.setAttribute("fill","url(#" + wid + "-fin)");
       e.setAttribute("stroke","#d5e3e5"); e.setAttribute("stroke-opacity",".5"); e.setAttribute("stroke-width","1");
@@ -1004,11 +1009,8 @@
     if(t<0||t>3.5){hideSpray(sc);return;}
     const e=sc.wh;
     if(!sf.origin){
-      const matrix=e.svg.getScreenCTM();
-      if(!matrix)return;
-      const pt=e.svg.createSVGPoint();pt.x=63;pt.y=23;
-      const q=pt.matrixTransform(matrix);
-      sf.origin={x:(q.x-g.sr.left)/g.sx-sc.rootEl.clientLeft,y:(q.y-g.sr.top)/g.sy-sc.rootEl.clientTop};
+      if(!w.blow)return;
+      sf.origin={x:w.blow.x,y:w.blow.y};
       let height=g.W<520?155:140;
       const b=w.bounds;
       if(b&&b.pnl&&b.pnl.y<sf.origin.y)height=Math.max(height,sf.origin.y-b.pnl.y+12);
@@ -1109,6 +1111,318 @@
     }
     ctx.globalAlpha=1;
   }
+
+  // GB-207: lightweight 3D whale, yaw turn around the vertical axis.
+
+const PAL={
+ neutral:{light:[241,245,249],mid:[148,163,184],dark:[71,85,105]},
+ with:{light:[217,251,228],mid:[74,222,128],dark:[22,101,52]},
+ against:{light:[255,224,229],mid:[251,113,133],dark:[159,41,69]}
+};
+const BELLY=[244,244,232], BELLY2=[174,191,192];
+function mix(a,b,t){return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];}
+function rgb(c,k){k=k==null?1:k;return "rgb("+Math.round(c[0]*k)+","+Math.round(c[1]*k)+","+Math.round(c[2]*k)+")";}
+function w3clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function w3smooth(t){t=w3clamp(t,0,1);return t*t*(3-2*t);}
+function smoothFade(u){u=w3clamp((u-0.55)/0.45,0,1);return u*u*(3-2*u);}
+
+// Body profile in SVG units. s: 0 nose -> 1 tail base. Head points to -x in model space.
+const PROF=[
+ [0.00, 6.0, 4.0, 0.0],
+ [0.04, 13.5, 10.0, -0.5],
+ [0.09, 18.5, 15.0, -0.8],
+ [0.16, 22.5, 18.5, -1.0],
+ [0.25, 25.0, 20.5, -1.0],
+ [0.35, 25.5, 20.5, -0.6],
+ [0.46, 24.0, 19.0, 0.2],
+ [0.57, 20.5, 16.0, 1.2],
+ [0.68, 15.5, 11.5, 2.2],
+ [0.78, 10.5, 7.2, 3.0],
+ [0.87, 6.6, 4.2, 3.4],
+ [0.94, 4.4, 2.6, 3.6],
+ [1.00, 3.4, 2.0, 3.6]
+];
+function prof(s){
+ let i=0; while(i<PROF.length-2 && PROF[i+1][0]<s) i++;
+ const a=PROF[i], b=PROF[i+1];
+ const t=w3clamp((s-a[0])/(b[0]-a[0]),0,1);
+ const p=i>0?PROF[i-1]:a, n=i<PROF.length-2?PROF[i+2]:b;
+ const out=[];
+ for(let k=1;k<4;k++){
+  const t2=t*t,t3=t2*t;
+  out.push(0.5*((2*a[k])+(-p[k]+b[k])*t+(2*p[k]-5*a[k]+4*b[k]-n[k])*t2+(-p[k]+3*a[k]-3*b[k]+n[k])*t3));
+ }
+ return out;
+}
+const NOSE=-62, LEN=124; // model x of nose, body length to peduncle
+
+function drawWhale3D(ctx, opt){
+ const W=opt.w, H=opt.h, pad=opt.pad;
+ const scale=W/160;
+ ctx.save();
+ ctx.translate(pad,pad);
+ ctx.scale(scale,scale);
+ const pal=PAL[opt.mood]||PAL.neutral;
+ const ph=opt.phase||0;
+ const turning=opt.turn>0;
+ const tp=turning?w3clamp(opt.tp,0,1):0;
+ // timing: slow down near the apex
+ const q=turning?tp+0.42*Math.sin(2*Math.PI*tp)/(2*Math.PI):0;
+ const yawSign=-(opt.turnFrom||1);
+ const startYaw=(opt.turnFrom||opt.face)>0?Math.PI:0;
+ const baseYaw=(opt.face>=0)?Math.PI:0;
+ const NS=34, NR=28;
+ const stations=[];
+ // integrate spine from nose to tail
+ let px=NOSE, pz=0, heading=0;
+ const heads=[];
+ for(let i=0;i<=NS;i++){
+  const s=i/NS;
+  let yaw;
+  if(turning){
+   const lag=0.34*s;
+   const local=w3smooth(w3clamp((q-lag)/(1-0.34),0,1));
+   yaw=startYaw+yawSign*Math.PI*local;
+  } else yaw=baseYaw;
+  // heading: direction the body points (tail direction). Nose points opposite.
+  heads.push(yaw);
+  stations.push({s,x:px,z:pz,yaw});
+  if(i<NS){
+   const ds=LEN/NS;
+   // tail direction = yaw rotated: model tail dir at yaw 0 is +x
+   const ny=heads[i];
+   px+=Math.cos(ny)*ds;
+   pz+=-Math.sin(ny)*ds;
+  }
+ }
+ // recenter: keep body centroid near the middle of the box
+ let cx=0,cz=0; stations.forEach(st=>{cx+=st.x;cz+=st.z;}); cx/=stations.length; cz/=stations.length;
+ // reference centroid for straight pose
+ const refX=NOSE+LEN/2;
+ stations.forEach(st=>{st.x-=cx-refX; st.z-=cz;});
+
+ const flex=(s)=>Math.sin(ph-1.5*s*2.2)* (0.6+4.6*s*s);
+ stations.forEach(st=>{st.y=prof(st.s)[2]+flex(st.s);});
+
+ const focal=420;
+ const pitch=0.34, cp=Math.cos(pitch), sp=Math.sin(pitch);
+ const proj=(x,y,z)=>{
+  const y2=y*cp - z*sp, z2=y*sp + z*cp;
+  const k=focal/(focal-z2);
+  return [80+x*k, 50+y2*k, z2, k];
+ };
+ const faces=[];
+ const rings=[];
+ for(let i=0;i<=NS;i++){
+  const st=stations[i];
+  const pr=prof(st.s);
+  const rv=Math.max(0.6,pr[0]), rl=Math.max(0.5,pr[1]);
+  const ring=[];
+  // local frame: side axis perpendicular to heading in horizontal plane
+  const sx=Math.sin(st.yaw), sz=Math.cos(st.yaw);
+  for(let j=0;j<NR;j++){
+   const a=j/NR*Math.PI*2; // 0 = top
+   const up=-Math.cos(a)*rv;
+   const side=Math.sin(a)*rl;
+   ring.push({x:st.x+sx*side, y:st.y+up, z:st.z+sz*side, a, s:st.s});
+  }
+  rings.push(ring);
+ }
+ for(let i=0;i<NS;i++){
+  for(let j=0;j<NR;j++){
+   const j2=(j+1)%NR;
+   const p=[rings[i][j],rings[i][j2],rings[i+1][j2],rings[i+1][j]];
+   faces.push({p,kind:"body",s:(i+.5)/NS,a:(j+.5)/NR*Math.PI*2});
+  }
+ }
+ // nose cap
+ const nose=stations[0];
+ faces.push({p:rings[0].slice().reverse(),kind:"body",s:0,a:Math.PI,cap:true});
+
+ function normal(p){
+  const a=p[0],b=p[1],c=p[2];
+  const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z, vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z;
+  let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+  const l=Math.hypot(nx,ny,nz)||1;
+  return [nx/l,ny/l,nz/l];
+ }
+ const L=(()=>{const v=[-0.45,-0.72,0.53];const l=Math.hypot(...v);return v.map(x=>x/l);})();
+
+ // fins
+ function frameAt(s){
+  let i=Math.round(s*NS); i=w3clamp(i,0,NS);
+  const st=stations[i];
+  const fx=Math.cos(st.yaw), fz=-Math.sin(st.yaw); // tail direction
+  const sx=Math.sin(st.yaw), sz=Math.cos(st.yaw);
+  return {st,fx,fz,sx,sz,pr:prof(st.s)};
+ }
+ function addFin(pts,kind,shade){
+  faces.push({p:pts,kind,shade});
+ }
+ const paddle=Math.sin(ph*.85+1.1);
+ for(const side of [1,-1]){
+  const f=frameAt(0.36);
+  const rl=f.pr[1];
+  const root=(along,lat,up)=>({
+   x:f.st.x+f.fx*along+f.sx*side*(rl*0.82+lat),
+   y:f.st.y+up,
+   z:f.st.z+f.fz*along+f.sz*side*(rl*0.82+lat)
+  });
+  const ang=(paddle*side)*0.32-0.15;
+  const rot=(along,out,drop)=>{
+   // rotate around body axis-ish: drop changes with paddle
+   const d=drop*Math.cos(ang)-out*Math.sin(ang)*0.2;
+   const o=out*Math.cos(ang*0.3);
+   return [along,o,d];
+  };
+  const shape=[[-4,-1,3],[0,4,6],[8,14,12],[18,24,17],[28,28,20],[34,22,18],[30,14,15],[20,6,11],[8,0,7],[-2,-3,5]];
+  const pts=shape.map(([al,ou,dr])=>{const r=rot(al,ou,dr);return root(r[0],r[1],r[2]);});
+  addFin(pts,"pec",side);
+  const pts2=shape.map(([al,ou,dr])=>{const r=rot(al,ou,dr+1.6);return root(r[0],r[1],r[2]);});
+  addFin(pts2,"pec",side);
+ }
+ // dorsal
+ {
+  const f=frameAt(0.62);
+  const rv=f.pr[0];
+  const P=(along,up,side)=>({x:f.st.x+f.fx*along+f.sx*side,y:f.st.y-rv*0.92+up,z:f.st.z+f.fz*along+f.sz*side});
+  addFin([P(-10,2,0),P(-2,-6,0),P(6,-12,0),P(12,-13,0),P(10,-6,0),P(14,1,0)],"dorsal",0);
+ }
+ // fluke
+ {
+  const f=frameAt(1);
+  const beat=Math.sin(ph-1.9)*0.42;
+  const P=(back,lat,up)=>{
+   const u=up+back*Math.sin(beat)*0.0 + (back*0.0);
+   const yy=up*Math.cos(beat) - back*Math.sin(beat);
+   const bb=back*Math.cos(beat) + up*Math.sin(beat);
+   return {x:f.st.x+f.fx*bb+f.sx*lat, y:f.st.y+f.pr[2]*0+ yy + 0, z:f.st.z+f.fz*bb+f.sz*lat};
+  };
+  const lobe=(sg)=>[
+   P(-2,sg*1.5,-1.6),P(4,sg*12,-2.2),P(10,sg*26,-2.0),P(16,sg*38,-1.0),
+   P(22,sg*42,0.2),P(26,sg*36,1.4),P(22,sg*26,1.8),P(16,sg*14,1.8),P(12,sg*2,1.4)
+  ];
+  addFin(lobe(1),"fluke",1);
+  addFin(lobe(-1),"fluke",-1);
+ }
+
+ for(const fc of faces){
+  let z=0; fc.p.forEach(p=>z+=p.z); fc.z=z/fc.p.length;
+  fc.n=normal(fc.p);
+  // orient normal outward-ish toward camera for lighting: use absolute? 
+  if(fc.kind==="body" && !fc.cap){
+   // ensure normal points outward: compare with radial direction
+  }
+ }
+ faces.sort((a,b)=>a.z-b.z);
+ for(const fc of faces){
+  let n=fc.n;
+  if(n[2]<0 && fc.kind!=="body") n=n.map(v=>-v);
+  const diff=Math.max(0,n[0]*L[0]+n[1]*L[1]+n[2]*L[2]);
+  let col;
+  if(fc.kind==="body"){
+   const down=(Math.cos(fc.a)+1)/2; // 1 at bottom
+   const belly=w3smooth((down-0.42)/0.3);
+   const base=mix(mix(pal.dark,pal.mid,0.55+0.45*diff),pal.light,Math.pow(diff,2.2)*0.75);
+   col=mix(base,mix(BELLY2,BELLY,0.35+0.65*diff),belly);
+   if(fc.s>0.9) col=mix(col,pal.dark,0.15);
+  } else {
+   const base=mix(pal.mid,pal.dark,fc.kind==="pec"?0.55:0.3);
+   col=mix(base,pal.light,diff*0.35);
+  }
+  ctx.beginPath();
+  fc.p.forEach((p,i)=>{const q=proj(p.x,p.y,p.z); i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);});
+  ctx.closePath();
+  ctx.fillStyle=rgb(col);
+  ctx.fill();
+  ctx.strokeStyle=rgb(col);
+  ctx.lineWidth=0.35;
+  ctx.stroke();
+ }
+ // eyes
+ const eyeOpen=opt.eye==null?1:opt.eye;
+ for(const side of [1,-1]){
+  const f=frameAt(0.2);
+  const rl=f.pr[1];
+  const ex=f.st.x+f.sx*side*rl*0.93, ey=f.st.y+5.5, ez=f.st.z+f.sz*side*rl*0.93;
+  // facing factor
+  const nx=f.sx*side, nz=f.sz*side;
+  if(nz< -0.15) continue;
+  const q=proj(ex,ey,ez);
+  const vis=w3clamp((nz+0.15)/0.5,0,1);
+  ctx.save();
+  ctx.translate(q[0],q[1]);
+  ctx.scale(q[3]*Math.max(0.25,Math.abs(nz)*0.6+0.4),q[3]);
+  ctx.globalAlpha=vis;
+  ctx.beginPath();ctx.ellipse(0,0,5.2,6*eyeOpen,0,0,Math.PI*2);ctx.fillStyle="#f7faf3";ctx.fill();ctx.strokeStyle="#20343a";ctx.lineWidth=1;ctx.stroke();
+  ctx.beginPath();ctx.ellipse(-0.8,0.2,3.2,4.4*eyeOpen,0,0,Math.PI*2);ctx.fillStyle="#0b0e14";ctx.fill();
+  if(eyeOpen>0.4){ctx.beginPath();ctx.arc(-1.8,-1.6,1.35,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();}
+  ctx.restore();
+ }
+
+ // mouth and throat grooves on the visible side
+ for(const side of [1,-1]){
+  const f=frameAt(0.08);
+  const nx=f.sx*side, nz=f.sz*side;
+  if(nz<0.05) continue;
+  ctx.save();
+  ctx.strokeStyle="rgba(20,36,43,"+(0.85*Math.min(1,nz+0.3)).toFixed(3)+")";
+  ctx.lineWidth=1.5; ctx.lineCap="round";
+  ctx.beginPath();
+  for(let k=0;k<=8;k++){
+   const s=0.02+k*0.028;
+   const fr=frameAt(s);
+   const pr=fr.pr;
+   const ang=Math.PI*0.62;
+   const sideAmt=Math.sin(ang)*pr[1]*0.98*side;
+   const up=-Math.cos(ang)*pr[0];
+   const X=fr.st.x+fr.sx*sideAmt, Y=fr.st.y+up+2.2, Z=fr.st.z+fr.sz*sideAmt;
+   const q=proj(X,Y,Z);
+   k?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);
+  }
+  ctx.stroke();
+  ctx.restore();
+ }
+ // occasional small bubble clusters from the blowhole or mouth
+ if(opt.bubbles && opt.cluster){
+  const cl=opt.cluster;
+  const age=opt.time-cl.start;
+  if(age>=0 && age<cl.life){
+   const f=frameAt(cl.fromMouth?0.06:0.30);
+   const ox=cl.fromMouth ? f.st.x+f.fx*(-8) : f.st.x;
+   const oy=cl.fromMouth ? f.st.y+4 : f.st.y-f.pr[0]*0.9;
+   const oz=f.st.z;
+   for(const b of cl.items){
+    const t=age-b.delay;
+    if(t<0 || t>b.life) continue;
+    const u=t/b.life;
+    const rise=t*(10+b.speed);
+    const wob=Math.sin(t*3.1+b.ph)* (1.2+u*1.6);
+    const q=proj(ox+b.dx+wob, oy-rise, oz+b.dz);
+    const r=(b.r*(1+u*0.45))*q[3];
+    const alpha=(u<0.12?u/0.12:1)*(1-smoothFade(u))*0.42;
+    ctx.beginPath();
+    ctx.arc(q[0],q[1],Math.max(0.6,r),0,Math.PI*2);
+    ctx.fillStyle="rgba(214,240,255,"+(alpha*0.35).toFixed(3)+")";
+    ctx.fill();
+    ctx.strokeStyle="rgba(186,230,253,"+alpha.toFixed(3)+")";
+    ctx.lineWidth=0.8;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(q[0]-r*0.28,q[1]-r*0.32,Math.max(0.3,r*0.28),0,Math.PI*2);
+    ctx.fillStyle="rgba(255,255,255,"+(alpha*0.7).toFixed(3)+")";
+    ctx.fill();
+   }
+  }
+ }
+ // blowhole position for the spout overlay
+ {
+  const f=frameAt(0.30);
+  const q=proj(f.st.x, f.st.y-f.pr[0]*0.95, f.st.z);
+  opt.blow=[(pad+q[0]*scale), (pad+q[1]*scale)];
+ }
+ ctx.restore();
+}
 
   function drawWhale(sc, g, now, rm) {
     let w=sc.swim;
@@ -1243,58 +1557,41 @@
     w.prevY=y;
     setStyle(sc.whale,"transform","translate3d("+x.toFixed(2)+"px,"+y.toFixed(2)+"px,0) rotate("+w.tilt.toFixed(2)+"deg)");
     setStyle(sc.whale,"opacity","1");
-    const facing=w.face>=0?1:-1;
-    const turnWidth=1-.40*roll;
-    setStyle(e.bob,"transform","scaleX("+(-facing*turnWidth).toFixed(3)+")"+
-      (turning?" scaleY("+(1+.10*roll).toFixed(3)+")":""));
+    setStyle(e.bob,"transform","none");
     drawWhaleSpray(sc,g,w,ww,rm);
 
-    const ph=rm?0:w.phase;
-    const a=rm?0:Math.sin(ph)*1.5, c=rm?0:Math.sin(ph-.8)*3.2, d=rm?0:Math.sin(ph-1.5)*5.0;
-    const n=v=>v.toFixed(2);
-    attr(e.body,"d","M11 53 C9 "+n(36-2*roll)+" 26 "+n(23-3*roll)+" 52 "+n(23-3*roll)+" C77 "+n(22-3*roll)+" 96 "+n(34+a)+" 120 "+n(48+d)+
-      " Q126 "+n(53+d)+" 120 "+n(58+d)+" C99 "+n(68+c)+" 76 "+n(77+a+4*roll)+" 50 "+n(75+4*roll)+" C27 "+n(74+4*roll)+" 12 "+n(67+3*roll)+" 11 53Z");
-    attr(e.belly,"d","M13 "+n(57-5*roll)+" C25 "+n(61-12*roll)+" 39 "+n(61-14*roll)+" 53 "+n(58-14*roll)+" C72 "+n(55-12*roll)+" 91 "+n(56+a-7*roll)+" 112 "+n(57+c)+
-      " C91 "+n(70+c)+" 72 "+n(77+a+4*roll)+" 49 "+n(75+4*roll)+" C28 "+n(74+4*roll)+" 15 "+n(67+3*roll)+" 13 "+n(57-5*roll)+"Z");
-    attr(e.grooves,"d","M18 62 C38 67 66 "+n(63+a)+" 96 "+n(59+c)+
-      " M23 67 C43 72 70 "+n(68+a)+" 99 "+n(62+c)+" M33 72 C51 75 72 "+n(71+a)+" 88 "+n(66+c));
-    attr(e.shine,"d","M23 "+n(31-3*roll)+" C33 "+n(25-3*roll)+" 47 "+n(25-3*roll)+" 57 "+n(27-2*roll));
-    attr(e.grooves,"transform","translate(0 "+n(-6*roll)+")");
-    const frontOpacity=turning?ease((tp-.20)/.23)*(1-ease((tp-.57)/.23)):0;
-    attr(e.front,"opacity",frontOpacity.toFixed(3));
-    attr(e.side,"opacity",frontOpacity>=.999?"0":"1");
-    attr(e.belly,"fill",roll>.15?"#f7f6e9":"url(#ol-wh-"+sc.name+"-belly)");
-    attr(e.bodyShade,"cx",(.32+.35*roll).toFixed(3));
-    attr(e.bodyShade,"cy",(.22+.15*roll).toFixed(3));
-    if(turning){
-      // Cancel the side-view mirroring for the frontal view, which has its own perspective.
-      const local=-facing;
-      const perspective=w.turnFrom*(1-2*tp);
-      const centerShift=-12*perspective;
-      attr(e.front,"transform","translate(80 0) scale("+(local/turnWidth).toFixed(3)+" 1) translate("+n(-80+centerShift*.35)+" 0)");
-      attr(e.frontEyes,"transform","translate("+n(perspective*8)+" 0)");
-      attr(e.frontTail,"transform","translate(80 33) rotate("+n(-perspective*30+Math.sin(tp*Math.PI*2)*12)+") translate(-80 -33)");
-      attr(e.frontL,"transform","translate(43 54) rotate("+n(-perspective*24+Math.sin(w.phase)*10)+") scale("+n(1-.18*perspective)+" 1) translate(-43 -54)");
-      attr(e.frontR,"transform","translate(117 54) rotate("+n(-perspective*24-Math.sin(w.phase)*10)+") scale("+n(1+.18*perspective)+" 1) translate(-117 -54)");
-    }
-    attr(e.dorsal,"transform","translate(0 "+n(a)+")");
-    const bank=turning?Math.sin(tp*Math.PI*2)*roll:0;
-    attr(e.tail,"transform","translate(119 "+n(53+d-4*roll)+") rotate("+n((rm?0:Math.sin(ph-1.9)*17)-28*roll+18*bank)+") scale(.82 "+n(.82+.25*roll)+")");
-    attr(e.pec,"transform","translate(61 "+n(57+a*.4-5*roll)+") rotate("+n((rm?-8:Math.sin(ph*.85+1.1)*20-5)-38*roll+22*bank)+") scale("+n(1+.15*roll)+" "+n(1+.12*roll)+")");
-    attr(e.far,"transform","translate(66 "+n(44+8*roll)+") rotate("+n((rm?0:-Math.sin(ph*.85+1.1)*13)+45*roll)+") translate(-66 -44)");
-    attr(e.pec,"opacity",n(1-.25*roll));
-    const eye=w.blink>0 && !rm?.12+.88*Math.abs(w.blink/.22*2-1):1;
-    attr(e.eye,"transform","scale(1 "+n(eye)+")");
-
-    e.bubbles.forEach((bubble,i)=>{
-      const cycle=((w.time+i*.85)%7.5);
-      const on=!rm && cycle<3.2;
-      attr(bubble,"opacity",on?n(Math.sin(Math.PI*cycle/3.2)*.7):"0");
-      if(on){
-        attr(bubble,"cx",n(18-i*2+Math.sin(cycle*2+i)*3));
-        attr(bubble,"cy",n(49-cycle*11));
+    if(!rm){
+      if(!w.clusterNext) w.clusterNext=w.time+rand(6,11);
+      if(w.time>=w.clusterNext){
+        const items=[];
+        const n=3+Math.floor(Math.random()*3);
+        for(let i=0;i<n;i++) items.push({delay:i*rand(0.08,0.22),life:rand(2.2,3.4),speed:rand(0.4,1.6),ph:rand(0,6),dx:rand(-2.5,2.5),dz:rand(-1.5,1.5),r:rand(0.7,1.6)});
+        w.cluster={start:w.time,life:4.2,fromMouth:Math.random()<0.45,items};
+        w.clusterNext=w.time+rand(8,15);
       }
-    });
+    }
+    const ph=rm?0:w.phase;
+    const eye=w.blink>0 && !rm?.12+.88*Math.abs(w.blink/.22*2-1):1;
+    const cv=e.cv, padCss=Math.round(ww*0.28);
+    const cssW=ww+padCss*2, cssH=wh+padCss*2;
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    if(cv.width!==Math.round(cssW*dpr) || cv.height!==Math.round(cssH*dpr)){
+      cv.width=Math.round(cssW*dpr); cv.height=Math.round(cssH*dpr);
+      cv.style.width=cssW+"px"; cv.style.height=cssH+"px";
+      cv.style.left=(-padCss)+"px"; cv.style.top=(-padCss)+"px";
+    }
+    const ctx=cv.getContext("2d");
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,cssW,cssH);
+    const opt={w:ww,h:wh,pad:padCss,mood:whaleMood,phase:ph,turn:turning?1:0,tp:tp,
+      turnFrom:turning?w.turnFrom:(w.face>=0?1:-1),face:w.face,eye:eye,bubbles:!rm,time:w.time,blow:null,cluster:w.cluster||null};
+    drawWhale3D(ctx,opt);
+    if(opt.blow){
+      const br=cv.getBoundingClientRect();
+      const kx=br.width/cssW, ky=br.height/cssH;
+      w.blow={x:(br.left+opt.blow[0]*kx-g.sr.left)/g.sx-sc.rootEl.clientLeft,
+              y:(br.top+opt.blow[1]*ky-g.sr.top)/g.sy-sc.rootEl.clientTop};
+    }
   }
 
   function update(d, positions, renderCoin, mode) {
