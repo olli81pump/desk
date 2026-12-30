@@ -134,3 +134,21 @@
 .sb-hero #dayv.ol-chart-check{
   box-shadow:0 0 0 1.5px rgba(56,189,248,.65),0 0 16px rgba(56,189,248,.55),inset 0 0 12px rgba(56,189,248,.16);
 }
+
+/* Tages-PnL: restore the original left alignment on desktop and phone. */
+.sb-hero #dayv{
+  align-items:stretch;
+  text-align:left;
+}
+.sb-hero #dayv .dvtop{
+  align-self:stretch;
+  width:100%;
+  margin-left:0;
+  margin-right:auto;
+  justify-content:flex-start;
+  text-align:left;
+}
+.sb-hero #dayv .dvpnl{
+  justify-content:flex-start;
+  text-align:left;
+}
