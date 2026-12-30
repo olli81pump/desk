@@ -234,7 +234,7 @@
   }
 
   function heldMap(sc) {
-    const count = Math.min(4, pos.length);
+    const count = Math.min(3, pos.length);
     return HOLD_MAP[sc.name][count];
   }
   function plan(sc, activeArm) {
@@ -279,7 +279,7 @@
   }
 
   function armAngles(sc, g) {
-    const held = sc.spatial ? HOLD_MAP.shift[Math.min(4, pos.length)] : heldMap(sc), n = held.length;
+    const held = sc.spatial ? HOLD_MAP.shift[Math.min(3, pos.length)] : heldMap(sc), n = held.length;
     const angles = Array(8).fill(0);
     if (!n) {
       for (let i = 0; i < 8; i++) angles[i] = 194 - i * (208 / 7);
@@ -391,6 +391,7 @@
     const candidates = [];
     for (const sc of scenes) {
       if (!visible(sc) || !sc.visible || !sc.items) continue;
+      if(pos.length>3)continue;
       for (const it of sc.items) if (it.x != null) candidates.push({ sc, key: it.key });
     }
     if (!candidates.length) { scheduleSlip(now); return; }
@@ -602,12 +603,15 @@
   }
 
   function syncHeld(sc) {
-    const shown = pos.length > 4 ? pos.slice(0, 3) : pos;
-    const overflow = pos.length > 4 ? pos.slice(3) : [];
+    const shown = pos.length > 6 ? pos.slice(0, 5) : pos;
+    const overflow = pos.length > 6 ? pos.slice(5) : [];
     const items = shown.map((p) => ({ p, key: String(p.id != null ? p.id : p.market), more: false }));
     if (overflow.length) items.push({ p: { market: "+" + overflow.length, pnl_usd: overflow.reduce((a, p) => a + Number(p.pnl_usd || 0), 0) }, key: "overflow", more: true, rest: overflow });
     const sig = JSON.stringify(items.map((it) => [it.key, it.p.market, it.p.logo || ""]));
-    if (sig !== sc.sig) {
+    if (sig !== sc.sig || sc.resetCoins) {
+      const previous = new Map((sc.resetCoins ? [] : sc.items || []).map((it) => [it.key, it]));
+      sc.resetCoins=false;
+      sc.coinSwap=null;
       sc.sig = sig;
       sc.held.innerHTML = "";
       sc.arms.innerHTML = "";
@@ -618,8 +622,14 @@
           '<span class="ol-pos-label">' + esc(it.more ? "" : sym(it.p.market)) + '</span></div>';
         sc.held.appendChild(b);
         const arm = makeArm(); sc.arms.appendChild(arm);
-        return Object.assign(it, { b, arm });
+        const old=previous.get(it.key);
+        return Object.assign(it,{b,arm,
+          hold:old&&old.hold!=null?old.hold:-1,
+          floatSlot:old&&old.floatSlot!=null?old.floatSlot:-1,
+          coinSince:old?old.coinSince||0:0,
+          coinPhase:Math.random()*Math.PI*2});
       });
+      reconcileCoins(sc);
     }
     if (sc.name === "shift") {
       const has = items.length ? "1" : "0";
@@ -685,6 +695,315 @@
   }
 
   let lastDraw = -1000;
+  // Up to six position coins: three distinct holding arms, the remaining coins drift freely.
+  function reconcileCoins(sc){
+    const items=sc.items||[];
+    if(items.length<3){
+      for(const it of items){it.hold=-1;it.floatSlot=-1;setStyle(it.arm,"display","");}
+      return;
+    }
+    const used=[false,false,false],floats=[false,false,false];
+    for(const it of items){
+      if(it.hold>=0&&it.hold<3&&!used[it.hold])used[it.hold]=true;
+      else it.hold=-1;
+    }
+    for(const it of items){
+      if(it.hold>=0)continue;
+      const free=used.indexOf(false);
+      if(free>=0){it.hold=free;used[free]=true;it.coinSince=sc.coinClock||0;}
+    }
+    for(const it of items){
+      if(it.hold>=0){it.floatSlot=-1;continue;}
+      if(it.floatSlot>=0&&it.floatSlot<items.length-3&&!floats[it.floatSlot])floats[it.floatSlot]=true;
+      else it.floatSlot=-1;
+    }
+    for(const it of items){
+      if(it.hold<0&&it.floatSlot<0){
+        const free=floats.indexOf(false);
+        it.floatSlot=free;floats[free]=true;
+      }
+    }
+  }
+
+  function coinLayout(sc,g,now,bs){
+    const floating=sc.items.length-3;
+    let geometryCache=sc.coinObstacles;
+    const key=[g.W,g.H].join(":");
+    if(!geometryCache||geometryCache.key!==key||now-geometryCache.at>1000){
+      let L=0,R=g.W,T=0,B=g.H;
+      const obstacles=[];
+      const rect=e=>{
+        const r=e.getBoundingClientRect();
+        return {l:(r.left-g.sr.left)/g.sx-sc.rootEl.clientLeft,t:(r.top-g.sr.top)/g.sy-sc.rootEl.clientTop,
+          r:(r.right-g.sr.left)/g.sx-sc.rootEl.clientLeft,b:(r.bottom-g.sr.top)/g.sy-sc.rootEl.clientTop};
+      };
+      if(sc.name==="octo"){
+        const a=sc.rootEl.querySelector("#odArena");
+        if(a){const q=rect(a);L=q.l;R=q.r;T=q.t;B=q.b;}
+      }else{
+        for(const e of sc.rootEl.querySelectorAll(".kb-hotb")){
+          const q=rect(e);
+          if(q.r<=q.l)continue;
+          if(g.W>=520){
+            if((q.l+q.r)/2<g.W/2)L=Math.max(L,q.r+4);
+            else R=Math.min(R,q.l-4);
+          }else obstacles.push(q);
+        }
+      }
+      geometryCache=sc.coinObstacles={key,at:now,L,R,T,B,obstacles};
+    }
+    const {L,R,T,B,obstacles}=geometryCache;
+    const padX=Math.max(bs/2+5,23),padY=bs/2+4;
+    const left=L+padX,right=Math.max(left,R-padX);
+    const top=T+padY,bottom=Math.max(top,B-bs/2-(sc.name==="octo"?58:16));
+    const W=right-left,H=bottom-top;
+    let held,floats;
+    if(sc.name==="octo"){
+      const spread=Math.min(125,W*.39);
+      held=[
+        [g.cx-spread,g.cy+g.w*.83],
+        [g.cx,g.cy+g.w*1.22],
+        [g.cx+spread,g.cy+g.w*.83]
+      ];
+      floats=[
+        [g.cx-Math.min(165,W*.43),g.cy-g.w*.48],
+        [g.cx+Math.min(165,W*.43),g.cy-g.w*.48],
+        [g.cx,Math.max(top,g.cy-g.w*1.22)]
+      ];
+    }else if(g.W<520){
+      held=[
+        [g.cx-72,g.cy+g.w*.98],
+        [g.cx,g.cy+g.w*1.55],
+        [g.cx+72,g.cy+g.w*.98]
+      ];
+      floats=[
+        [left+12,top+H*.28],
+        [right-5,top+H*.28],
+        [left+12,bottom-H*.18]
+      ];
+    }else{
+      held=[
+        [g.cx-105,g.cy+g.w*.78],
+        [g.cx,g.cy+g.w*1.23],
+        [g.cx+105,g.cy+g.w*.78]
+      ];
+      const leftRoom=Math.max(0,g.cx-left),rightRoom=Math.max(0,right-g.cx);
+      // Place free coins farther from the head and spread them across the available water.
+      floats=[
+        [left+Math.max(8,leftRoom*.18),top+H*.20],
+        [right-5,top+H*.03],
+        [left+Math.max(8,leftRoom*.22),bottom-H*.02]
+      ];
+    }
+    floats=floats.slice(0,floating);
+    const pts=held.concat(floats).map((v,i)=>({x:clamp(v[0],left,right),y:clamp(v[1],top,bottom),held:i<3}));
+    const rx=g.w*.5+bs*.65+10,ry=g.h*.5+bs*.60+6;
+    for(let iter=0;iter<24;iter++){
+      for(const v of pts){
+        let dx=(v.x-g.cx)/rx,dy=(v.y-g.cy)/ry;
+        const d=Math.hypot(dx,dy);
+        if(d<1){
+          if(d<.001){dx=0;dy=1;}
+          const k=d<.001?1:1/d;
+          v.x=g.cx+dx*k*rx;v.y=g.cy+dy*k*ry;
+        }
+        for(const o of obstacles){
+          const l=o.l-bs/2-3,r=o.r+bs/2+3,t=o.t-bs/2-17,b=o.b+bs/2+3;
+          if(v.x>l&&v.x<r&&v.y>t&&v.y<b){
+            // Move vertically out of the top and bottom mobile mini-charts.
+            if((o.t+o.b)/2<(T+B)/2)v.y=b;else v.y=t;
+          }
+        }
+      }
+      for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++){
+        const a=pts[i],b=pts[j];
+        const sx=bs+23,sy=bs+22;
+        let dx=(b.x-a.x)/sx,dy=(b.y-a.y)/sy;
+        let d=Math.hypot(dx,dy);
+        if(d<1){
+          if(d<.001){dx=1;dy=0;d=1; }
+          const push=(1-Math.min(d,.999));
+          const len=Math.hypot(dx,dy)||1;
+          const wa=a.held&&!b.held?.15:!a.held&&b.held?.85:.5;
+          const vx=dx/len*sx*push,vy=dy/len*sy*push;
+          a.x-=vx*wa;a.y-=vy*wa;
+          b.x+=vx*(1-wa);b.y+=vy*(1-wa);
+        }
+      }
+      for(const v of pts){v.x=clamp(v.x,left,right);v.y=clamp(v.y,top,bottom);}
+    }
+    const result={held:pts.slice(0,3).map(v=>[v.x,v.y]),floats:pts.slice(3).map(v=>[v.x,v.y]),left,right,top,bottom};
+    sc.coinLayout=result;
+    return result;
+  }
+
+  function coinArc(g,a,b,u,bend=0){
+    if(u<=0)return a.slice();
+    if(u>=1)return b.slice();
+    const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;
+    let x=lerp(a[0],b[0],u),y=lerp(a[1],b[1],u);
+    x+=-dy/len*Math.sin(Math.PI*u)*bend;
+    y+=dx/len*Math.sin(Math.PI*u)*bend;
+    // Route the moving arm and coin around the head instead of across its face.
+    const rx=g.w*.65,ry=g.h*.65;
+    const ex=(x-g.cx)/rx,ey=(y-g.cy)/ry,d=Math.hypot(ex,ey);
+    if(d<1){
+      let nx=ex,ny=ey;
+      if(d<.01){nx=0;ny=1;}
+      else{nx/=d;ny/=d;}
+      x=g.cx+nx*rx;y=g.cy+ny*ry;
+    }
+    return [x,y];
+  }
+
+  function drawFloatingCoins(sc,g,now,rm,bs){
+    const items=sc.items,mapping=heldMap(sc);
+    if(sc.coinClock==null)sc.coinClock=0;
+    const dt=sc.coinLast==null?0:clamp(now-sc.coinLast,0,100);
+    sc.coinLast=now;
+    if(!rm)sc.coinClock+=dt;
+    const clock=sc.coinClock;
+    if(sc.coinNext==null)sc.coinNext=clock+rand(8000,15000);
+    // Initialize assignments for scenes mounted before this state existed.
+    if(items.filter(it=>it.hold>=0).length!==3)reconcileCoins(sc);
+    const layout=coinLayout(sc,g,now,bs);
+    const bound=p=>[clamp(p[0],layout.left,layout.right),clamp(p[1],layout.top,layout.bottom)];
+    const t=rm?0:clock/1000;
+    const heldPoint=j=>{
+      const p0=layout.held[j],arm=mapping[j],m=motion(sc,arm,now);
+      return bound([p0[0]+(rm?0:Math.sin(t*.9+j*2.1)*2.8+m.sway*1.8),
+        p0[1]+(rm?0:Math.cos(t*1.13+j*1.7)*2.5)]);
+    };
+    const floatPoint=(it,j=it.floatSlot)=>{
+      const p0=layout.floats[j]||layout.held[0],ph=j*2.3+.7;
+      return bound([p0[0]+Math.sin(t*.61+ph)*6+Math.sin(t*1.07+ph*2)*2,
+        p0[1]+Math.cos(t*.83+ph)*4]);
+    };
+
+    if(rm){sc.coinSwap=null;}
+    if(!rm&&!sc.coinSwap&&items.length>3&&clock>=sc.coinNext){
+      if(active){sc.coinNext=clock+1000;}
+      else{
+        let best=null;
+        for(const old of items.filter(it=>it.hold>=0)){
+          for(const target of items.filter(it=>it.hold<0)){
+            const a=heldPoint(old.hold),b=floatPoint(target);
+            const score=Math.hypot(a[0]-b[0],a[1]-b[1])*.45
+              -(clock-old.coinSince)*.006-(clock-target.coinSince)*.008
+              +(old.key===sc.coinLastReleased?80:0)+Math.random()*12;
+            if(!best||score<best.score)best={old,target,score};
+          }
+        }
+        if(best){
+          const old=best.old,target=best.target,j=old.hold,f=target.floatSlot;
+          sc.coinSwap={old,target,j,f,start:clock,phase:"release",
+            from:[ (old.x??heldPoint(j)[0])-g.cx,(old.y??heldPoint(j)[1])-g.cy ]};
+          sc.coinNext=clock+rand(8000,15000);
+          sc.coinSwaps=(sc.coinSwaps||0)+1;
+          old.hold=-1;old.floatSlot=f;old.coinSince=clock;
+          target.hold=j;target.floatSlot=-1;target.coinSince=clock;
+          sc.coinLastReleased=old.key;
+        }
+      }
+    }
+
+    const states=new Map();
+    for(const it of items){
+      const held=it.hold>=0;
+      const p0=held?heldPoint(it.hold):floatPoint(it);
+      states.set(it,{coin:p0,arm:p0,j:it.hold,loose:!held,state:held?"held":"floating"});
+    }
+    let sw=sc.coinSwap;
+    if(sw){
+      const elapsed=clock-sw.start;
+      const from=[g.cx+sw.from[0],g.cy+sw.from[1]];
+      const home=heldPoint(sw.j),target=floatPoint(sw.target,sw.f);
+      const dx=from[0]-g.cx,dy=from[1]-g.cy,dl=Math.hypot(dx,dy)||1;
+      const away=bound([from[0]+dx/dl*22,from[1]+dy/dl*22-5]);
+      let released;
+      if(elapsed<1000){
+        released=[lerp(from[0],away[0],smooth(elapsed/1000)),lerp(from[1],away[1],smooth(elapsed/1000))];
+      }else released=coinArc(g,away,target,smooth((elapsed-1000)/3000),24);
+
+      let arm,caught;
+      const targetNow=floatPoint(sw.target,sw.f);
+      if(elapsed<850){
+        sw.phase="release";
+        const u=smooth(elapsed/850);
+        arm=[lerp(from[0],g.cx,.18*u),lerp(from[1],g.cy,.18*u)];
+        caught=targetNow;
+      }else if(elapsed<2350){
+        sw.phase="reach";
+        const u=smooth((elapsed-850)/1500);
+        const start=[lerp(from[0],g.cx,.18),lerp(from[1],g.cy,.18)];
+        arm=coinArc(g,start,targetNow,u,-12);
+        caught=targetNow;
+      }else if(elapsed<2650){
+        sw.phase="grab";arm=targetNow;caught=targetNow;
+      }else{
+        sw.phase="return";
+        const u=smooth((elapsed-2650)/1550);
+        arm=caught=coinArc(g,targetNow,home,u,-8);
+      }
+      states.set(sw.old,{coin:bound(released),arm:null,j:-1,loose:true,state:"released"});
+      states.set(sw.target,{coin:bound(caught),arm:bound(arm),j:sw.j,loose:elapsed<2350,
+        state:elapsed<2350?"floating":"held"});
+      if(elapsed>=4200){sc.coinSwap=null;}
+    }
+
+    for(const it of items){
+      const st=states.get(it);
+      let [coinX,coinY]=st.coin;
+      let ax=st.arm?st.arm[0]:coinX,ay=st.arm?st.arm[1]:coinY;
+      let loose=st.loose,tilt=0;
+      if(items.length===3){
+        const sl=slipOffsets(sc,it,g,coinX,coinY,now,rm);
+        if(sl){
+          [coinX,coinY]=bound([coinX+sl.coinX,coinY+sl.coinY]);
+          [ax,ay]=bound([ax+sl.armX,ay+sl.armY]);
+          loose=sl.separation>.12;tilt=sl.tilt;
+        }
+      }
+      it.x=coinX;it.y=coinY;
+      const base=st.j>=0?layout.held[st.j]:(layout.floats[it.floatSlot]||st.coin);
+      it.baseX=base[0];it.baseY=base[1];
+      const state=st.state;
+      if(it.b.dataset.coinState!==state)it.b.dataset.coinState=state;
+      if(it.b.classList.contains("ol-slipped")!==loose)it.b.classList.toggle("ol-slipped",loose);
+      setStyle(it.b,"width",bs+"px");setStyle(it.b,"height",bs+"px");
+      const ph=it.coinPhase||0;
+      tilt+=rm?0:Math.sin(t*.8+ph)*(st.j>=0?2:5);
+      setStyle(it.b,"transform","translate3d("+(coinX-bs/2).toFixed(2)+"px,"+(coinY-bs/2).toFixed(2)+"px,0) rotate("+tilt.toFixed(2)+"deg)");
+      if(st.j<0){
+        setStyle(it.arm,"display","none");
+        it.arm.removeAttribute("data-arm");
+        continue;
+      }
+      setStyle(it.arm,"display","");
+      const j=st.j,armIndex=mapping[j],m=motion(sc,armIndex,now);
+      const side=j===0?-1:j===2?1:(ax<g.cx-4?-1:1);
+      const hb=layout.held[j];
+      const rootAngle=Math.atan2(hb[1]-g.cy,hb[0]-g.cx);
+      const x0=g.cx+Math.cos(rootAngle)*g.w*.30;
+      const y0=g.cy+Math.sin(rootAngle)*g.w*.30;
+      const scale=g.w/88,curl=m.curl;
+      const gripping=sw&&sw.target===it&&clock-sw.start<2350;
+      const open=gripping?8*Math.sin(Math.PI*clamp((clock-sw.start)/2350,0,1)):0;
+      // Approach the upper side gently, keeping the grasping tip beside the coin.
+      const endX=ax+side*bs*(.30+.08*curl)+side*open;
+      const endY=ay+bs*(.36-.04*curl);
+      it.tipX=ax;it.tipY=ay;
+      attr(it.arm,"data-arm",armIndex);
+      const bending=sw&&sw.target===it?10*Math.sin(Math.PI*clamp((clock-sw.start)/4200,0,1)):0;
+      it.arm.draw(x0,y0,
+        lerp(x0,ax,.27)+side*(5+15*curl+bending)-m.sway*3,
+        lerp(y0,ay,.48)+(15+15*curl)*Math.min(1.3,scale),
+        ax-side*(22-4*curl),ay+bs*(.65+.40*curl)+bending,
+        endX,endY,13*clamp(scale,.85,1.35),
+        rm?null:{sec:m.wave,ph:m.ph,amp:sc.name==="octo"?4:g.W<520?2.8:4.2});
+    }
+  }
+
   function draw(now) {
     lastDraw = now;
     raf = 0;
@@ -713,7 +1032,8 @@
       const n = sc.items.length;
       const bs = sc.name === "octo" ? 32 : small ? 27 : 30;
       const mapping = heldMap(sc);
-      sc.items.forEach((it, i) => {
+      if(n>=3)drawFloatingCoins(sc,g,now,rm,bs);
+      else sc.items.forEach((it, i) => {
         const f = n === 1 ? 0 : (i / (n - 1)) * 2 - 1;
         const base = heldBase(sc, g, n, i);
         let x = base[0], y = base[1];
@@ -1383,37 +1703,12 @@ function drawWhale3D(ctx, opt){
   ctx.stroke();
   ctx.restore();
  }
- // occasional small bubble clusters from the blowhole or mouth
- if(opt.bubbles && opt.cluster){
-  const cl=opt.cluster;
-  const age=opt.time-cl.start;
-  if(age>=0 && age<cl.life){
-   const f=frameAt(cl.fromMouth?0.06:0.30);
-   const ox=cl.fromMouth ? f.st.x+f.fx*(-8) : f.st.x;
-   const oy=cl.fromMouth ? f.st.y+4 : f.st.y-f.pr[0]*0.9;
-   const oz=f.st.z;
-   for(const b of cl.items){
-    const t=age-b.delay;
-    if(t<0 || t>b.life) continue;
-    const u=t/b.life;
-    const rise=t*(10+b.speed);
-    const wob=Math.sin(t*3.1+b.ph)* (1.2+u*1.6);
-    const q=proj(ox+b.dx+wob, oy-rise, oz+b.dz);
-    const r=(b.r*(1+u*0.45))*q[3];
-    const alpha=(u<0.12?u/0.12:1)*(1-smoothFade(u))*0.42;
-    ctx.beginPath();
-    ctx.arc(q[0],q[1],Math.max(0.6,r),0,Math.PI*2);
-    ctx.fillStyle="rgba(214,240,255,"+(alpha*0.35).toFixed(3)+")";
-    ctx.fill();
-    ctx.strokeStyle="rgba(186,230,253,"+alpha.toFixed(3)+")";
-    ctx.lineWidth=0.8;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(q[0]-r*0.28,q[1]-r*0.32,Math.max(0.3,r*0.28),0,Math.PI*2);
-    ctx.fillStyle="rgba(255,255,255,"+(alpha*0.7).toFixed(3)+")";
-    ctx.fill();
-   }
-  }
+ // mouth position for releasing bubbles into the surrounding water
+ {
+  const f=frameAt(0.04);
+  const side=f.sz>=0?1:-1;
+  const q=proj(f.st.x-f.fx*2+f.sx*side*f.pr[1]*.55,f.st.y+3,f.st.z+f.sz*side*f.pr[1]*.55);
+  opt.mouth=[pad+q[0]*scale,pad+q[1]*scale];
  }
  // blowhole position for the spout overlay
  {
@@ -1423,6 +1718,171 @@ function drawWhale3D(ctx, opt){
  }
  ctx.restore();
 }
+
+  let bubbleSprite=null;
+  function getBubbleSprite(){
+    if(bubbleSprite)return bubbleSprite;
+    const c=document.createElement("canvas");
+    c.width=c.height=96;
+    const x=c.getContext("2d");
+    x.translate(48,48);
+    const r=43;
+    const body=x.createRadialGradient(-12,-14,3,0,0,r);
+    body.addColorStop(0,"rgba(151,211,224,.09)");
+    body.addColorStop(.60,"rgba(105,184,207,.14)");
+    body.addColorStop(.84,"rgba(139,207,224,.30)");
+    body.addColorStop(.95,"rgba(197,237,246,.48)");
+    body.addColorStop(1,"rgba(224,248,255,.15)");
+    x.fillStyle=body;x.beginPath();x.arc(0,0,r,0,Math.PI*2);x.fill();
+
+    // Thin bright rim, darker refraction just inside the lower-right edge.
+    x.lineWidth=4.5;
+    x.strokeStyle="rgba(3,25,36,.65)";
+    x.beginPath();x.arc(0,0,r-5,-.15,Math.PI*.78);x.stroke();
+    x.lineWidth=4;
+    x.strokeStyle="rgba(7,39,53,.35)";
+    x.beginPath();x.arc(0,0,r-5,Math.PI*.85,Math.PI*1.45);x.stroke();
+
+    const rim=x.createLinearGradient(-r,-r,r,r);
+    rim.addColorStop(0,"rgba(239,252,255,.98)");
+    rim.addColorStop(.42,"rgba(151,216,232,.74)");
+    rim.addColorStop(.75,"rgba(192,236,244,.88)");
+    rim.addColorStop(1,"rgba(231,250,255,.95)");
+    x.strokeStyle=rim;x.lineWidth=4.5;
+    x.beginPath();x.arc(0,0,r-1,0,Math.PI*2);x.stroke();
+
+    x.lineCap="round";
+    x.strokeStyle="rgba(255,255,255,.65)";x.lineWidth=3;
+    x.beginPath();x.arc(0,0,r-10,Math.PI*.12,Math.PI*.38);x.stroke();
+
+    x.save();
+    x.translate(-15,-17);x.rotate(-.65);
+    x.fillStyle="rgba(255,255,255,.96)";
+    x.beginPath();x.ellipse(0,0,11,5.8,0,0,Math.PI*2);x.fill();
+    x.restore();
+    x.fillStyle="rgba(239,252,255,.62)";
+    x.beginPath();x.arc(18,22,4.2,0,Math.PI*2);x.fill();
+    bubbleSprite=c;
+    return c;
+  }
+
+  function drawWhaleBubbles(sc,g,w,ww,b,dt,rm){
+    if(!sc.bubbleCanvas||sc.bubbleCanvas.parentNode!==sc.whaleLayer){
+      sc.bubbleCanvas=document.createElement("canvas");
+      sc.bubbleCanvas.className="ol-whale-bubbles";
+      sc.bubbleCanvas.setAttribute("aria-hidden","true");
+      sc.whaleLayer.appendChild(sc.bubbleCanvas);
+      w.bubbleItems=[];w.bubbleQueue=[];sc.bubbleRegion=null;
+    }
+    const cv=sc.bubbleCanvas;
+    if(rm){
+      w.bubbleItems=[];w.bubbleQueue=[];
+      setStyle(cv,"display","none");
+      return;
+    }
+    if(w.clusterNext==null)w.clusterNext=w.time+rand(1.5,3);
+    const surface=sc.name==="octo"?Math.max(0,b.top-2):1;
+    // Fixed on-screen sizes keep every burst readable on a phone.
+    const k=1/clamp(Math.min(g.sx,g.sy),.35,1.5);
+    if(w.time>=w.clusterNext){
+      const count=6+Math.floor(Math.random()*3);
+      // Every burst has a mixed set of clearly visible bubbles.
+      const sizes=["medium","large","small","medium",Math.random()<.6?"large":"medium","small","medium","small"];
+      const fromMouth=Math.random()<.45;
+      const drift=[-.15,.8,-.9,.25,-.45,1.15,-1.2,.55];
+      let delay=0;
+      for(let i=0;i<count;i++){
+        const kind=sizes[i];
+        const r=kind==="large"?rand(8.5,9.8):kind==="medium"?rand(5.8,6.9):rand(3.7,4.5);
+        w.bubbleQueue.push({at:w.time+delay,r:r*k,k,kind,fromMouth,
+          dx:rand(-2,2)*k,dy:rand(-1,1)*k,ph:rand(0,Math.PI*2),freq:rand(3.2,4.6),
+          spread:(drift[i]+rand(-.2,.2))*k});
+        delay+=rand(.12,.23);
+      }
+      w.clusterNext=w.time+rand(4.5,7);
+    }
+    for(let i=0;i<w.bubbleQueue.length;){
+      const q=w.bubbleQueue[i];
+      if(w.time<q.at){i++;continue;}
+      w.bubbleQueue.splice(i,1);
+      const origin=q.fromMouth?w.mouth:w.blow;
+      if(!origin||origin.y<surface+q.r*1.2)continue;
+      if(w.bubbleItems.length>=14)w.bubbleItems.shift();
+      const speed=q.kind==="large"?32:q.kind==="medium"?26:20;
+      w.bubbleItems.push(Object.assign(q,{x:origin.x+q.dx,y:origin.y+q.dy,birth:w.time,
+        speed:speed*q.k*rand(.92,1.08),pop:null}));
+    }
+    const items=w.bubbleItems;
+    if(!items.length){setStyle(cv,"display","none");return;}
+    const width=Math.max(1,g.W),height=Math.max(1,g.H);
+    // Render only around the active bubbles, not the entire secondary dashboard.
+    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+    for(const q of items){
+      const x=q.drawX??q.x,m=(q.r*1.8+18*q.k);
+      minX=Math.min(minX,q.x-m,x-m);maxX=Math.max(maxX,q.x+m,x+m);
+      minY=Math.min(minY,q.y-m);maxY=Math.max(maxY,q.y+m);
+      if(q.pop!=null){minY=Math.min(minY,surface-m);maxY=Math.max(maxY,surface+m);}
+    }
+    let region=sc.bubbleRegion;
+    const dpr=Math.min(window.devicePixelRatio||1,2)*Math.min(1,Math.max(.35,g.sx,g.sy));
+    if(!region||minX<region.x||minY<region.y||maxX>region.x+region.w||maxY>region.y+region.h||
+       region.w*region.h>Math.max(1,(maxX-minX)*(maxY-minY))*5){
+      const pad=48*k;
+      const x=Math.floor(minX-pad),y=Math.floor(minY-pad*1.5);
+      region=sc.bubbleRegion={x:x,y:y,
+        w:Math.ceil((maxX-minX+pad*2)/64)*64,
+        h:Math.ceil((maxY-minY+pad*3)/64)*64};
+      cv.style.left=region.x+"px";cv.style.top=region.y+"px";
+    }
+    const bw=Math.max(1,Math.round(region.w*dpr)),bh=Math.max(1,Math.round(region.h*dpr));
+    if(cv.width!==bw||cv.height!==bh){
+      cv.width=bw;cv.height=bh;
+    }
+    setStyle(cv,"width",region.w+"px");
+    setStyle(cv,"height",region.h+"px");
+    setStyle(cv,"display","block");
+    const ctx=cv.getContext("2d");
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,region.w,region.h);
+    ctx.transform(1,0,0,1,-region.x,-region.y);
+    ctx.globalAlpha=1;
+    const sprite=getBubbleSprite();
+    for(let i=items.length-1;i>=0;i--){
+      const q=items[i],t=w.time-q.birth;
+      if(q.pop==null){
+        q.y-=(q.speed+Math.min(t,6)*1.4*q.k)*dt;
+        if(q.y-q.r<=surface+1){q.y=surface+1+q.r*.4;q.pop=w.time;}
+      }
+      const grow=1+Math.min(t,6)*.045;
+      const emerge=ease(t/.18);
+      const r=q.r*grow*(.4+.6*emerge);
+      if(q.pop!=null){
+        const u=(w.time-q.pop)/.32;
+        if(u>=1){items.splice(i,1);continue;}
+        ctx.strokeStyle="rgba(204,240,255,"+(.8*(1-u)).toFixed(3)+")";
+        ctx.lineWidth=1.1*q.k;
+        ctx.beginPath();
+        ctx.ellipse(q.drawX??q.x,surface+2,r*(1+u*.65),Math.max(.5,r*.65*(1-u)),0,0,Math.PI*2);
+        ctx.stroke();
+        continue;
+      }
+      if(t>14){items.splice(i,1);continue;}
+      const large=q.kind!=="small";
+      const wave=Math.sin(t*q.freq+q.ph)-Math.sin(q.ph);
+      const amp=(q.kind==="large"?4.5:q.kind==="medium"?2.4:0)*q.k;
+      let x=q.x+q.spread*17*ease(t/1.5)+wave*amp*Math.min(1,t*1.5);
+      x=clamp(x,r+2,Math.max(r+2,width-r-2));
+      q.drawX=x;
+      const osc=large?Math.sin(t*q.freq*2+q.ph):0;
+      const flatten=q.kind==="large"?.09:q.kind==="medium"?.045:0;
+      const sx=(1+osc*flatten),sy=(1-osc*flatten);
+      ctx.globalAlpha=Math.min(1,t/.10+.25);
+      const extent=r*48/43;
+      ctx.drawImage(sprite,x-extent*sx,q.y-extent*sy,extent*2*sx,extent*2*sy);
+      ctx.globalAlpha=1;
+    }
+    if(!items.length)setStyle(cv,"display","none");
+  }
 
   function drawWhale(sc, g, now, rm) {
     let w=sc.swim;
@@ -1442,6 +1902,8 @@ function drawWhale3D(ctx, opt){
     if(rm){
       if(w.surface){w.surface=null;w.spoutAt=w.time+rand(30,90);}
       hideSpray(sc);
+      if(sc.bubbleCanvas)setStyle(sc.bubbleCanvas,"display","none");
+      w.bubbleItems=[];w.bubbleQueue=[];
       if(w.stillKey===stillKey)return;
       w.stillKey=stillKey;
       w.tilt=0;
@@ -1560,16 +2022,6 @@ function drawWhale3D(ctx, opt){
     setStyle(e.bob,"transform","none");
     drawWhaleSpray(sc,g,w,ww,rm);
 
-    if(!rm){
-      if(!w.clusterNext) w.clusterNext=w.time+rand(6,11);
-      if(w.time>=w.clusterNext){
-        const items=[];
-        const n=3+Math.floor(Math.random()*3);
-        for(let i=0;i<n;i++) items.push({delay:i*rand(0.08,0.22),life:rand(2.2,3.4),speed:rand(0.4,1.6),ph:rand(0,6),dx:rand(-2.5,2.5),dz:rand(-1.5,1.5),r:rand(0.7,1.6)});
-        w.cluster={start:w.time,life:4.2,fromMouth:Math.random()<0.45,items};
-        w.clusterNext=w.time+rand(8,15);
-      }
-    }
     const ph=rm?0:w.phase;
     const eye=w.blink>0 && !rm?.12+.88*Math.abs(w.blink/.22*2-1):1;
     const cv=e.cv, padCss=Math.round(ww*0.28);
@@ -1584,14 +2036,17 @@ function drawWhale3D(ctx, opt){
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,cssW,cssH);
     const opt={w:ww,h:wh,pad:padCss,mood:whaleMood,phase:ph,turn:turning?1:0,tp:tp,
-      turnFrom:turning?w.turnFrom:(w.face>=0?1:-1),face:w.face,eye:eye,bubbles:!rm,time:w.time,blow:null,cluster:w.cluster||null};
+      turnFrom:turning?w.turnFrom:(w.face>=0?1:-1),face:w.face,eye:eye,time:w.time,blow:null,mouth:null};
     drawWhale3D(ctx,opt);
     if(opt.blow){
       const br=cv.getBoundingClientRect();
       const kx=br.width/cssW, ky=br.height/cssH;
       w.blow={x:(br.left+opt.blow[0]*kx-g.sr.left)/g.sx-sc.rootEl.clientLeft,
               y:(br.top+opt.blow[1]*ky-g.sr.top)/g.sy-sc.rootEl.clientTop};
+      if(opt.mouth)w.mouth={x:(br.left+opt.mouth[0]*kx-g.sr.left)/g.sx-sc.rootEl.clientLeft,
+              y:(br.top+opt.mouth[1]*ky-g.sr.top)/g.sy-sc.rootEl.clientTop};
     }
+    drawWhaleBubbles(sc,g,w,ww,b,dt,rm);
   }
 
   function update(d, positions, renderCoin, mode) {
@@ -1601,7 +2056,7 @@ function drawWhale3D(ctx, opt){
     const switched = currentMode !== null && currentMode !== mode;
     if (switched) {
       queue = []; active = null; wakeUntil = 0; slip = null;
-      scenes.forEach(clearEvent);
+      scenes.forEach(sc=>{clearEvent(sc);sc.resetCoins=true;sc.coinSwap=null;});
     }
     currentMode = mode; data = d; coinFn = renderCoin || coinFn;
     pos = arr(positions).filter((p) => p && !p.virtual && !p.shadow &&
@@ -1785,7 +2240,7 @@ function drawWhale3D(ctx, opt){
       const g = { cx, cy, w: size, W };
       const proxy = { name: "octo", spatial: true };
       const spatial = armAngles(proxy, g);
-      const shiftHeld = HOLD_MAP.shift[Math.min(4, pos.length)];
+      const shiftHeld = HOLD_MAP.shift[Math.min(3, pos.length)];
       const octoHeld = heldMap(sc);
       const result = Array(8);
       const freeOcto = [2, 0, 4, 6, 7, 1, 3, 5].filter((i) => !octoHeld.includes(i));
