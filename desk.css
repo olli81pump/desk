@@ -706,3 +706,64 @@ tr.kb-row-focus.m-near>td:first-child{box-shadow:inset 2px 0 0 #f59e0b}
   .ap-pnl{grid-column:2;grid-row:1;font-size:9.5px;line-height:12px}
   .ap-spark{grid-column:1/3;grid-row:2;height:11px}
 }
+
+/* GB-200 v136: distinguish paper/real money, trend progress, shadow scoreboard, position range */
+.hdr{grid-template-columns:auto 1fr auto}
+.tp-prog{justify-self:center;align-self:center;display:flex;align-items:center;gap:6px;min-width:0;font-size:11px;color:var(--txt);white-space:nowrap}
+.tp-prog[hidden],.real-hl[hidden],.sf-card[hidden]{display:none!important}
+.tp-bar{display:block;width:54px;height:3px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;flex:none}
+.tp-bar i{display:block;height:100%;background:var(--cy)}
+.tp-lane{font-size:9.5px;color:var(--mut);border:1px solid var(--line2);border-radius:99px;padding:1px 5px}
+.tp-prog.due .tp-lane{color:var(--org);border-color:var(--org)}
+.hval{display:flex;align-items:baseline;gap:8px;min-width:0}
+.real-hl{display:inline-flex;flex-direction:column;font-size:9.5px;line-height:1.15;color:var(--mut);white-space:nowrap;border-left:1px solid var(--line2);padding-left:8px}
+.real-hl b.num,.real-hl b{font-size:11px;font-weight:600;color:#b4b8c0;line-height:1.2;letter-spacing:0}
+.paper-tag{font-style:normal;font-size:8px;letter-spacing:.04em;color:var(--cy);border:1px solid rgba(58,209,230,.35);border-radius:4px;padding:0 3px;margin-left:2px}
+.hrow.paper-view .big #payroll{white-space:nowrap}
+.hrow.paper-view .big .lbl,.hrow.paper-view .eq .lbl{color:#8fb8c2}
+@media(max-width:560px){
+ .hdr{grid-template-columns:1fr auto;row-gap:3px}
+ .tp-prog{grid-column:1/3;grid-row:2;justify-self:start;height:15px;font-size:10.5px}
+ .hrow.paper-view .big .lbl,.hrow.paper-view .eq .lbl{letter-spacing:.02em;font-size:10px}
+ .real-hl{border-left:0;padding-left:0}
+ .hval{gap:5px}
+}
+.ap-cell{min-width:0}
+.ap-r{position:relative;height:5px;margin:1px 9px 0}
+.ap-r-line,.ap-r-fill{position:absolute;left:0;top:2px;height:1px}
+.ap-r-line{right:0;background:rgba(255,255,255,.16)}
+.ap-r-fill{opacity:.75}
+.ap-r-entry{position:absolute;top:0;width:1px;height:5px;background:#eef0f3;opacity:.8;transform:translateX(-.5px)}
+.ap-r-dot{position:absolute;top:.5px;width:4px;height:4px;border-radius:50%;transform:translateX(-50%)}
+.sf-card{margin-top:10px;margin-bottom:10px;padding:7px 10px}
+.sf-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:5px;font-size:10.5px;color:var(--mut)}
+.sf-head>b{font-size:12px;color:var(--txt)}
+.sf-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.sf-item{min-width:0;display:flex;flex-direction:column;gap:1px;padding:4px 7px;border-radius:7px;border:1px solid var(--line);background:rgba(10,14,22,.6);font-size:10.5px;line-height:1.3}
+.sf-item>span,.sf-item>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sf-name{font-size:11px;color:var(--txt)}
+.sf-n,.sf-d{color:var(--mut)}
+.sf-item.help{border-color:rgba(47,212,107,.4);background:rgba(47,212,107,.06)}
+.sf-item.hurt{border-color:rgba(255,77,61,.4);background:rgba(255,77,61,.06)}
+.sf-item.help .sf-v{color:var(--grn)}
+.sf-item.hurt .sf-v{color:var(--red)}
+@media(max-width:560px){
+ .sf-card{margin-top:6px;margin-bottom:6px;padding:6px 7px}
+ .sf-grid{grid-template-columns:1fr;gap:3px}
+ .sf-item{display:grid;grid-template-columns:86px minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:auto auto;column-gap:6px;row-gap:0;align-items:center;padding:3px 6px;font-size:9.5px}
+ .sf-name{grid-column:1;grid-row:1/3;font-size:10px}
+ .sf-n{grid-column:2;grid-row:1}
+ .sf-d{grid-column:2;grid-row:2}
+ .sf-v{grid-column:3;grid-row:1/3;text-align:right;font-size:10px}
+}
+
+.real-hl{flex-direction:row;align-items:baseline;gap:4px}
+.ap-r-dot{width:5px;height:5px;top:0}
+@media(max-width:560px){
+ .hdr{grid-template-columns:1fr auto;row-gap:1px}
+ .tp-prog{height:13px}
+ .hrow.paper-view>.big,.hrow.paper-view>.eq{min-width:0}
+ .hrow.paper-view .hval{flex-wrap:wrap;row-gap:0;align-items:center}
+ .sf-head{gap:2px 5px}
+ .sf-item{grid-template-columns:78px minmax(0,1fr) minmax(0,1.2fr);padding:2px 5px}
+}

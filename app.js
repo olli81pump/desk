@@ -210,10 +210,11 @@
     $("#app").innerHTML = `
     <div class="hdr">
       <div><div class="brand"><span class="logo">${LOGO}</span><span>olli81</span><span class="sub">Hyperliquid Desk</span></div></div>
+      <div class="tp-prog" id="trendProg" hidden></div>
       <div class="clock num" id="clock">--:--:--<small>Europe/Berlin</small></div>
     </div>
     <div class="hrow">
-      <div class="big"><div class="lbl" id="balLabel">Balance 24/7</div><b class="num" id="payroll">–</b></div>
+      <div class="big"><div class="lbl" id="balLabel">Balance 24/7</div><div class="hval"><b class="num" id="payroll">–</b><span class="real-hl num" id="realCash" hidden></span></div></div>
       <div class="eq"><div class="lbl" id="eqLabel">Equity</div><b class="num" id="eqlive">–</b><span class="d num" id="eqd"></span></div>
       <div class="stats" id="stats"></div>
     </div>
@@ -227,6 +228,7 @@
       <div id="kbScanFeed" class="kb-scan-feed" hidden aria-hidden="true"></div>
       <div class="tw" id="sb"></div><div class="sbfoot" id="sbfoot"></div>
     </div>
+    <div class="card sf-card" id="shadowScore" hidden></div>
     <div class="g2">
       <div class="card ch">
         <div class="chh"><div class="sym" id="symh"></div><div class="box" id="bxp"><span>Price</span><b class="num">–</b></div><div class="box" id="bxc"><span>1H change</span><b class="num">–</b></div>
@@ -745,12 +747,14 @@
     const blocked = sigS.filter((s) => s.verdict === "skip").length;
     const heads = (d.wire || []).filter((w) => (w.seen || w.ts) >= s0).length;
     // header
-    if ($("#balLabel")) $("#balLabel").textContent = "Hyperliquid Cash";
-    if ($("#eqLabel")) $("#eqLabel").textContent = "Equity (" + viewMode + ")";
+    const paperView = viewMode !== "LIVE";
+    if ($("#balLabel")) $("#balLabel").textContent = paperView ? "Cash (Trockenlauf)" : "Hyperliquid Cash";
+    if ($("#eqLabel")) $("#eqLabel").textContent = paperView ? "Equity (Trockenlauf)" : "Equity (" + viewMode + ")";
+    const hrow = $(".hrow"); if (hrow) hrow.classList.toggle("paper-view", paperView);
     tween($("#payroll"), realizedEq, usd); /* GB-153: no green/red flash at the top */
     tween($("#eqlive"), eqLive, usd); setHTML($("#eqd"), `<span class="${cls(openPnl)}">${susd(openPnl)}</span>`);
     const nightPnl = st.reduce((a, c) => a + Number(c.pnl_usd || 0), 0) + openPnl;
-    setHTML($("#stats"), [["24/7 P&L", `<span class="${cls(nightPnl)}">${susd(nightPnl)}</span>`], ["Win rate", st.length ? Math.round(100 * wins / st.length) + "%" : "–"],
+    setHTML($("#stats"), [["24/7 P&L" + (paperView ? ' <i class="paper-tag">PAPER</i>' : ""), `<span class="${cls(nightPnl)}">${susd(nightPnl)}</span>`], ["Win rate", st.length ? Math.round(100 * wins / st.length) + "%" : "–"],
       ["Trades", st.length], ["Open", `<span class="${pos.length ? "org" : ""}">${pos.length}</span>`], ["Blocked", `<span class="${blocked ? "neg" : ""}">${blocked}</span>`], ["Headlines", heads]]
       .map(([a, b]) => `<div class="stat"><span>${a}</span><b class="num">${b}</b></div>`).join(""));
     /* GB-153: top stats row no longer flashes green/red */
@@ -773,8 +777,86 @@
     if (r.red && r.red.red) pills.push(`<span class="pill bad">RED: ${esc((r.red.why || []).join(", "))} · halbes Risiko</span>`);
     if (r.halted) pills.push(`<span class="pill bad">Halt: ${esc(r.halted)}</span>`); if (r.stopped) pills.push(`<span class="pill warn">STOP</span>`); if (r.killed) pills.push(`<span class="pill bad">KILL</span>`);
     setHTML($("#pills"), pills.join(""));
+    renderInsight(d, viewMode);
     renderActivity(d); renderActivityPositions(pos); renderBoard(d, pos, st, s0, s1, now); renderChartHead(d, pos); renderRight(d); renderMinis(d, r); renderRisk(d, r); renderPositions(d, pos, eqLive, openPnl, r); renderGrid(st, d); renderStrategies(d); renderTicker();
     drawMarks();
+  }
+
+  // GB-200: original stop -> TP1; works for long and short because it is directional
+  function activityRangeBar(p, col) {
+    const num = (x) => x == null || x === "" ? NaN : Number(x);
+    const stop = Number.isFinite(num(p.stop0)) && num(p.stop0) > 0 ? num(p.stop0) : num(p.stop);
+    const tp = num(p.tp1), entry = num(p.entry), mark = num(p.mark);
+    if (![stop, tp, entry, mark].every(Number.isFinite) || tp === stop) return '<div class="ap-r empty" aria-hidden="true"></div>';
+    const at = (x) => Math.max(0, Math.min(100, (x - stop) / (tp - stop) * 100));
+    const risk = Math.abs(entry - stop);
+    const rr = risk > 0 ? (mark - entry) * (p.side === "long" ? 1 : -1) / risk : 0;
+    const sideCol = p.side === "long" ? "#4ade80" : "#fb7185";
+    const title = "Start-Stop " + stop + " · Entry " + entry + " · Aktuell " + mark + " · TP1 " + tp + " · " + (rr >= 0 ? "+" : "") + rr.toFixed(2) + "R";
+    return '<div class="ap-r" title="' + esc(title) + '"><span class="ap-r-line"></span>' +
+      '<span class="ap-r-fill" style="width:' + at(mark).toFixed(1) + '%;background:' + sideCol + '"></span>' +
+      '<span class="ap-r-entry" style="left:' + at(entry).toFixed(1) + '%"></span>' +
+      '<span class="ap-r-dot" style="left:' + at(mark).toFixed(1) + '%;background:' + sideCol + '"></span></div>';
+  }
+
+  // GB-200: evaluation progress and aggregate shadow-filter scoreboard
+  function renderInsight(d, mode) {
+    const ins = d.insight, paper = mode !== "LIVE";
+    const prog = $("#trendProg"), board = $("#shadowScore"), real = $("#realCash");
+    if (real) {
+      real.hidden = !paper;
+      if (paper) setHTML(real, '<span>Echt HL</span><b>' + (ins && ins.real_cash != null ? esc(usd(ins.real_cash)) : "–") + '</b>');
+    }
+    if (!ins || (ins.lane === "LIVE") !== (mode === "LIVE")) {
+      if (prog) prog.hidden = true;
+      if (board) board.hidden = true;
+      return;
+    }
+    const pr = ins.progress || {}, n = Number(pr.closed || 0), goal = Number(pr.goal || 20), due = n >= goal;
+    if (prog) {
+      prog.hidden = false;
+      prog.classList.toggle("due", due);
+      prog.title = "Geschlossene echte Trend-Trades (" + ins.lane + ") seit 29.12.2026, 11:14 Uhr";
+      setHTML(prog, '<span class="tp-txt">Trend-Trade ' + n + ' von ' + goal + '</span>' +
+        '<span class="tp-bar"><i style="width:' + Math.min(100, n / goal * 100).toFixed(1) + '%"></i></span>' +
+        '<span class="tp-lane">' + (due ? "Auswertung fällig" : esc(ins.lane || mode)) + '</span>');
+    }
+    if (!board) return;
+    const fs = Array.isArray(ins.filters) ? ins.filters : [];
+    if (!fs.length) { board.hidden = true; return; }
+    const rfmt = (x) => (Number(x) >= 0 ? "+" : "") + Number(x || 0).toFixed(2) + "R";
+    const cells = fs.map((f) => {
+      const has = Number(f.closed || 0) + (f.name === "max_open" ? Number(f.open || 0) : 0);
+      let tone = !has ? "" : Number(f.usd) < 0 ? "help" : Number(f.usd) > 0 ? "hurt" : "";
+      let top;
+      if (f.name === "maker_fill") top = esc(f.n) + " verpasst · " + esc(f.measured || 0) + " gem.";
+      else top = esc(f.n) + " " + (f.name === "max_open" ? "verpasst" : Number(f.n) === 1 ? "Signal" : "Signale");
+      let detail = '<span class="' + (Number(f.losers) ? 'pos' : '') + '">' + esc(f.losers) + ' Verlust</span> · <span class="' + (Number(f.winners) ? 'neg' : '') + '">' + esc(f.winners) + ' Gewinn</span>';
+      let result = has ? rfmt(f.r) + " · " + susd(f.usd) : "noch keine Trades";
+      if (f.name === "max_open") {
+        detail = esc(f.closed) + " geschl. · " + esc(f.open || 0) + " offen";
+        result = "Summe " + rfmt(f.r) + " · " + susd(f.usd);
+      } else if (f.name === "maker_fill" && !has && Number(f.measured || 0) > 0) {
+        detail = "Maker-Ersparnis";
+        result = rfmt(f.saved_r) + " · " + susd(f.saved_usd);
+        tone = Number(f.saved_usd) > 0 ? "help" : Number(f.saved_usd) < 0 ? "hurt" : "";
+      }
+      const name = f.name === "max_open" ? "max-open" : f.name;
+      const title = name +
+        (f.name === "max_open" ? ": virtuelle verpasste Trades (max. offene Positionen)" :
+         f.name === "maker_fill" ? ": Trades, die ein Maker-Einstieg ohne Fallback verpasst hätte. Maker-Ersparnis der gefüllten Einstiege: " + rfmt(f.saved_r) + " / " + susd(f.saved_usd) :
+         ": hätte " + f.n + " Signale blockiert") +
+        "\nBlockierte Verlierer: " + f.losers + " (" + rfmt(f.loss_r) + ", " + susd(f.loss_usd) + ")" +
+        "\nBlockierte Gewinner: " + f.winners + " (" + rfmt(f.win_r) + ", " + susd(f.win_usd) + ")" +
+        (f.open ? "\nNoch offen: " + f.open : "");
+      return '<div class="sf-item ' + tone + '" title="' + esc(title) + '"><b class="sf-name">' + esc(name) + '</b>' +
+        '<span class="sf-n">' + top + '</span><span class="sf-d">' + detail + '</span><b class="sf-v num">' + esc(result) + '</b></div>';
+    }).join("");
+    const since = String(ins.since || "").split("-");
+    const sinceTxt = since.length === 3 ? since[2] + "." + since[1] + "." : "";
+    board.hidden = false;
+    setHTML(board, '<div class="sf-head"><b>Shadow-Filter</b><span>' + esc(ins.lane) + (sinceTxt ? " · ab " + esc(sinceTxt) : "") +
+      ' · nur Protokoll · <span class="pos">grün</span> hätte geholfen · <span class="neg">rot</span> hätte geschadet</span></div><div class="sf-grid">' + cells + '</div>');
   }
 
   // GB-199: tiny cards for up to 3 real open positions, always one row of 3
@@ -793,10 +875,10 @@
       const m = String(p.market || ""), name = m.includes(":") ? m.split(":").slice(1).join(":") : m;
       const side = p.side === "long" ? "L" : "S";
       const title = m + " " + (p.side === "long" ? "Long" : "Short") + " · " + susd(pnl);
-      return '<div class="ap-card ' + (p.side === "long" ? "long" : "short") + '" title="' + esc(title) + '">' +
+      return '<div class="ap-cell"><div class="ap-card ' + (p.side === "long" ? "long" : "short") + '" title="' + esc(title) + '">' +
         '<span class="ap-top"><b class="ap-name">' + esc(name) + '</b><i>' + side + '</i></span>' +
         '<svg class="ap-spark" viewBox="0 0 100 19" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" stroke="#80858f" stroke-opacity=".35" stroke-width=".7" vector-effect="non-scaling-stroke"/><polyline fill="none" stroke="' + col + '" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="' + pts + '"/></svg>' +
-        '<b class="ap-pnl ' + (up ? "pos" : "neg") + '">' + esc(susd(pnl)) + '</b></div>';
+        '<b class="ap-pnl ' + (up ? "pos" : "neg") + '">' + esc(susd(pnl)) + '</b></div>' + activityRangeBar(p, col) + '</div>';
     }).join("");
     el.hidden = false;
     if (el.__h !== html) { el.innerHTML = html; el.__h = html; }
