@@ -121,3 +121,16 @@
   border-color:rgba(56,189,248,.95);
   box-shadow:0 0 0 1.5px rgba(56,189,248,.65),0 0 16px rgba(56,189,248,.55),inset 0 0 12px rgba(56,189,248,.16);
 }
+
+/* Activity open positions: three mini-charts per row on desktop and phone. */
+#actPos.ap-grid:not([hidden]){
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  grid-template-rows:none!important;
+  grid-auto-flow:row!important;
+}
+
+/* Tages-PnL check: same brief glow, kept to the edges so the number stays readable. */
+.sb-hero #dayv.ol-chart-check{
+  box-shadow:0 0 0 1.5px rgba(56,189,248,.65),0 0 16px rgba(56,189,248,.55),inset 0 0 12px rgba(56,189,248,.16);
+}

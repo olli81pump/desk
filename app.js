@@ -917,7 +917,7 @@
       ' · nur Protokoll</span><span class="sf-legend">Bewertet die Sperre, nicht den Trade.</span></div><div class="sf-grid">' + cells + '</div>');
   }
 
-  // GB-199/205: tiny cards for up to 6 real open positions, always one row
+  // GB-199/205: tiny cards for up to 6 real open positions, three per row
   function renderActivityPositions(list) {
     const el = $("#actPos"); if (!el) return;
     const real = (list || []).filter((p) => p && !p.shadow && !(p.meta_d && p.meta_d.shadow) && (p.status == null || p.status === "open"))
@@ -938,7 +938,8 @@
         '<svg class="ap-spark" viewBox="0 0 100 19" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" stroke="#80858f" stroke-opacity=".35" stroke-width=".7" vector-effect="non-scaling-stroke"/><polyline fill="none" stroke="' + col + '" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="' + pts + '"/></svg>' +
         '<b class="ap-pnl ' + (up ? "pos" : "neg") + '">' + esc(susd(pnl)) + '</b></div>' + activityRangeBar(p, col) + '</div>';
     }).join("");
-    el.classList.toggle("ap-many", real.length > 3);
+    // Always three tiles per row, using the original three-column tile size.
+    el.classList.remove("ap-many");
     el.hidden = false;
     if (el.__h !== html) { el.innerHTML = html; el.__h = html; }
   }

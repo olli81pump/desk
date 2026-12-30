@@ -1455,7 +1455,8 @@
     if(!rm&&sc.reach&&sc.reach.active&&sc.reach.active.chart){
       const ca=sc.reach.active,card=chartCard(ca);
       if(card){
-        const b=card.getBoundingClientRect(),h=sc.headEl.getBoundingClientRect();
+        const look=ca.day?(card.querySelector("#daypnl")||card):card;
+        const b=look.getBoundingClientRect(),h=sc.headEl.getBoundingClientRect();
         const dx=b.left+b.width/2-(h.left+h.width/2),dy=b.top+b.height/2-(h.top+h.height/2);
         const l=Math.hypot(dx,dy)||1;
         const weight=ca.t<2.85?smooth(clamp(ca.t/.35,0,1)):1-smooth(clamp((ca.t-2.85)/1.35,0,1));
@@ -3031,12 +3032,54 @@ function drawWhale3D(ctx, opt){
       return b.width>0&&b.height>0;
     });
   }
+  function dayPnlCard(){
+    const e=document.querySelector(".sb-hero #dayv");
+    if(!e)return null;
+    const b=e.getBoundingClientRect();
+    return b.width>0&&b.height>0?e:null;
+  }
+  function inViewport(e){
+    const b=e.getBoundingClientRect();
+    return b.bottom>0&&b.top<window.innerHeight&&b.right>0&&b.left<window.innerWidth;
+  }
   function chartCard(a){
+    if(a.day)return dayPnlCard();
     const cards=chartCards();
     const named=cards.find(e=>{const n=e.querySelector(".ap-name");return n&&n.textContent===a.name;});
     return named||null;
   }
+  // Touch the lower part of the Tages-PnL card so the number remains readable.
+  function dayPnlPoint(a,card){
+    const b=card.getBoundingClientRect(),m=a.map,boundary=m.boundary;
+    const loss=card.querySelector(".dvloss"),content=card.querySelector(".dvtop");
+    const l=loss&&loss.getBoundingClientRect(),c=content&&content.getBoundingClientRect();
+    let x,y,nx=0,ny=1;
+    if(b.right<=boundary.left+4){
+      nx=1;ny=0;
+      x=c&&c.width?clamp(c.right+12,b.left+4,b.right-4):b.right-4;
+      y=l&&l.height?l.top+l.height*.5:b.top+b.height*.7;
+    }else{
+      x=b.left+b.width*.72;
+      y=b.bottom-3;
+    }
+    const t=a.t;
+    let contact=false;
+    if(t>=1.55&&t<2.85){
+      const u=(t-1.55)/1.3;
+      if(a.slide){
+        const slide=Math.sin(u*Math.PI*2-.2);
+        if(nx===0)x+=slide*Math.min(b.width*.18,42);
+        else y+=slide*Math.min(b.height*.08,10);
+      }else{
+        const away=Math.pow(Math.sin(u*Math.PI*2),2)*7;
+        x+=nx*away;y+=ny*away;
+      }
+      contact=true;
+    }
+    return {x,y,b,contact};
+  }
   function chartPoint(a,card){
+    if(a.day)return dayPnlPoint(a,card);
     const b=card.getBoundingClientRect();
     const m=a.map;
     let x=b.left+b.width*.5,y=b.top+b.height*.5,nx=0,ny=1;
@@ -3118,7 +3161,14 @@ function drawWhale3D(ctx, opt){
       const busy=sleeping||sc.event||sc.catching||document.hidden;
       const cards=chartCards();
       const candidates=Object.keys(r.candidates).map(i=>r.candidates[i]);
-      if(!busy&&cards.length&&candidates.length){
+      const day=dayPnlCard();
+      const dayAvailable=!!day&&inViewport(day)&&day.getBoundingClientRect().top>boundary.top-450&&day.getBoundingClientRect().bottom<boundary.bottom+450;
+      const chartsAvailable=cards.some(e=>{
+        const b=e.getBoundingClientRect();
+        return inViewport(e)&&b.top>boundary.top-450&&b.bottom<boundary.bottom+450;
+      });
+      const useDay=dayAvailable&&(!!r.lastCheckChart||!chartsAvailable);
+      if(!busy&&(cards.length||useDay)&&candidates.length){
         const order=[];
         for(let k=0;k<cards.length;k++)order.push(((r.chartCycle||0)+k)%cards.length);
         let index=order.find(k=>{
@@ -3126,8 +3176,9 @@ function drawWhale3D(ctx, opt){
           return b.bottom>0&&b.top<window.innerHeight&&b.right>0&&b.left<window.innerWidth&&
             b.top>boundary.top-450&&b.bottom<boundary.bottom+450;
         });
+        if(useDay)index=0;
         if(index!=null){
-          const card=cards[index],b=card.getBoundingClientRect();
+          const card=useDay?day:cards[index],b=card.getBoundingClientRect();
           const targetX=(b.left+b.width/2-cr.left)/m.sx;
           const used=r.chartUsed||(r.chartUsed={});
           const cycle=(r.chartCount||0);
@@ -3140,12 +3191,15 @@ function drawWhale3D(ctx, opt){
           // Least recently used free arm first; arms take turns.
           const chosen=candidates[0];
           const nameEl=card.querySelector(".ap-name");
-          const a={chart:true,i:chosen.i,index,name:nameEl?nameEl.textContent:"",t:0,
-            hx:chosen.hx,hy:chosen.hy,map:m,slide:cycle%2===1,amount:0,x:0,y:0};
+          const a={chart:true,day:useDay,i:chosen.i,index,name:useDay?"Tages-PnL":nameEl?nameEl.textContent:"",t:0,
+            hx:chosen.hx,hy:chosen.hy,map:m,slide:useDay?(r.dayCount||0)%2===1:((r.miniCount||0)%2===1),amount:0,x:0,y:0};
           const q=chartPoint(a,card);
           a.x=(q.x-cr.left)/m.sx;a.y=(q.y-cr.top)/m.sy;
           used[a.i]=cycle+1;
-          r.chartCount=cycle+1;r.chartCycle=(index+1)%cards.length;
+          r.chartCount=cycle+1;
+          if(useDay)r.dayCount=(r.dayCount||0)+1;
+          else{r.miniCount=(r.miniCount||0)+1;r.chartCycle=(index+1)%cards.length;}
+          r.lastCheckChart=!useDay;
           r.active=a;r.lastArm=a.i;r.drawn=now;
           r.chartNext=now+rand(10000,25000);
           r.next=Math.max(r.next,now+6500);
