@@ -1520,6 +1520,7 @@
     stepSonar(dt);
     stepVault(dt);
     stepArmsAndEyes(dt);
+    if (window.OctoLife && window.OctoLife.sync) window.OctoLife.sync();
     st.raf = requestAnimationFrame(frame); // v117: Octo Deck is an opt-in animation tab, keep moving even with Reduce Motion
   }
 

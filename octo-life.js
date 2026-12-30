@@ -1,4 +1,4 @@
-/* GB-202 v137: octopus moods and activity animations, driven only by published state. */
+/* GB-202 v138: octopus moods and activity animations, driven only by published state. */
 (function () {
   "use strict";
   const NS = "http://www.w3.org/2000/svg";
@@ -129,15 +129,20 @@
   }
 
   // Tapered dark ribbon matching the existing tentacles.
-  function ribbon(x0, y0, c1x, c1y, c2x, c2y, x3, y3, width) {
+  function ribbon(x0, y0, c1x, c1y, c2x, c2y, x3, y3, width, wave) {
     const pts = [], left = [], right = [], sucker = [];
     const N = 18;
     for (let i = 0; i <= N; i++) {
       const t = i / N, m = 1 - t;
-      pts.push([
-        m*m*m*x0 + 3*m*m*t*c1x + 3*m*t*t*c2x + t*t*t*x3,
-        m*m*m*y0 + 3*m*m*t*c1y + 3*m*t*t*c2y + t*t*t*y3
-      ]);
+      let px = m*m*m*x0 + 3*m*m*t*c1x + 3*m*t*t*c2x + t*t*t*x3;
+      let py = m*m*m*y0 + 3*m*m*t*c1y + 3*m*t*t*c2y + t*t*t*y3;
+      if (wave) {
+        const dx = x3-x0, dy = y3-y0, l = Math.hypot(dx,dy) || 1;
+        const env = Math.pow(Math.sin(Math.PI*t),2);
+        const off = env * wave.amp * (Math.sin(t*5.2-wave.sec*2.2+wave.ph) + .3*Math.sin(t*8.1-wave.sec*3.1+wave.ph*1.3));
+        px += -dy/l*off; py += dx/l*off;
+      }
+      pts.push([px,py]);
     }
     for (let i = 0; i <= N; i++) {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N, i + 1)];
@@ -170,16 +175,18 @@
     if (!root || !head) return false;
     if (sc.rootEl === root && sc.headEl === head && sc.layer && sc.layer.parentNode === root && sc.face && sc.face.parentNode === head) return true;
     if (sc.layer) sc.layer.remove();
+    if (sc.under) sc.under.remove();
     if (sc.face) sc.face.remove();
     if (sc.observer && sc.rootEl) sc.observer.disconnect();
+    sc.rendered = null;
     sc.rootEl = root; sc.headEl = head; sc.sig = null; sc.eventEl = null; sc.event = null;
     sc.face = svg("svg", { class: "ol-face", viewBox: "0 0 360 360", "aria-hidden": "true" });
     const id = "ol-face-" + sc.name;
     sc.face.innerHTML =
-      '<defs><clipPath id="' + id + '"><circle cx="180" cy="178" r="145"/></clipPath>' +
-      '<radialGradient id="' + id + '-shade" cx="32%" cy="25%" r="80%"><stop offset="0" stop-color="#fff" stop-opacity=".65"/><stop offset=".48" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#17202a" stop-opacity=".48"/></radialGradient></defs>' +
-      '<g clip-path="url(#' + id + ')">' +
-        '<g class="ol-tint"><circle cx="180" cy="178" r="146"/><circle cx="180" cy="178" r="146" fill="url(#' + id + '-shade)"/></g>' +
+      '<defs><radialGradient id="' + id + '-shade" cx="32%" cy="25%" r="80%"><stop offset="0" stop-color="#fff" stop-opacity=".65"/><stop offset=".48" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#17202a" stop-opacity=".48"/></radialGradient></defs>' +
+      '<g>' +
+        '<g class="ol-tint ol-tint-green"><circle cx="180" cy="178" r="144"/><circle cx="180" cy="178" r="144" fill="url(#' + id + '-shade)"/></g>' +
+        '<g class="ol-tint ol-tint-blue"><circle cx="180" cy="178" r="144"/><circle cx="180" cy="178" r="144" fill="url(#' + id + '-shade)"/></g>' +
         '<g class="ol-happy" fill="none" stroke="#0b0e14" stroke-width="17" stroke-linecap="round"><path d="M126 181 Q148 145 170 181"/><path d="M190 181 Q212 145 234 181"/></g>' +
         '<g class="ol-worried"><ellipse cx="148" cy="184" rx="15" ry="23" fill="#0b0e14"/><ellipse cx="212" cy="184" rx="15" ry="23" fill="#0b0e14"/>' +
           '<g fill="none" stroke="#0b0e14" stroke-width="12" stroke-linecap="round"><path d="M126 149 L166 132"/><path d="M194 132 L234 149"/></g></g>' +
@@ -190,21 +197,19 @@
 
     sc.layer = el("div", "ol-layer ol-" + sc.name);
     sc.layer.setAttribute("aria-hidden", "true");
+    // The actual head occludes tentacle roots. No animated clipping mask around the head.
+    sc.under = el("div", "ol-layer ol-under");
+    sc.under.setAttribute("aria-hidden", "true");
     sc.svg = svg("svg", { class: "ol-svg" });
-    const defs = svg("defs");
-    const clip = svg("clipPath", { id: "ol-clip-" + sc.name, clipPathUnits: "userSpaceOnUse" });
-    sc.clip = svg("path", { "clip-rule": "evenodd" });
-    clip.appendChild(sc.clip); defs.appendChild(clip); sc.svg.appendChild(defs);
-    sc.arms = svg("g", { "clip-path": "url(#ol-clip-" + sc.name + ")" });
+    sc.arms = svg("g", {});
     sc.svg.appendChild(sc.arms);
-    sc.layer.appendChild(sc.svg);
+    sc.under.appendChild(sc.svg);
     sc.held = el("div", "ol-held");
     sc.layer.appendChild(sc.held);
     sc.actions = svg("svg", { class: "ol-svg ol-actions" });
-    sc.layer.appendChild(sc.actions);
+    sc.under.appendChild(sc.actions);
     sc.actionArm = makeArm();
     sc.actions.appendChild(sc.actionArm);
-    sc.actionArm.setAttribute("clip-path", "url(#ol-clip-" + sc.name + ")");
     sc.actionArm.style.display = "none";
     sc.z = el("div", "ol-zzz", "<span>Z</span><span>z</span><span>z</span>");
     sc.layer.appendChild(sc.z);
@@ -219,6 +224,7 @@
       '</svg></div>');
     sc.whale.hidden = true;
     sc.layer.appendChild(sc.whale);
+    root.appendChild(sc.under);
     root.appendChild(sc.layer);
     if (window.IntersectionObserver) {
       sc.observer = new IntersectionObserver((entries) => { sc.visible = entries.some((e) => e.isIntersecting); }, { threshold: 0 });
@@ -301,15 +307,24 @@
     sc.eventEl = e; sc.event = active;
   }
 
+  function applyMood(sc) {
+    const expr = mood === "lock" ? "lock" : sleeping ? "sleep" : mood;
+    const key = mood + "|" + expr;
+    if (sc.rendered === key) return;
+    sc.rendered = key;
+    if (sc.headEl.dataset.olMood !== mood) sc.headEl.dataset.olMood = mood;
+    if (sc.headEl.dataset.olExpr !== expr) sc.headEl.dataset.olExpr = expr;
+  }
+
+  let lastDraw = -1000;
   function draw(now) {
+    lastDraw = now;
     raf = 0;
     if (!data || document.hidden) { schedule(); return; }
     const rm = reduced();
     for (const sc of scenes) {
       if (!mount(sc)) continue;
-      const expr = mood === "lock" ? "lock" : sleeping ? "sleep" : mood;
-      if (sc.headEl.dataset.olMood !== mood) sc.headEl.dataset.olMood = mood;
-      if (sc.headEl.dataset.olExpr !== expr) sc.headEl.dataset.olExpr = expr;
+      applyMood(sc);
       if (!visible(sc)) {
         if (sc.eventEl) clearEvent(sc);
         continue;
@@ -322,10 +337,6 @@
       const scale = size / 88;
       attr(sc.svg, "viewBox", "0 0 " + W + " " + H);
       attr(sc.actions, "viewBox", "0 0 " + W + " " + H);
-      const rx = g.w * .402, ry = g.h * .402, hx = g.x + g.w * .5, hy = g.y + g.h * (178 / 360);
-      attr(sc.clip, "d", "M-200 -200H" + (W+200) + "V" + (H+200) + "H-200Z M" + (hx+rx).toFixed(1) + " " + hy.toFixed(1) +
-        "a" + rx.toFixed(1) + " " + ry.toFixed(1) + " 0 1 0 " + (-2*rx).toFixed(1) + " 0a" + rx.toFixed(1) + " " + ry.toFixed(1) + " 0 1 0 " + (2*rx).toFixed(1) + " 0Z");
-
       const n = sc.items.length;
       const bs = sc.name === "octo" ? 32 : small ? 27 : 30;
       sc.items.forEach((it, i) => {
@@ -338,20 +349,29 @@
           y = cy + size * (sc.name === "octo" ? .88 : .83) - Math.abs(f) * (sc.name === "octo" ? 28 : 17);
           if (n === 2) y = cy + size * .68;
         }
-        if (!rm) y += Math.sin(now / 1100 + i * 1.7) * 1.6;
-        x = clamp(x, bs / 2 + 12, W - bs / 2 - 12);
-        y = clamp(y, bs / 2 + 4, H - bs / 2 - (sc.name === "shift" ? 29 : 10));
+        // Keep each arm on the same side even when its tip sways across the center.
+        const side = n === 1 ? 1 : f < -.01 ? -1 : f > .01 ? 1 : -1;
+        it.baseX = x; it.baseY = y;
+        const sec = now / 1000;
+        const ph = it.phase != null ? it.phase : (it.phase = (Array.from(String(it.key)).reduce((a,c) => (a * 31 + c.charCodeAt(0)) % 997, 7) / 997) * Math.PI * 2 + i * 1.7);
+        const amp = sc.name === "octo" ? 7.5 : small ? 5.5 : 8;
+        const swayX = rm ? 0 : amp * (.76 * Math.sin(sec * 1.65 + ph) + .24 * Math.sin(sec * 2.73 + ph * 1.4));
+        const swayY = rm ? 0 : amp * .72 * (.78 * Math.sin(sec * 1.65 + ph + .85) + .22 * Math.cos(sec * 2.37 + ph));
+        const curl = rm ? 0 : Math.sin(sec * 1.65 + ph - .65);
+        x = clamp(x + swayX, bs / 2 + 12, W - bs / 2 - 12);
+        y = clamp(y + swayY, bs / 2 + 4, H - bs / 2 - (sc.name === "shift" ? 29 : 10));
         it.x = x; it.y = y;
         setStyle(it.b, "width", bs + "px");
         setStyle(it.b, "height", bs + "px");
-        setStyle(it.b, "transform", "translate3d(" + (x-bs/2).toFixed(1) + "px," + (y-bs/2).toFixed(1) + "px,0)");
-        const side = x < cx ? -1 : 1;
+        setStyle(it.b, "transform", "translate3d(" + (x-bs/2).toFixed(2) + "px," + (y-bs/2).toFixed(2) + "px,0) rotate(" + (curl*3.5).toFixed(2) + "deg)");
         const x0 = cx + side * size * (.16 + .07 * Math.abs(f)), y0 = cy + size * .28;
-        const endX = x + side * bs * .35, endY = y + bs * .35;
+        const endX = x + side * bs * (.30 + .08 * curl);
+        const endY = y + bs * (.36 - .04 * curl);
         it.arm.draw(x0, y0,
-          lerp(x0, x, .25) + side * 5, Math.max(y0, y) + 25 * Math.min(1.3, scale),
-          x - side * 20, y + bs * .85,
-          endX, endY, 11 * clamp(scale, .85, 1.35));
+          lerp(x0, x, .25) + side * (5 + 5 * curl), Math.max(y0, y) + (25 + 5 * curl) * Math.min(1.3, scale),
+          x - side * (20 - 6 * curl), y + bs * (.85 + .10 * curl),
+          endX, endY, 11 * clamp(scale, .85, 1.35),
+          rm ? null : { sec, ph, amp: sc.name === "octo" ? 4 : small ? 2.8 : 4.2 });
       });
 
       setStyle(sc.z, "display", sleeping && mood !== "lock" ? "block" : "none");
@@ -437,15 +457,20 @@
   function schedule() {
     if (!raf && data && !document.hidden) raf = requestAnimationFrame(loop);
   }
-  let lastFrame = 0;
   function loop(now) {
-    // 30 fps is enough for lightweight overlays; keep iPhone work low.
-    if (now - lastFrame < (reduced() && !active ? 200 : 32)) {
+    const age = performance.now() - lastDraw;
+    if (age < (reduced() && !active ? 200 : 12)) {
       raf = requestAnimationFrame(loop);
       return;
     }
-    lastFrame = now;
     draw(performance.now());
+  }
+  function sync() {
+    if (!data || document.hidden) return;
+    const now = performance.now();
+    if (now - lastDraw < (reduced() && !active ? 180 : 10)) return;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    draw(now);
   }
 
   function avoidReadout(sc, g) {
@@ -458,13 +483,13 @@
       ro._olOrigin = { left, top };
     }
     const origin = ro._olOrigin || { left, top };
-    const obstacles = sc.items.map(it => ({x:it.x-20,y:it.y-17,w:40,h:45}));
+    const obstacles = sc.items.map(it => ({x:(it.baseX ?? it.x)-24,y:(it.baseY ?? it.y)-20,w:48,h:52}));
     obstacles.push({x:g.x+8,y:g.y+5,w:g.w-16,h:g.h-10});
     const overlap = (a,b) => Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
     const candidates = [origin];
     const xs = [origin.left, (g.W-rw)/2, Math.min(g.W-rw-8, Math.max(8,g.cx-rw/2))];
-    const bottomHeld = Math.max(...sc.items.map(it => it.y + 14)) + 16;
-    const topHeld = Math.min(...sc.items.map(it => it.y - 14));
+    const bottomHeld = Math.max(...sc.items.map(it => (it.baseY ?? it.y) + 14)) + 20;
+    const topHeld = Math.min(...sc.items.map(it => (it.baseY ?? it.y) - 14));
     const ys = [bottomHeld, bottomHeld+3, topHeld-rh-4, g.H-rh-5, g.H-rh-30, 6, origin.top];
     for (const y of ys) for (const x of xs) candidates.push({left:clamp(x,4,Math.max(4,g.W-rw-4)),top:clamp(y,2,Math.max(2,g.H-rh-2))});
     const hot = Array.from(sc.rootEl.querySelectorAll(".kb-hotb")).map(e => ({x:e.offsetLeft,y:e.offsetTop,w:e.offsetWidth,h:e.offsetHeight}));
@@ -475,7 +500,18 @@
       score += (Math.abs(c.left-origin.left)+Math.abs(c.top-origin.top))*1.5;
       if(score<bestScore){bestScore=score;best=c;}
     }
-    // Retain current placement unless another candidate is meaningfully better.
+    const now = performance.now();
+    if (ro._olBest && now - ro._olAt < 450) {
+      best = ro._olBest;
+    } else {
+      if (ro._olBest) {
+        const c = ro._olBest, box = {x:c.left,y:c.top,w:rw,h:rh};
+        const score = obstacles.reduce((a,o)=>a+overlap(box,o)*3,0)+hot.reduce((a,o)=>a+overlap(box,o)*2,0)
+          + (Math.abs(c.left-origin.left)+Math.abs(c.top-origin.top))*1.5;
+        if (c.left+rw <= g.W && c.top+rh <= g.H && score <= bestScore + 180) best = c;
+      }
+      ro._olBest = best; ro._olAt = now;
+    }
     if(best){
       ro.style.left=Math.round(best.left)+"px";
       ro.style.top=Math.round(best.top)+"px";
@@ -489,7 +525,7 @@
     if (sc.whale.hidden) sc.whale.hidden = false;
     if (sc.whale.dataset.mood !== whaleMood) sc.whale.dataset.mood = whaleMood;
     const t = clamp((now - whale.start) / 8500, 0, 1);
-    const ww = sc.name === "shift" && g.W < 520 ? 36 : 48;
+    const ww = sc.name === "shift" && g.W < 520 ? 44 : 56;
     setStyle(sc.whale, "width", ww + "px");
     setStyle(sc.whale, "height", (ww * 34 / 64).toFixed(1) + "px");
     const x = rm ? g.W * .5 - ww / 2 : lerp(g.W, -ww, t);
@@ -522,13 +558,28 @@
     setStyle(sc.whale, "opacity", overlap ? "0" : String(Math.max(0, fade).toFixed(2)));
   }
   function showWhale() {
-    if (!data || document.hidden) return;
-    const sc = pickScene();
-    if (sc) whale = { start: performance.now() };
+    if (!data || document.hidden) return false;
+    let sc = pickScene();
+    if (!sc) {
+      // Intersection observers can lag after mobile scrolling or returning from the background.
+      sc = scenes.find(s => {
+        if (!visible(s)) return false;
+        const target = s.name === "octo" ? s.rootEl.querySelector("#odArena") || s.rootEl : s.rootEl;
+        const r = target.getBoundingClientRect();
+        return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
+      });
+    }
+    if (!sc) return false;
+    whale = { start: performance.now(), scene: sc.name };
+    schedule();
+    return true;
   }
-  function nextWhale() {
+  function nextWhale(delay) {
     clearTimeout(whaleTimer);
-    whaleTimer = setTimeout(() => { showWhale(); nextWhale(); }, 60000 + Math.random() * 30000);
+    whaleTimer = setTimeout(() => {
+      if (!showWhale()) { nextWhale(2000); return; }
+      nextWhale(60000 + Math.random() * 30000);
+    }, delay);
   }
 
   function update(d, positions, renderCoin, mode) {
@@ -573,9 +624,9 @@
     }
     refreshMood();
     for (const sc of scenes) {
-      if (mount(sc)) syncHeld(sc);
+      if (mount(sc)) { applyMood(sc); syncHeld(sc); }
     }
-    if (!whaleTimer) nextWhale();
+    if (!whaleTimer) nextWhale(12000);
     schedule();
   }
 
@@ -590,6 +641,7 @@
   });
   window.OctoLife = {
     update,
+    sync,
     placeReadout: () => {
       const sc = scenes[0];
       if (sc.geometry && sc.items && sc.rootEl && sc.rootEl.isConnected) avoidReadout(sc, sc.geometry);

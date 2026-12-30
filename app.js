@@ -1065,6 +1065,7 @@
       kbStep(dtMs, now / 1000);
       kbEye(dtMs, now / 1000);
       kbDraw(now / 1000);
+      if (window.OctoLife && window.OctoLife.sync) window.OctoLife.sync();
     };
     kb.raf = requestAnimationFrame(loop);
   }

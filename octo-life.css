@@ -1,17 +1,16 @@
 
 /* GB-202 v137: octopus expressions, held positions and activity animations */
 .ol-face{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:3}
-.ol-face .ol-tint,.ol-happy,.ol-worried,.ol-sleep,.ol-cover{display:none}
-[data-ol-mood="profit"] > .ol-face .ol-tint{display:inline}
-[data-ol-mood="profit"] > .ol-face .ol-tint>circle:first-child{fill:#86d99a;opacity:.43}
-[data-ol-mood="loss"] > .ol-face .ol-tint,
-[data-ol-mood="lock"] > .ol-face .ol-tint{display:inline}
-[data-ol-mood="loss"] > .ol-face .ol-tint>circle:first-child,
-[data-ol-mood="lock"] > .ol-face .ol-tint>circle:first-child{fill:#a5cef2;opacity:.43}
+.ol-tint,.ol-happy,.ol-worried,.ol-sleep,.ol-cover{opacity:0;visibility:hidden;transition:none}
+[data-ol-mood="profit"] > .ol-face .ol-tint-green,
+[data-ol-mood="loss"] > .ol-face .ol-tint-blue,
+[data-ol-mood="lock"] > .ol-face .ol-tint-blue{opacity:1;visibility:visible}
+.ol-tint-green>circle:first-child{fill:#86d99a;opacity:.43}
+.ol-tint-blue>circle:first-child{fill:#a5cef2;opacity:.43}
 [data-ol-expr="profit"] > .ol-face .ol-happy,
 [data-ol-expr="loss"] > .ol-face .ol-worried,
 [data-ol-expr="sleep"] > .ol-face .ol-sleep,
-[data-ol-expr="lock"] > .ol-face .ol-cover{display:inline}
+[data-ol-expr="lock"] > .ol-face .ol-cover{opacity:1;visibility:visible}
 [data-ol-expr="profit"] > .kb-eyes,
 [data-ol-expr="profit"] > .od-eyes,
 [data-ol-expr="loss"] > .kb-eyes,
@@ -20,8 +19,14 @@
 [data-ol-expr="sleep"] > .od-eyes,
 [data-ol-expr="lock"] > .kb-eyes,
 [data-ol-expr="lock"] > .od-eyes{visibility:hidden}
-.ol-cover-l,.ol-cover-r{animation:ol-cover .4s ease-out both;transform-origin:180px 280px}
-.ol-layer{position:absolute;inset:0;z-index:7;pointer-events:none;overflow:hidden;contain:layout style}
+#kbot .kb-bust,#odArena .od-head-wrap{isolation:isolate;-webkit-backface-visibility:hidden;backface-visibility:hidden;will-change:transform}
+#kbot .kb-himg,#odArena .od-head-img{transition:none!important}
+#kbot .kb-head-box{will-change:transform;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+#kbot .kb-himg.kb-f-open,#kbot .kb-himg.kb-f-win,#kbot .kb-himg.kb-f-loss{display:none!important}
+#kbot .kb-carried{z-index:5}
+.ol-layer.ol-under{z-index:5}
+.ol-cover-l,.ol-cover-r{animation:none}
+.ol-layer{position:absolute;inset:0;z-index:7;pointer-events:none;overflow:hidden}
 .ol-octo{z-index:8}
 .ol-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .ol-actions{z-index:3}
@@ -30,7 +35,7 @@
 .ol-arm-cups{fill:#8297ab;opacity:.7}
 .ol-held{position:absolute;inset:0;z-index:2}
 .ol-pos{position:absolute;left:0;top:0;pointer-events:auto;will-change:transform}
-.ol-pos-inner{position:relative;width:100%;height:100%;box-sizing:border-box;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 30% 22%,rgba(255,255,255,.22),rgba(17,27,39,.96) 48%);border:1.5px solid #94a3b8;box-shadow:0 2px 6px rgba(0,0,0,.5);animation:ol-appear .35s ease-out both}
+.ol-pos-inner{position:relative;width:100%;height:100%;box-sizing:border-box;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 30% 22%,rgba(255,255,255,.22),rgba(17,27,39,.96) 48%);border:1.5px solid #94a3b8;box-shadow:0 2px 6px rgba(0,0,0,.5);animation:none}
 .ol-pos[data-pnl="gain"] .ol-pos-inner{border-color:#4ade80;box-shadow:0 0 7px rgba(74,222,128,.75),0 0 15px rgba(74,222,128,.3)}
 .ol-pos[data-pnl="loss"] .ol-pos-inner{border-color:#fb7185;box-shadow:0 0 7px rgba(251,113,133,.75),0 0 15px rgba(251,113,133,.3)}
 .ol-pos .coin,.ol-event .coin{width:70%;height:70%;margin:0!important;flex:none}
@@ -46,7 +51,7 @@
 .ol-zzz span{position:absolute;left:0;top:14px;animation:ol-z 2.7s ease-in-out infinite}
 .ol-zzz span:nth-child(2){left:13px;top:7px;font-size:12px;animation-delay:.65s}
 .ol-zzz span:nth-child(3){left:24px;top:0;font-size:10px;animation-delay:1.3s}
-.ol-whale{position:absolute;left:0;top:0;z-index:6;color:#94a3b8;pointer-events:none;will-change:transform;filter:drop-shadow(0 1px 2px #000)}
+.ol-whale{position:absolute;left:0;top:0;z-index:8;color:#94a3b8;pointer-events:none;will-change:transform;-webkit-backface-visibility:hidden}
 .ol-whale[hidden]{display:none}
 .ol-whale[data-mood="with"]{color:#4ade80}
 .ol-whale[data-mood="against"]{color:#fb7185}
