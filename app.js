@@ -862,6 +862,17 @@
         else if (nearZero(v)) result = "Limit: nahezu neutral (" + neutral() + ")";
         else if (v > 0) { tone = "hurt"; result = "Limit hat gekostet: " + plus(v) + " (" + rr(f.r) + ")"; }
         else { tone = "help"; result = "Limit hat geschützt: " + minus(v); }
+      } else if (f.name === "whale_exit") {
+        name = "Wal-Ausstieg";
+        top = esc(f.closed || 0) + " geschl. · " + esc(f.open || 0) + " offen";
+        detail = has
+          ? "Wal " + rr(f.virtual_exit_r) + " / " + esc(susd(f.virtual_exit_usd)) + "<br>Tatsächlich " + rr(f.final_r) + " / " + esc(susd(f.final_usd))
+          : "Echte + virtuelle Trend-Trades";
+        const wr = Number(f.r) || 0;
+        if (!has) result = "Wal-Ausstieg: noch kein geschlossener Trade";
+        else if (Math.abs(wr) < .005) result = "Wal-Ausstieg: nahezu neutral (0.00 R)";
+        else if (wr > 0) { tone = "help"; result = "Wal-Ausstieg hätte +" + wr.toFixed(2) + " R mehr gebracht (" + (v >= 0 ? plus(v) : minus(v)) + ")"; }
+        else { tone = "hurt"; result = "Wal-Ausstieg hätte " + Math.abs(wr).toFixed(2) + " R gekostet (" + (v >= 0 ? plus(v) : minus(v)) + ")"; }
       } else if (f.name === "maker_fill") {
         const measured = Number(f.measured || 0), saved = Number(f.saved_usd) || 0;
         top = n + " verpasst · " + measured + " gem.";
@@ -885,7 +896,11 @@
         else { tone = "hurt"; result = subject + " hätte geschadet: " + minus(v); }
       }
       if (!tone) tone = "neutral";
-      const title = name +
+      const title = f.name === "whale_exit"
+        ? "Wal-Ausstieg: virtueller Ausstieg minus tatsächlicher Ausstieg, nur geschlossene Trades"
+          + "\nEchte Trades (" + (f.real_closed || 0) + "): " + (f.real_label || "-")
+          + "\nVirtuelle Trades (" + (f.virtual_closed || 0) + "): " + (f.virtual_label || "-")
+        : name +
         (isLimit ? ": virtuelle verpasste Trades (" + (f.name === "risk_cap" ? "Gesamtrisiko" : f.name === "same_dir" ? "gleiche Richtung je Kategorie" : "max. offene Positionen") + ")" :
          f.name === "maker_fill" ? ": Nettoeffekt aus Ersparnis bei gefüllten Limit-Orders (" + rfmt(f.saved_r) + " / " + susd(f.saved_usd) + ") und entgangenen Ergebnissen verpasster Trades" :
          ": hätte " + f.n + " Signale blockiert") +
