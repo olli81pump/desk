@@ -1610,6 +1610,7 @@
       if (free.length) kb.armIdx = free[0];
     }
     let drawnArms = 0;
+    if (life && life.reachBegin) life.reachBegin("shift", bg.canvas, w, h);
 
     for (let i = 0; i < 8; i++) {
       const a = anchors[i];
@@ -1656,6 +1657,10 @@
         }
       }
 
+      if (life && life.reachTarget) {
+        const outside = life.reachTarget("shift", i, tx, ty, hubX, hubY, !!(isAct || (replaced && replaced[i])));
+        if (outside) { tx = outside[0]; ty = outside[1]; }
+      }
       const dx = tx - x0, dy = ty - y0, len = Math.hypot(dx, dy) || 1;
       const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
       const bow1 = a.side * (isAct ? 30 : m ? (mob ? 15 : 23) + (mob ? 17 : 25) * m.curl : 40);
@@ -1669,6 +1674,8 @@
       if (!replaced || !replaced[i]) {
         const drawSec = m ? (lifeReduced() ? 0 : m.wave) : sec;
         kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, tx, ty, null, isAct, drawSec, gripR, i, m);
+        if (life && life.reachOutside) life.reachOutside("shift", i, out =>
+          kbDrawArm(out, x0, y0, c1x, c1y, c2x, c2y, tx, ty, null, isAct, drawSec, gripR, i, m));
         drawnArms++;
       }
     }

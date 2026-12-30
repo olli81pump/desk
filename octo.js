@@ -1075,6 +1075,8 @@
     if (!body || !cv || !head) return;
     const f = fitCv(cv); if (!f) return;
     const { g, w, h } = f; g.clearRect(0, 0, w, h);
+    if (window.OctoLife && window.OctoLife.ready && window.OctoLife.ready() && window.OctoLife.reachBegin)
+      window.OctoLife.reachBegin("octo", cv, w, h);
     const S = st.sec;
 
     // ---------- beats: strain > < every ~8-9s, breathing exhale every ~18-20s ----------
@@ -1176,8 +1178,10 @@
         const baseLen = life ? headR + 62 + (i % 2) * 14 : 58 + (idx % 2) * 16;
         const len = m ? headR * .55 + (baseLen - headR * .55) * Math.max(.45, Math.min(1.35, m.reach)) : baseLen;
         const sway = m ? m.sway * 13 : 0;
-        const tx = hx + Math.cos(ang) * len - Math.sin(ang) * sway;
-        const ty = hy + Math.sin(ang) * len * (life ? .88 : .6) + (m ? Math.cos(ang) * sway : Math.sin(S * 2.2 + i) * 9);
+        let tx = hx + Math.cos(ang) * len - Math.sin(ang) * sway;
+        let ty = hy + Math.sin(ang) * len * (life ? .88 : .6) + (m ? Math.cos(ang) * sway : Math.sin(S * 2.2 + i) * 9);
+        const outside = life && life.reachTarget ? life.reachTarget("octo", i, tx, ty, hx, hy, false) : null;
+        if (outside) { tx = outside[0]; ty = outside[1]; }
         const x0 = hx + Math.cos(ang) * headR * 0.55, y0 = hy + Math.sin(ang) * headR * 0.55;
         const bow = (idx % 2 ? 1 : -1) * (m ? 12 + 14 * m.curl : 16);
         const cvv = [x0, y0, x0 + Math.cos(ang) * len * 0.3 - Math.sin(ang) * bow, y0 + Math.sin(ang) * len * 0.3 + Math.cos(ang) * bow,
@@ -1186,6 +1190,7 @@
         const pts = armSamples(cvv, i, m ? m.wave : S, still ? 0 : (life ? 5 : 11) * (1 - breath * 0.25));
         curlTail(pts, side * (m ? .8 + 1.5 * m.curl : 0.9 + 0.5 * Math.sin(S * 2 + i)), 14, 6);
         drawTentacle(g, pts, 0.72, i);
+        if (outside) life.reachOutside("octo", i, out => drawTentacle(out, pts, 0.72, i));
         drawn++;
       }
       window.__odArms = { canvas: drawn, replaced: hidden.filter(Boolean).length };
@@ -1421,7 +1426,8 @@
     })();
     const AMP = [15, 7, 14, 13, 15, 12, 16, 14];
     const paths = tips.map((tg, i) => {
-      const tx = tg[0], ty = tg[1];
+      const outside = life && life.reachTarget ? life.reachTarget("octo", i, tg[0], tg[1], hx, hy, !!hidden[i]) : null;
+      const tx = outside ? outside[0] : tg[0], ty = outside ? outside[1] : tg[1];
       const dx = tx - hx, dy = ty - hy, len = Math.hypot(dx, dy) || 1;
       const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
       const x0 = hx + ux * headR * 0.55, y0 = hy + uy * headR * 0.55;
@@ -1431,7 +1437,7 @@
       const cvv = [x0, y0, c1x, c1y, c2x, c2y, tx, ty];
       let pts;
       const amp = life && odReducedMotion() ? 0 : AMP[i] * (1 - breath * 0.3);
-      if (i === 1 && gapRoute) {
+      if (i === 1 && gapRoute && !outside) {
         const gy = gapRoute.y, xl = gapRoute.x0 - 26;
         const tipX = tx, tipY = ty;
         const W = [[x0, y0], [hx + 78, hy - 118], [xl - 70, gy + 2], [xl + 40, gy], [tipX - 46, gy - 1], [tipX + 4, tipY + 34], [tipX, tipY]];
@@ -1441,7 +1447,7 @@
       } else {
         pts = armSamples(cvv, i, S, amp);
       }
-      if (i === 5 && thumbB) {
+      if (i === 5 && thumbB && !outside) {
         // 360 spiral wrap around the slider knob
         const cx = thumbB.l + thumbB.w / 2, cy = thumbB.t + thumbB.h / 2 + st.thumbOff * -1 * 0 + 0;
         const rr = 15 + Math.sin(S * 1.9) * 2.2;
@@ -1458,7 +1464,10 @@
       return { cv: cvv, pts };
     });
     let drawn = 0;
-    paths.forEach((p, i) => { if (!hidden[i]) { drawTentacle(g, p.pts, 1, i); drawn++; } });
+    paths.forEach((p, i) => { if (!hidden[i]) {
+      drawTentacle(g, p.pts, 1, i); drawn++;
+      if (life && life.reachOutside) life.reachOutside("octo", i, out => drawTentacle(out, p.pts, 1, i));
+    } });
     window.__odArms = { canvas: drawn, replaced: hidden.filter(Boolean).length };
     st.tips = paths.map((p) => { const e = p.pts[p.pts.length - 1]; return [e[0], e[1]]; });
 

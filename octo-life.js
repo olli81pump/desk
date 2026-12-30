@@ -19,7 +19,6 @@
   let mood = "neutral", sleeping = false, whaleMood = "neutral";
   let queue = [], active = null, raf = 0, history = [], wakeUntil = 0;
   const seen = new Set(), baselines = new Map(), signalSeen = new Map();
-  let whale = null, whaleTimer = 0;
   const TWO_H = 7200, DURATION = 3000;
 
   function el(tag, cls, html) {
@@ -489,6 +488,10 @@
     if (sc.rootEl === root && sc.headEl === head && sc.layer && sc.layer.parentNode === root && sc.face && sc.face.parentNode === head) return true;
     if (sc.layer) sc.layer.remove();
     if (sc.under) sc.under.remove();
+    if (sc.whaleLayer) sc.whaleLayer.remove();
+    if (sc.spray) { sc.spray.remove(); sc.spray = null; }
+    if (sc.reach) { if (sc.reach.overlay) sc.reach.overlay.remove(); sc.reach = null; }
+    if (sc.swim) sc.swim.surface = null;
     if (sc.face) sc.face.remove();
     if (sc.observer && sc.rootEl) sc.observer.disconnect();
     sc.rendered = null;
@@ -526,17 +529,45 @@
     sc.actionArm.style.display = "none";
     sc.z = el("div", "ol-zzz", "<span>Z</span><span>z</span><span>z</span>");
     sc.layer.appendChild(sc.z);
+    const wid = "ol-wh-" + sc.name;
     sc.whale = el("div", "ol-whale",
-      '<div class="ol-whale-bob"><svg viewBox="0 0 64 34" aria-hidden="true">' +
-      '<path d="M43 19 C49 17 51 11 55 8 C55 14 58 14 62 10 C62 20 56 24 48 25 C43 25 43 23 43 19Z" fill="currentColor"/>' +
-      '<path d="M4 19 C4 8 15 5 26 6 C39 7 45 13 48 20 C46 29 32 31 21 30 C10 29 4 26 4 19Z" fill="currentColor"/>' +
-      '<path d="M6 22 C16 27 31 28 42 23 C36 31 14 32 6 22Z" fill="#e5edf2" opacity=".65"/>' +
-      '<circle cx="14" cy="15" r="2" fill="#071018"/>' +
-      '<path class="ol-tailfin" d="M25 21 Q32 20 34 26 Q27 27 25 21Z" fill="#071018" opacity=".25"/>' +
-      '<path d="M22 4 Q23 0 27 1 M27 4 Q30 0 33 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
-      '</svg></div>');
-    sc.whale.hidden = true;
-    sc.layer.appendChild(sc.whale);
+      '<div class="ol-whale-bob"><svg viewBox="0 0 160 100" aria-hidden="true">' +
+      '<defs><radialGradient id="' + wid + '-body" cx="32%" cy="22%" r="85%">' +
+      '<stop offset="0" class="wh-light"/><stop offset=".42" class="wh-mid"/><stop offset="1" class="wh-dark"/></radialGradient>' +
+      '<linearGradient id="' + wid + '-belly" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f4e8"/><stop offset="1" stop-color="#aebfc0"/></linearGradient>' +
+      '<linearGradient id="' + wid + '-fin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="wh-mid"/><stop offset="1" class="wh-dark"/></linearGradient></defs>' +
+      '<g class="wh-bubbles" fill="none" stroke="#bae6fd" stroke-width="1.2"><circle r="2"/><circle r="1.5"/><circle r="2.5"/><circle r="1.3"/></g>' +
+      '<g class="wh-far"><path class="wh-fin" d="M61 43 C72 32 83 31 94 35 C84 43 75 49 62 51Z"/></g>' +
+      '<g class="wh-tail"><path class="wh-fin" d="M-5 -6 C9 -6 17 -8 25 -14 C29 -18 30 -24 34 -27 C38 -20 36 -13 33 -8 C41 -13 45 -12 48 -8 C43 -1 36 2 29 2 C19 5 10 7 -5 7Z"/>' +
+      '<path d="M10 -1 Q26 -3 34 -20 M24 0 Q35 -3 43 -7" fill="none" stroke="#ffffff" stroke-opacity=".38" stroke-width="1.2"/></g>' +
+      '<path class="wh-dorsal wh-fin" d="M91 35 C98 30 101 24 106 23 C107 30 111 36 116 42Z"/>' +
+      '<path class="wh-body" fill="url(#' + wid + '-body)" stroke="#d5e3e5" stroke-opacity=".65" stroke-width="1.15" stroke-linejoin="round"/>' +
+      '<path class="wh-belly" fill="url(#' + wid + '-belly)"/>' +
+      '<path class="wh-grooves" fill="none" stroke="#506b70" stroke-opacity=".38" stroke-width="1.1" stroke-linecap="round"/>' +
+      '<path class="wh-shine" fill="none" stroke="#fff" stroke-opacity=".62" stroke-width="3.2" stroke-linecap="round"/>' +
+      '<g fill="#e8f1e8" opacity=".48"><circle cx="29" cy="31" r="1.5"/><circle cx="37" cy="28" r="1.2"/><circle cx="22" cy="36" r="1.3"/><circle cx="67" cy="32" r="1.4"/><circle cx="75" cy="35" r="1"/><circle cx="84" cy="36" r="1.5"/><circle cx="72" cy="42" r=".9"/><circle cx="91" cy="44" r="1.1"/></g>' +
+      '<path d="M14 53 C24 60 39 61 51 55 Q53 53.5 54 54" fill="none" stroke="#14242b" stroke-width="1.7" stroke-linecap="round"/>' +
+      '<path d="M59 25 Q63 23 67 25" fill="none" stroke="#20343a" stroke-width="1.8" stroke-linecap="round"/>' +
+      '<ellipse cx="48" cy="52" rx="5" ry="2.5" fill="#e8a9a0" opacity=".28"/>' +
+      '<g transform="translate(39 44)"><g class="wh-eye"><ellipse rx="5.2" ry="6" fill="#f7faf3" stroke="#20343a" stroke-width="1"/>' +
+      '<ellipse cx="-.8" cy=".2" rx="3.2" ry="4.4" fill="#0b0e14"/><circle cx="-1.8" cy="-1.6" r="1.35" fill="#fff"/></g>' +
+      '<path d="M-5 -8 Q0 -10 5 -7.5" fill="none" stroke="#263d43" stroke-opacity=".55" stroke-width="1.3" stroke-linecap="round"/></g>' +
+      '<g class="wh-pec"><path class="wh-fin" d="M-2 -2 C-5 3 0 10 7 15 C15 21 23 24 32 23 C26 19 23 13 17 7 C12 1 6 -3 -2 -2Z"/>' +
+      '<path d="M3 2 C10 8 17 15 27 21" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.3" stroke-linecap="round"/></g>' +
+'</svg></div>');
+    sc.whaleLayer = el("div", "ol-layer ol-whale-layer ol-whale-layer-" + sc.name);
+    sc.whaleLayer.setAttribute("aria-hidden", "true");
+    sc.whaleLayer.appendChild(sc.whale);
+    root.appendChild(sc.whaleLayer);
+    const q = (sel) => sc.whale.querySelector(sel);
+    sc.wh = { bob:q(".ol-whale-bob"), body:q(".wh-body"), belly:q(".wh-belly"), grooves:q(".wh-grooves"),
+      shine:q(".wh-shine"), dorsal:q(".wh-dorsal"), tail:q(".wh-tail"), pec:q(".wh-pec"), far:q(".wh-far"),
+      eye:q(".wh-eye"), svg:q("svg"), bubbles:[...sc.whale.querySelectorAll(".wh-bubbles circle")] };
+    sc.whale.querySelectorAll(".wh-fin").forEach(e => {
+      e.setAttribute("fill","url(#" + wid + "-fin)");
+      e.setAttribute("stroke","#d5e3e5"); e.setAttribute("stroke-opacity",".5"); e.setAttribute("stroke-width","1");
+      e.setAttribute("stroke-linejoin","round");
+    });
     root.appendChild(sc.under);
     root.appendChild(sc.layer);
     if (window.IntersectionObserver) {
@@ -641,11 +672,14 @@
       applyMood(sc);
       blink(sc, now, rm);
       if (!visible(sc)) {
+        hideSpray(sc);
+        if(sc.reach&&sc.reach.active)stopReach(sc);
         if (sc.eventEl) clearEvent(sc);
         continue;
       }
       syncHeld(sc);
-      if (!sc.visible && !(whale && sc.name === "octo")) continue;
+      if (!sc.visible) { hideSpray(sc); if(sc.reach&&sc.reach.active)stopReach(sc); continue; }
+      if(sc.reach&&sc.reach.active&&(rm||(sc.reach.drawn&&now-sc.reach.drawn>1000)))stopReach(sc);
       const g = geometry(sc); if (!g) continue;
       const { W, H, cx, cy } = g;
       const size = Math.max(g.w, 1), small = W < 520;
@@ -852,67 +886,351 @@
     }
   }
 
-  function drawWhale(sc, g, now, rm) {
-    if (whale && now - whale.start > 8500) whale = null;
-    if (!whale) { if (!sc.whale.hidden) sc.whale.hidden = true; return; }
-    if (sc.whale.hidden) sc.whale.hidden = false;
-    if (sc.whale.dataset.mood !== whaleMood) sc.whale.dataset.mood = whaleMood;
-    const t = clamp((now - whale.start) / 8500, 0, 1);
-    const ww = sc.name === "shift" && g.W < 520 ? 44 : 56;
-    setStyle(sc.whale, "width", ww + "px");
-    setStyle(sc.whale, "height", (ww * 34 / 64).toFixed(1) + "px");
-    const x = rm ? g.W * .5 - ww / 2 : lerp(g.W, -ww, t);
-    // Follow the lower edge, below the octopus head wherever possible.
-    let y = g.H - ww * 34 / 64 - 2;
+  // GB-207: continuous background swimming. Each scene keeps its own course.
+  function whaleBounds(sc, g, now, swimming) {
+    if (swimming.bounds && now - swimming.boundsAt < 1000 &&
+        swimming.bounds.W === g.W && swimming.bounds.H === g.H) return swimming.bounds;
+    let left=0, right=g.W, top=0, bottom=g.H;
     if (sc.name === "octo") {
-      const arena = sc.rootEl.querySelector("#odArena");
-      if (arena) {
-        const a = arena.getBoundingClientRect();
-        y = (a.bottom - g.sr.top) / g.sy - ww * 34 / 64 - 2;
-        const ax = (a.left - g.sr.left) / g.sx, aw = a.width / g.sx;
-        const ox = rm ? ax + aw * .08 : lerp(ax + aw, ax - ww, t);
-        placeWhale(sc, g, ox, y, ww, t, rm);
-        return;
+      const arena=sc.rootEl.querySelector("#odArena");
+      if(arena){
+        const a=arena.getBoundingClientRect();
+        left=(a.left-g.sr.left)/g.sx; right=(a.right-g.sr.left)/g.sx;
+        top=(a.top-g.sr.top)/g.sy; bottom=(a.bottom-g.sr.top)/g.sy;
+      }
+    } else {
+      const hot=sc.rootEl.querySelectorAll(".kb-hotb");
+      if(g.W>=520){
+        for(const h of hot){
+          const r=h.getBoundingClientRect();
+          if(!r.width) continue;
+          const l=(r.left-g.sr.left)/g.sx, rr=(r.right-g.sr.left)/g.sx;
+          if((l+rr)/2<g.W/2) left=Math.max(left,rr+4);
+          else right=Math.min(right,l-4);
+        }
+      } else if(hot.length){
+        for(const h of hot){
+          const r=h.getBoundingClientRect();
+          if(!r.height) continue;
+          const t=(r.top-g.sr.top)/g.sy, bt=(r.bottom-g.sr.top)/g.sy;
+          if((t+bt)/2<g.H/2) top=Math.max(top,bt-4);
+          else bottom=Math.min(bottom,Math.max(top+1,t+4));
+        }
       }
     }
-    if (sc.name === "shift" && g.W < 520) {
-      const from = g.W * .72 - ww / 2, to = g.W * .28 - ww / 2;
-      const xm = rm ? g.W * .5 - ww / 2 : lerp(from, to, t);
-      placeWhale(sc, g, xm, y, ww, t, rm);
-      return;
+    const obstacles=[];
+    for(const h of sc.rootEl.querySelectorAll(".kb-hotb")){
+      const r=h.getBoundingClientRect();
+      if(r.width&&r.height)obstacles.push({l:(r.left-g.sr.left)/g.sx,r:(r.right-g.sr.left)/g.sx,
+        t:(r.top-g.sr.top)/g.sy,b:(r.bottom-g.sr.top)/g.sy});
     }
-    placeWhale(sc, g, x, y, ww, t, rm);
-  }
-  function placeWhale(sc, g, x, y, ww, t, rm) {
-    const wh = ww * 34 / 64;
-    const overlap = x < g.x + g.w && x + ww > g.x && y < g.y + g.h && y + wh > g.y;
-    const fade = rm ? 1 : Math.min(1, t / .06, (1-t) / .06);
-    setStyle(sc.whale, "transform", "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0)");
-    setStyle(sc.whale, "opacity", overlap ? "0" : String(Math.max(0, fade).toFixed(2)));
-  }
-  function showWhale() {
-    if (!data || document.hidden) return false;
-    let sc = pickScene();
-    if (!sc) {
-      // Intersection observers can lag after mobile scrolling or returning from the background.
-      sc = scenes.find(s => {
-        if (!visible(s)) return false;
-        const target = s.name === "octo" ? s.rootEl.querySelector("#odArena") || s.rootEl : s.rootEl;
-        const r = target.getBoundingClientRect();
-        return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
-      });
+    let pnl=null;
+    const pe=sc.name==="shift"?document.getElementById("daypnl"):null;
+    if(pe&&pe.getClientRects().length){
+      const r=pe.getBoundingClientRect();
+      pnl={x:(r.left+r.width/2-g.sr.left)/g.sx,y:(r.top-g.sr.top)/g.sy};
     }
-    if (!sc) return false;
-    whale = { start: performance.now(), scene: sc.name };
-    schedule();
-    return true;
+    const b={W:g.W,H:g.H,left:left+6,right:right-6,top:top+2,bottom:bottom-3,obstacles,pnl};
+    swimming.bounds=b; swimming.boundsAt=now;
+    return b;
   }
-  function nextWhale(delay) {
-    clearTimeout(whaleTimer);
-    whaleTimer = setTimeout(() => {
-      if (!showWhale()) { nextWhale(2000); return; }
-      nextWhale(60000 + Math.random() * 30000);
-    }, delay);
+
+  let sprayMist=null;
+  function hideSpray(sc){
+    if(sc.spray&&sc.spray.style.display!=="none")sc.spray.style.display="none";
+  }
+
+  function beginSurface(sc,g,b,w,ww){
+    const range=Math.max(1,b.right-b.left-ww);
+    const surface=sc.name==="octo"?b.top-2:0;
+    let best=w.u,bestCost=Infinity;
+    const candidates=[w.u];
+    for(let i=0;i<=24;i++)candidates.push(i/24);
+    for(const u of candidates){
+      const x=b.left+u*range,c=x+ww/2;
+      let cost=Math.abs(u-w.u)*range/Math.max(40,ww);
+      const hd=Math.abs(c-g.cx),clear=(g.w+ww)*.5+12;
+      if(hd<clear)cost+=12+20*(1-hd/clear);
+      for(const h of b.obstacles){
+        if(h.t<surface+ww*.4 && Math.min(x+ww,h.r)>Math.max(x,h.l))cost+=25;
+      }
+      for(const it of sc.items||[]){
+        const ix=it.baseX??it.x,iy=it.baseY??it.y;
+        if(ix!=null&&iy<surface+ww*.65&&Math.abs(c-ix)<ww*.55+16)cost+=4;
+      }
+      // Prefer surfacing below the daily PnL when that display is above the scene.
+      if(b.pnl&&b.pnl.y<surface){
+        cost+=Math.max(0,Math.abs(c-b.pnl.x)-55)/Math.max(60,ww)*.65;
+      }
+      if(cost<bestCost){bestCost=cost;best=u;}
+    }
+    const distance=Math.abs(best-w.u)*range;
+    const particles=[];
+    for(let i=0;i<96;i++){
+      particles.push({birth:rand(0,1.9),life:rand(1.05,1.55),height:rand(.52,1),
+        spread:rand(-1,1),size:rand(.65,1.9),mist:i%4===0,alpha:rand(.55,.95)});
+    }
+    w.surface={t:0,fromU:w.u,targetU:best,rise:clamp(2.6+distance/45,2.6,5.5),
+      blow:2.8,dive:3.2,particles,origin:null,height:0};
+    if(distance>10){
+      const desired=best>w.u?1:-1;
+      if(desired!==w.dir){w.turn=1.25;w.turnFrom=w.dir;}
+    }
+  }
+
+  function drawWhaleSpray(sc,g,w,ww,rm){
+    const sf=w.surface;
+    if(rm||!sf){hideSpray(sc);return;}
+    const t=sf.t-sf.rise;
+    if(t<0||t>3.5){hideSpray(sc);return;}
+    const e=sc.wh;
+    if(!sf.origin){
+      const matrix=e.svg.getScreenCTM();
+      if(!matrix)return;
+      const pt=e.svg.createSVGPoint();pt.x=63;pt.y=23;
+      const q=pt.matrixTransform(matrix);
+      sf.origin={x:(q.x-g.sr.left)/g.sx-sc.rootEl.clientLeft,y:(q.y-g.sr.top)/g.sy-sc.rootEl.clientTop};
+      let height=g.W<520?155:140;
+      const b=w.bounds;
+      if(b&&b.pnl&&b.pnl.y<sf.origin.y)height=Math.max(height,sf.origin.y-b.pnl.y+12);
+      sf.height=clamp(height,110,220);
+    }
+    if(!sc.spray){
+      sc.spray=document.createElement("canvas");
+      sc.spray.className="ol-whale-spray";
+      sc.spray.setAttribute("aria-hidden","true");
+      document.body.appendChild(sc.spray);
+    }
+    if(!sprayMist){
+      sprayMist=document.createElement("canvas");sprayMist.width=sprayMist.height=32;
+      const m=sprayMist.getContext("2d");
+      const gr=m.createRadialGradient(16,16,0,16,16,16);
+      gr.addColorStop(0,"rgba(224,246,255,.8)");
+      gr.addColorStop(.35,"rgba(186,230,253,.3)");
+      gr.addColorStop(1,"rgba(186,230,253,0)");
+      m.fillStyle=gr;m.fillRect(0,0,32,32);
+    }
+    const cv=sc.spray,scale=Math.min(g.sx,g.sy);
+    const H=sf.height*g.sy;
+    const spread=Math.max(30,ww*.65)*g.sx;
+    const width=Math.ceil(spread*2+30),height=Math.ceil(H+35);
+    const ox=g.sr.left+(sf.origin.x+sc.rootEl.clientLeft)*g.sx;
+    const oy=g.sr.top+(sf.origin.y+sc.rootEl.clientTop)*g.sy;
+    const left=ox-width/2,top=oy-H-15;
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    if(cv.width!==Math.ceil(width*dpr)||cv.height!==Math.ceil(height*dpr)){
+      cv.width=Math.ceil(width*dpr);cv.height=Math.ceil(height*dpr);
+      cv.style.width=width+"px";cv.style.height=height+"px";
+    }
+    setStyle(cv,"display","block");
+    setStyle(cv,"transform","translate3d("+left.toFixed(1)+"px,"+top.toFixed(1)+"px,0)");
+    const ctx=cv.getContext("2d");
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,width,height);
+    ctx.translate(width/2,H+15);
+    const fade=1-ease((t-2.8)/.7);
+    const pressure=ease(t/.25)*(1-ease((t-1.75)/.45));
+
+    // A narrow, aerated column rises from the blowhole and breaks into mist.
+    if(pressure>0){
+      const reach=H*.48*ease(t/.4);
+      const gr=ctx.createLinearGradient(0,0,0,-reach);
+      gr.addColorStop(0,"rgba(224,247,255,"+(.78*pressure)+")");
+      gr.addColorStop(1,"rgba(186,230,253,0)");
+      ctx.fillStyle=gr;
+      const wobble=Math.sin(t*18)*1.3;
+      ctx.beginPath();
+      ctx.moveTo(-1.6*scale,0);
+      ctx.quadraticCurveTo(-3*scale+wobble,-reach*.45,-10*scale,-reach);
+      for(let i=0;i<=6;i++)ctx.lineTo((-10+i*3.3)*scale,-reach+Math.sin(t*23+i*2)*3);
+      ctx.quadraticCurveTo(3*scale+wobble,-reach*.4,1.6*scale,0);
+      ctx.closePath();ctx.fill();
+    }
+
+    // Expanding ripples where the whale breaks the surface.
+    const surfaceLocal=sc.name==="octo"?(w.bounds.top-2):0;
+    const rippleY=(surfaceLocal+1-sf.origin.y)*g.sy;
+    for(let i=0;i<2;i++){
+      const q=((t+i*.7)%1.4)/1.4;
+      ctx.strokeStyle="rgba(186,230,253,"+((1-q)*.48*fade).toFixed(3)+")";
+      ctx.lineWidth=1;
+      ctx.beginPath();
+      ctx.ellipse(0,rippleY,(5+q*ww*.48)*scale,1.5+q*3,0,0,Math.PI*2);
+      ctx.stroke();
+    }
+
+    ctx.lineCap="round";
+    for(const pt of sf.particles){
+      const age=t-pt.birth;
+      if(age<0||age>=pt.life)continue;
+      const q=age/pt.life;
+      const up=pt.life*.47;
+      const peak=H*pt.height;
+      // Ballistic trajectory: fast ascent, spreading crown, falling droplets.
+      const gravity=2*peak/(up*up);
+      const vy=gravity*up-gravity*age;
+      const py=-(gravity*up*age-.5*gravity*age*age);
+      if(py>8)continue;
+      const px=pt.spread*spread*Math.pow(q,.85)*(pt.mist?.8:1);
+      const alpha=ease(q/.08)*(1-ease((q-.55)/.45))*pt.alpha*fade;
+      if(pt.mist){
+        const r=(5+q*17)*Math.max(.65,scale);
+        ctx.globalAlpha=alpha*.48;
+        ctx.drawImage(sprayMist,px-r,py-r,r*2,r*2);
+      }else{
+        ctx.globalAlpha=alpha;
+        ctx.strokeStyle="#d9f4ff";
+        const r=pt.size*Math.max(.75,Math.min(1.15,scale));
+        ctx.lineWidth=r*1.35;
+        ctx.beginPath();
+        ctx.moveTo(px,py);
+        ctx.lineTo(px-pt.spread*spread/pt.life*.022,py+vy*.022);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha=1;
+  }
+
+  function drawWhale(sc, g, now, rm) {
+    let w=sc.swim;
+    if(!w){
+      w=sc.swim={last:now,time:0,u:sc.name==="shift"?.18:.2,dir:1,face:1,turn:0,turnFrom:1,
+        phase:1.2,tilt:0,depth:.48,target:.48,nextDepth:5,blinkAt:3,blink:0,spoutAt:rand(30,90),surface:null,
+        drawn:-1000,prevY:null,seed:rand(0,5)};
+    }
+    if(!rm && now-w.drawn<30 && w.drawn>=0) return;
+    const dt=rm?0:clamp((now-w.last)/1000,0,.1);
+    w.last=now; w.drawn=now;
+    const e=sc.wh;
+    if(sc.whale.hidden) sc.whale.hidden=false;
+    if(sc.whale.dataset.mood!==whaleMood) sc.whale.dataset.mood=whaleMood;
+
+    const stillKey=g.W+"x"+g.H;
+    if(rm){
+      if(w.surface){w.surface=null;w.spoutAt=w.time+rand(30,90);}
+      hideSpray(sc);
+      if(w.stillKey===stillKey)return;
+      w.stillKey=stillKey;
+      w.tilt=0;
+      w.face=w.dir;
+      w.blink=0;
+    }else w.stillKey=null;
+
+    const b=whaleBounds(sc,g,now,w);
+    const avail=Math.max(40,b.right-b.left);
+    const ww=Math.round(Math.min(g.w*.86,g.W<520?64:78,avail*.55,(b.bottom-b.top)*1.15));
+    const wh=ww*100/160;
+    setStyle(sc.whale,"width",ww+"px");
+    setStyle(sc.whale,"height",wh.toFixed(1)+"px");
+
+    if(rm&&w.surface){w.surface=null;w.spoutAt=w.time+rand(30,90);}
+    if(!rm){
+      w.time+=dt;
+      if(!w.surface&&w.time>=w.spoutAt&&w.turn===0){beginSurface(sc,g,b,w,ww);w.spoutAt=w.time+rand(30,90);}
+      if(w.surface){
+        const sf=w.surface,prev=sf.t;
+        sf.t+=dt;
+        if(prev<sf.rise+sf.blow&&sf.t>=sf.rise+sf.blow){
+          w.target=rand(.7,.95);w.nextDepth=w.time+rand(5,9);
+        }
+        if(sf.t>=sf.rise+sf.blow+sf.dive){
+          w.surface=null;
+        }
+      }
+      if(w.turn>0){
+        w.turn=Math.max(0,w.turn-dt);
+        const t=1-w.turn/1.25;
+        w.face=w.turnFrom*Math.cos(Math.PI*ease(t));
+        if(w.turn===0){w.face=-w.turnFrom;w.dir=-w.dir;}
+      } else if(w.surface){
+        const sf=w.surface;
+        // Approach the selected clear spot, hold near the surface to breathe, then resume swimming.
+        const travel=Math.max(.1,sf.rise);
+        const desired=lerp(sf.fromU,sf.targetU,smooth(sf.t/travel));
+        w.u+=(desired-w.u)*(1-Math.exp(-dt*5));
+      } else {
+        const edge=w.dir>0?1-w.u:w.u;
+        const slow=.32+.68*ease(edge/.14);
+        const varying=.78+.20*Math.sin(w.time*.63+w.seed)+.12*Math.sin(w.time*1.17+1.4);
+        const px=clamp(avail/19,7,25)*varying*slow;
+        w.u+=w.dir*px*dt/Math.max(1,avail-ww);
+        if(w.u>=1 || w.u<=0){
+          w.u=clamp(w.u,0,1);
+          w.turn=1.25;w.turnFrom=w.dir;
+        }
+      }
+      if(w.time>=w.nextDepth){
+        w.target=w.depth>.5?rand(.08,.38):rand(.62,.92);
+        w.nextDepth=w.time+rand(5,9);
+      }
+      w.depth+=(w.target-w.depth)*(1-Math.exp(-dt*.32));
+      w.phase+=dt*(2.8+.65*Math.sin(w.time*.63+w.seed));
+      if(w.time>=w.blinkAt){w.blink=.22;w.blinkAt=w.time+rand(3.2,6.5);}
+      else w.blink=Math.max(0,w.blink-dt);
+    }
+
+    const x=b.left+w.u*Math.max(0,avail-ww);
+    const depth=clamp(w.depth+.10*Math.sin(w.time*.95+w.seed)+.035*Math.sin(w.time*1.8),0,1);
+    // Keep mostly beside and below the octopus head; the background layer also protects head and coins.
+    const minTop=b.top;
+    const maxTop=Math.max(minTop,b.bottom-wh);
+    let y=lerp(minTop,maxTop,.18+.76*depth);
+    // Dive gently below the octopus head when passing it.
+    const overlap=1-ease((Math.abs(x+ww/2-g.cx)-(g.w+ww)*.5)/Math.max(24,g.w*.65));
+    const below=Math.min(maxTop,Math.max(minTop,g.y+g.h-wh*.12));
+    if(y<below)y=lerp(y,below,overlap);
+    if(!rm && w.y!=null)y=w.y+(y-w.y)*(1-Math.exp(-dt*3));
+    y=clamp(y,minTop,maxTop);
+    w.y=y;
+    if(w.surface){
+      const sf=w.surface;
+      let blend;
+      if(sf.t<sf.rise)blend=smooth(sf.t/sf.rise);
+      else if(sf.t<sf.rise+sf.blow)blend=1;
+      else blend=1-smooth((sf.t-sf.rise-sf.blow)/sf.dive);
+      const surfaceBase=sc.name==="octo"?b.top-2:0;
+      const surfaceY=surfaceBase-wh*.12+Math.sin(w.time*2.2)*.8;
+      y=lerp(y,surfaceY,blend);
+    }
+    if(dt>0 && w.prevY!=null){
+      const vy=(y-w.prevY)/dt;
+      const horizontal=clamp(avail/19,7,25);
+      let angle=Math.atan2(vy,horizontal)*180/Math.PI;
+      angle=clamp(angle,-17,17)*w.face;
+      w.tilt+=(angle-w.tilt)*(1-Math.exp(-dt*3));
+    }
+    w.prevY=y;
+    setStyle(sc.whale,"transform","translate3d("+x.toFixed(2)+"px,"+y.toFixed(2)+"px,0) rotate("+w.tilt.toFixed(2)+"deg)");
+    setStyle(sc.whale,"opacity","1");
+    setStyle(e.bob,"transform","scaleX("+(-w.face).toFixed(3)+")");
+    drawWhaleSpray(sc,g,w,ww,rm);
+
+    const ph=rm?0:w.phase;
+    const a=rm?0:Math.sin(ph)*1.5, c=rm?0:Math.sin(ph-.8)*3.2, d=rm?0:Math.sin(ph-1.5)*5.0;
+    const n=v=>v.toFixed(2);
+    attr(e.body,"d","M11 53 C9 36 26 23 52 23 C77 22 96 "+n(34+a)+" 120 "+n(48+d)+
+      " Q126 "+n(53+d)+" 120 "+n(58+d)+" C99 "+n(68+c)+" 76 "+n(77+a)+" 50 75 C27 74 12 67 11 53Z");
+    attr(e.belly,"d","M13 57 C25 61 39 61 53 58 C72 55 91 "+n(56+a)+" 112 "+n(57+c)+
+      " C91 "+n(70+c)+" 72 "+n(77+a)+" 49 75 C28 74 15 67 13 57Z");
+    attr(e.grooves,"d","M18 62 C38 67 66 "+n(63+a)+" 96 "+n(59+c)+
+      " M23 67 C43 72 70 "+n(68+a)+" 99 "+n(62+c)+" M33 72 C51 75 72 "+n(71+a)+" 88 "+n(66+c));
+    attr(e.shine,"d","M23 31 C33 25 47 25 57 27");
+    attr(e.dorsal,"transform","translate(0 "+n(a)+")");
+    attr(e.tail,"transform","translate(119 "+n(53+d)+") rotate("+n(rm?0:Math.sin(ph-1.9)*17)+") scale(.82 .82)");
+    attr(e.pec,"transform","translate(61 "+n(57+a*.4)+") rotate("+n(rm?-8:Math.sin(ph*.85+1.1)*20-5)+")");
+    attr(e.far,"transform","translate(66 44) rotate("+n(rm?0:-Math.sin(ph*.85+1.1)*13)+") translate(-66 -44)");
+    const eye=w.blink>0 && !rm?.12+.88*Math.abs(w.blink/.22*2-1):1;
+    attr(e.eye,"transform","scale(1 "+n(eye)+")");
+
+    e.bubbles.forEach((bubble,i)=>{
+      const cycle=((w.time+i*.85)%7.5);
+      const on=!rm && cycle<3.2;
+      attr(bubble,"opacity",on?n(Math.sin(Math.PI*cycle/3.2)*.7):"0");
+      if(on){
+        attr(bubble,"cx",n(18-i*2+Math.sin(cycle*2+i)*3));
+        attr(bubble,"cy",n(49-cycle*11));
+      }
+    });
   }
 
   function update(d, positions, renderCoin, mode) {
@@ -959,20 +1277,139 @@
     for (const sc of scenes) {
       if (mount(sc)) { applyMood(sc); syncHeld(sc); }
     }
-    if (!whaleTimer) nextWhale(12000);
     schedule();
   }
 
   setInterval(() => { if (data && !document.hidden) { refreshMood(); schedule(); } }, 15000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) { refreshMood(); schedule(); }
-    else if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    else { scenes.forEach(sc => { hideSpray(sc); if(sc.reach&&sc.reach.active)stopReach(sc); }); if (raf) { cancelAnimationFrame(raf); raf = 0; } }
   });
   // Clicking a tab mounts or reveals a scene during the normal render.
   document.addEventListener("click", (e) => {
     if (e.target && e.target.closest && e.target.closest("#sbtabs")) setTimeout(schedule, 0);
   });
+  // Temporary exploration outside the scene. Coin-holding and action arms stay unchanged.
+  function hideReach(sc){
+    if(sc.reach&&sc.reach.overlay)setStyle(sc.reach.overlay,"display","none");
+  }
+  function stopReach(sc){
+    const r=sc&&sc.reach;
+    if(!r)return;
+    hideReach(sc);
+    r.active=null;
+    r.next=performance.now()+rand(10000,18000);
+  }
+  function reachBegin(name,cv,w,h){
+    const sc=scenes.find(s=>s.name===name);
+    if(!sc||!sc.rootEl||!sc.rootEl.contains(cv))return;
+    const now=performance.now();
+    const r=sc.reach||(sc.reach={next:now+rand(6000,9000),last:now,active:null,candidates:{},current:{},cycle:0,overlay:null});
+    const dt=clamp((now-r.last)/1000,0,.1);
+    r.last=now;r.cv=cv;
+    hideReach(sc);
+    r.candidates=r.current;r.current={};
+    if(reduced()||!visible(sc)||!sc.visible){
+      if(r.active)stopReach(sc);
+      return;
+    }
+    const cr=cv.getBoundingClientRect();
+    const boundary=(name==="octo"?(sc.rootEl.querySelector("#odArena")||sc.rootEl):sc.rootEl).getBoundingClientRect();
+    if(!cr.width||!cr.height||!boundary.width)return;
+    r.map={cr,boundary,sx:cr.width/w,sy:cr.height/h};
+    const m=r.map;
+    if(r.active){
+      r.active.t+=dt;
+      if(r.active.t>=6.4)stopReach(sc);
+    }
+    if(!r.active&&now>=r.next){
+      if(sleeping||(sc.swim&&sc.swim.surface)){r.next=now+1500;return;}
+      const candidates=Object.keys(r.candidates).map(i=>r.candidates[i]);
+      if(!candidates.length){r.next=now+1500;return;}
+      const dirs=["up","down","left","right"];
+      let chosen=null;
+      for(let k=0;k<dirs.length&&!chosen;k++){
+        const dir=dirs[(r.cycle+k)%dirs.length];
+        const options=[];
+        for(const c of candidates){
+          const dist=rand(75,115);
+          let sx=cr.left+c.x*m.sx,sy=cr.top+c.y*m.sy;
+          if(dir==="up"||dir==="down"){
+            const center=cr.left+c.hx*m.sx;
+            sx=clamp(center+(sx-center)*1.25,boundary.left+20,boundary.right-20);
+            sy=dir==="up"?boundary.top-dist:boundary.bottom+dist;
+          }else{
+            sx=dir==="left"?boundary.left-dist:boundary.right+dist;
+            const center=cr.top+c.hy*m.sy;
+            sy=clamp(center+(sy-center)*.7,boundary.top+20,boundary.bottom-20);
+          }
+          if(sx<14||sx>window.innerWidth-14)continue;
+          const tx=(sx-cr.left)/m.sx,ty=(sy-cr.top)/m.sy;
+          const cost=Math.hypot(sx-(cr.left+c.x*m.sx),sy-(cr.top+c.y*m.sy))+
+            (c.i===r.lastArm?180:0)+rand(0,45);
+          options.push({i:c.i,x:tx,y:ty,dir,t:0,cost});
+        }
+        options.sort((a,b)=>a.cost-b.cost);
+        if(options.length){chosen=options[0];r.cycle=(r.cycle+k+1)%dirs.length;}
+      }
+      if(chosen){r.active=chosen;r.lastArm=chosen.i;r.drawn=now;}
+      else r.next=now+3000;
+    }
+  }
+
+  function reachTarget(name,i,x,y,hx,hy,blocked){
+    const sc=scenes.find(s=>s.name===name),r=sc&&sc.reach;
+    if(!r)return null;
+    if(!blocked)r.current[i]={i,x,y,hx,hy};
+    const a=r.active;
+    if(!a||a.i!==i)return null;
+    if(blocked||reduced()){stopReach(sc);return null;}
+    const t=a.t;
+    const amount=t<2.3?smooth(t/2.3):t<3.5?1:1-smooth((t-3.5)/2.9);
+    // Store relative targets so resizing during a reach cannot send the arm far away.
+    return [lerp(x,a.x,amount),lerp(y,a.y,amount)];
+  }
+
+  function reachOutside(name,i,draw){
+    const sc=scenes.find(s=>s.name===name),r=sc&&sc.reach;
+    if(!r||!r.active||r.active.i!==i||reduced()||!r.map)return;
+    const {cr,boundary,sx,sy}=r.map;
+    const pad=180;
+    const left=boundary.left-pad,top=boundary.top-pad;
+    const width=Math.ceil(boundary.width+pad*2),height=Math.ceil(boundary.height+pad*2);
+    if(!r.overlay){
+      r.overlay=document.createElement("canvas");
+      r.overlay.className="ol-arm-reach";
+      r.overlay.setAttribute("aria-hidden","true");
+      document.body.appendChild(r.overlay);
+    }
+    const cv=r.overlay,dpr=Math.min(window.devicePixelRatio||1,2);
+    if(cv.width!==Math.ceil(width*dpr)||cv.height!==Math.ceil(height*dpr)){
+      cv.width=Math.ceil(width*dpr);cv.height=Math.ceil(height*dpr);
+      cv.style.width=width+"px";cv.style.height=height+"px";
+    }
+    setStyle(cv,"transform","translate3d("+left.toFixed(1)+"px,"+top.toFixed(1)+"px,0)");
+    setStyle(cv,"display","block");
+    const ctx=cv.getContext("2d");
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.clearRect(0,0,cv.width,cv.height);
+    ctx.save();
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    // Only the portion outside the scene is drawn here; inside, the original layers stay intact.
+    ctx.beginPath();
+    ctx.rect(0,0,width,height);
+    ctx.rect(pad,pad,boundary.width,boundary.height);
+    ctx.clip("evenodd");
+    ctx.setTransform(dpr*sx,0,0,dpr*sy,dpr*(cr.left-left),dpr*(cr.top-top));
+    draw(ctx);
+    ctx.restore();
+    r.drawn=performance.now();
+  }
+
   window.OctoLife = {
+    reachBegin,
+    reachTarget,
+    reachOutside,
     update,
     sync,
     ready: () => !!data,
@@ -1008,7 +1445,7 @@
       const sc = scenes[0];
       if (sc.geometry && sc.items && sc.rootEl && sc.rootEl.isConnected) avoidReadout(sc, sc.geometry);
     },
-    status: () => ({ mood, sleeping, whale: whaleMood, whaleVisible: !!whale, held: pos.map((p) => p.market),
+    status: () => ({ mood, sleeping, whale: whaleMood, whaleVisible: scenes.some(sc => !!(sc.whale && !sc.whale.hidden && visible(sc))), held: pos.map((p) => p.market),
       active: active && active.type, queued: queue.length, history: history.slice(),
       slip: slip ? { scene: slip.sc.name, key: slip.key, phase: slip.phase } : null,
       slipStats: Object.assign({}, slipStats), slipIn: Math.max(0, nextSlip - performance.now()),
