@@ -1300,12 +1300,12 @@
       if ((kb.breath || 0) > 0.05) lid = Math.min(lid, 1 - kb.breath * 0.72);
     }
     if (window.OctoLife && window.OctoLife.ready && window.OctoLife.ready()) lid = 1;
-    const ox = kb.lookX * 60, oy = kb.lookY * 52;
+    const ox = kb.lookX * 23, oy = kb.lookY * 15;
     const L = $("#kbEyeL"), R = $("#kbEyeR"); if (!L || !R) return;
     const sxL = 1 - Math.max(0, -kb.lookX) * 0.0 - Math.max(0, kb.lookX) * 0.22;
     const sxR = 1 - Math.max(0, -kb.lookX) * 0.22;
-    L.setAttribute("transform", "translate(" + (148 + ox).toFixed(1) + "," + (172 + oy).toFixed(1) + ") scale(" + (sxL * wide).toFixed(3) + "," + (Math.max(0.08, lid) * wide).toFixed(3) + ")");
-    R.setAttribute("transform", "translate(" + (212 + ox).toFixed(1) + "," + (172 + oy).toFixed(1) + ") scale(" + (sxR * wide).toFixed(3) + "," + (Math.max(0.08, lid) * wide).toFixed(3) + ")");
+    L.setAttribute("transform", "translate(" + (115 + ox).toFixed(1) + "," + (218 + oy).toFixed(1) + ") scale(" + (sxL * wide).toFixed(3) + "," + (Math.max(0.08, lid) * wide * .70).toFixed(3) + ")");
+    R.setAttribute("transform", "translate(" + (245 + ox).toFixed(1) + "," + (218 + oy).toFixed(1) + ") scale(" + (sxR * wide).toFixed(3) + "," + (Math.max(0.08, lid) * wide * .70).toFixed(3) + ")");
   }
 
   function kbStep(dtMs, sec) {
@@ -1333,6 +1333,8 @@
       tgt = kbLerp(tgt, Math.max(-amp, Math.min(amp, kb.sx - kb.w * 0.5)), 0.4);
     }
     const prevX = kb.swX;
+    const normalPrev = kb.normalX == null ? kb.swX : kb.normalX;
+    kb.normalX = normalPrev + (tgt - normalPrev) * Math.min(1, dtMs / 380);
     kb.swX += (tgt - kb.swX) * Math.min(1, dtMs / 380);
     kb.vx = kbLerp(kb.vx, (kb.swX - prevX) / Math.max(1, dtMs) * 1000, 0.15);
     kb.swY = Math.sin(kb.swT * 1.3) * (mob ? 6 : 8);
@@ -1346,7 +1348,18 @@
     kb.breath = 0;
     if (kb.breathT >= 0) { kb.breathT += dtMs / 1000; const p = kb.breathT / 2.0; kb.breath = p < 1 ? Math.sin(Math.PI * p) : 0; if (p >= 1) { kb.breathT = -1; kb.breathAt = secN + 18 + Math.random() * 2; } }
     kb.swY += kb.breath * 5;
+    const pnlMotion = window.OctoLife && window.OctoLife.pnlMotion ? window.OctoLife.pnlMotion({
+      dt: dtMs, w: kb.w, h: kb.h, normal: kb.normalX, amp: Math.max(1, amp), normalY: kb.swY,
+      busy: !!kb.cur && kb.phase !== "IDLE"
+    }) : null;
+    kb.pnlVisit = pnlMotion && pnlMotion.active ? pnlMotion : null;
+    if (pnlMotion) {
+      kb.swX = pnlMotion.x; kb.swY = pnlMotion.y;
+      if (pnlMotion.active) kb.vx = kbLerp(kb.vx, (kb.swX - prevX) / Math.max(1, dtMs) * 1000, .15);
+    }
     const hb = $("#kb-head");
+    const visitStage = $("#kbot");
+    if (visitStage) visitStage.classList.toggle("kb-visiting", !!kb.pnlVisit);
     if (hb) hb.style.transform = "translate(calc(-50% + " + kb.swX.toFixed(1) + "px)," + kb.swY.toFixed(1) + "px)";
     if (kb.cur && (kb.phase === "LIFT" || kb.phase === "HOLD")) { const sh = kbShowcasePos(kb.cur.mood); kb.px = sh.x; kb.py = sh.y; }
 
@@ -1359,7 +1372,7 @@
       if (car) car.classList.remove("show");
       kb.headTilt = kbLerp(kb.headTilt, 0, 0.08);
       kb.headShift = kbLerp(kb.headShift, 0, 0.08);
-      if (u >= 1) {
+      if (u >= 1 && !kb.pnlVisit && !(window.OctoLife && window.OctoLife.pnlDue && window.OctoLife.pnlDue())) {
         const nxt = kbPickNext();
         if (!nxt) { kb.phaseT = 0; return; }
         const sp = kbSocketPos(nxt.key);
@@ -1448,6 +1461,15 @@
       sqx += (kb.strain || 0) * 0.09; sqy -= (kb.strain || 0) * 0.10;
       sqx += (kb.breath || 0) * 0.02; sqy -= (kb.breath || 0) * 0.02;
       bobY += (kb.breath || 0) * 4;
+      if (kb.pnlVisit) {
+        const pv = kb.pnlVisit;
+        bobY = kbLerp(bobY, Math.sin(sec * 1.8) * 1.5, Math.max(pv.swim, pv.perch, .001));
+        if (pv.phase === "sit" || pv.phase === "settle") bobY = -Math.abs(Math.sin(sec * 1.8)) * 1.2;
+        tx *= (1 - Math.max(pv.swim, pv.perch));
+        rot = pv.tilt;
+        sqx = kbLerp(sqx, 1, .5) - pv.contract * .13;
+        sqy = kbLerp(sqy, 1, .5) + pv.contract * .16;
+      }
       bust.style.transformOrigin = "50% 70%";
       bust.style.transform = "translate3d(" + tx.toFixed(1) + "px," + bobY.toFixed(1) + "px,0) rotate(" + rot.toFixed(2) + "deg) scale(" + sqx.toFixed(3) + "," + sqy.toFixed(3) + ")";
     }
@@ -1467,11 +1489,27 @@
   }
   const lifeMotionQuery = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : null;
   const lifeReduced = () => !!(lifeMotionQuery && lifeMotionQuery.matches);
+  let kbFrameBody = null;
+  function kbBody() {
+    const stage = $("#kbot"), head = $("#kb-bust");
+    if (!stage || !head) return null;
+    if (kbFrameBody && kbFrameBody.at === performance.now()) return kbFrameBody.b;
+    const sr = stage.getBoundingClientRect(), hr = head.getBoundingClientRect();
+    const sx = sr.width / (stage.offsetWidth || sr.width) || 1, sy = sr.height / (stage.offsetHeight || sr.height) || 1;
+    const b = { cx: (hr.left + hr.width / 2 - sr.left) / sx - stage.clientLeft,
+      cy: (hr.top + hr.height / 2 - sr.top) / sy - stage.clientTop,
+      w: head.offsetWidth || hr.width, h: head.offsetHeight || hr.height,
+      rot: kb.pnlVisit ? (kb.pnlVisit.tilt || 0) * Math.PI / 180 : 0 };
+    kbFrameBody = { at: performance.now(), b };
+    return b;
+  }
   function kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, x3, y3, rgb, active, sec, gripR, arm, motion) {
     const N0 = 44, pts = [];
     const i = arm || 0;
     const still = !!motion && lifeReduced();
-    const amp = still ? 0 : (kb.w < 520 ? 7.5 : 11) * (active ? 0.7 : 1) * (1 - (kb.breath || 0) * 0.3);
+    let amp = still ? 0 : (kb.w < 520 ? 7.5 : 11) * (active ? 0.7 : 1) * (1 - (kb.breath || 0) * 0.3);
+    if (motion && motion.calm) amp *= 1 - .8 * motion.calm;
+
     for (let k = 0; k <= N0; k++) {
       const t = k / N0, mt = 1 - t;
       const px = mt * mt * mt * x0 + 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t * t * t * x3;
@@ -1483,12 +1521,22 @@
       const off = kbWave(t, sec, i, amp) * env;
       pts.push([px + (-dy / dl) * off, py + (dx / dl) * off]);
     }
+    if (window.OctoLife && window.OctoLife.anatomyPoints && window.OctoLife.ready()) {
+      const routed = window.OctoLife.anatomyPoints("shift", i, pts, kbBody());
+      for (let k = 0; k < pts.length; k++) pts[k] = routed[k];
+    }
     // idle tip curl: small lively hook at the tip
     if (!active) {
       let ang = Math.atan2(pts[N0][1] - pts[N0 - 2][1], pts[N0][0] - pts[N0 - 2][0]);
       let cx = pts[N0][0], cy = pts[N0][1];
       const hook = (i < 4 ? 1 : -1) * (motion ? .65 + 1.45 * motion.curl + (still ? 0 : .2 * Math.sin(sec * 1.9 + motion.ph)) : 0.8 + 0.5 * Math.sin(sec * 1.9 + i));
-      for (let k = 1; k <= 6; k++) { ang += hook / 6; cx += Math.cos(ang) * 2.2; cy += Math.sin(ang) * 2.2; pts.push([cx, cy]); }
+      if (motion && motion.calm) {
+        const targetHook = (-(i < 4 ? -1 : 1)) * 2.2;
+        const h = hook + (targetHook - hook) * motion.calm;
+        for (let k = 1; k <= 6; k++) { ang += h / 6; cx += Math.cos(ang) * 2.2; cy += Math.sin(ang) * 2.2; pts.push([cx, cy]); }
+      } else {
+        for (let k = 1; k <= 6; k++) { ang += hook / 6; cx += Math.cos(ang) * 2.2; cy += Math.sin(ang) * 2.2; pts.push([cx, cy]); }
+      }
     }
     const N = pts.length - 1;
     const sc = kb.w < 520 ? 0.8 : 1;
@@ -1555,8 +1603,38 @@
     (kb.tipLog = kb.tipLog || [])[i] = [pts[N][0], pts[N][1]];
   }
 
+  function kbPnlGripCanvas() {
+    const stage = $("#kbot");
+    let cv = $("#kb-pnl-grip");
+    if (!cv) {
+      cv = document.createElement("canvas");
+      cv.id = "kb-pnl-grip"; cv.className = "kb-cv kb-pnl-grip";
+      cv.setAttribute("aria-hidden", "true");
+      stage.appendChild(cv);
+    }
+    return cv.getContext("2d");
+  }
+
   function kbDraw(sec) {
     const bg = kb.bgCtx, fg = kb.fgCtx; if (!bg || !fg) return;
+    const gripCanvas = $("#kb-pnl-grip");
+    if (gripCanvas || kb.pnlVisit) {
+      const gc = kbPnlGripCanvas(), cv = gc.canvas;
+      if (cv.width !== Math.round(kb.w * kb.dpr) || cv.height !== Math.round(kb.h * kb.dpr)) {
+        cv.width = Math.round(kb.w * kb.dpr); cv.height = Math.round(kb.h * kb.dpr);
+      }
+      if (gc.restoreState) { gc.restore(); gc.restoreState = false; }
+      gc.setTransform(kb.dpr, 0, 0, kb.dpr, 0, 0);
+      gc.clearRect(0, 0, kb.w, kb.h);
+      if (kb.pnlVisit) {
+        const p = kb.pnlVisit.p;
+        gc.save(); gc.beginPath(); gc.rect(0, 0, kb.w, kb.h);
+        // Arms grip only the frame; the plaque's text remains uncovered.
+        gc.rect(p.l + 9, p.t + 7, Math.max(0, p.w - 18), Math.max(0, p.h - 12));
+        gc.clip("evenodd");
+        gc.restoreState = true;
+      }
+    }
     const w = kb.w, h = kb.h, dpr = kb.dpr;
     bg.setTransform(dpr, 0, 0, dpr, 0, 0); bg.clearRect(0, 0, w, h);
     fg.setTransform(dpr, 0, 0, dpr, 0, 0); fg.clearRect(0, 0, w, h);
@@ -1670,10 +1748,36 @@
       const c2x = x0 + ux * len * 0.72 + nx * bow2;
       const c2y = y0 + uy * len * 0.72 + ny * bow2;
 
-      const ctx = isAct ? fg : bg;
+      let ctx = isAct ? fg : bg;
+      let ax0 = x0, ay0 = y0, ac1x = c1x, ac1y = c1y, ac2x = c2x, ac2y = c2y, atx = tx, aty = ty;
+      const visitArm = kb.pnlVisit && life && life.pnlArm && !(replaced && replaced[i]) && !isAct
+        ? life.pnlArm(i, hubX, hubY, replaced) : null;
+      let visitDraw = false;
+      if (visitArm && visitArm.weight > 0) {
+        const q = visitArm.weight;
+        if (visitArm.root) { ax0 = kbLerp(ax0, visitArm.root[0], q); ay0 = kbLerp(ay0, visitArm.root[1], q); }
+        ac1x = kbLerp(ac1x, visitArm.c1[0], q); ac1y = kbLerp(ac1y, visitArm.c1[1], q);
+        ac2x = kbLerp(ac2x, visitArm.c2[0], q); ac2y = kbLerp(ac2y, visitArm.c2[1], q);
+        atx = kbLerp(atx, visitArm.end[0], q); aty = kbLerp(aty, visitArm.end[1], q);
+        if (visitArm.kind === "grip" && q > .02) {
+          ctx = kbPnlGripCanvas();
+          visitDraw = true;
+        }
+      }
       if (!replaced || !replaced[i]) {
         const drawSec = m ? (lifeReduced() ? 0 : m.wave) : sec;
-        kbDrawArm(ctx, x0, y0, c1x, c1y, c2x, c2y, tx, ty, null, isAct, drawSec, gripR, i, m);
+        const drawMotion = visitDraw && m ? Object.assign({}, m, { calm: visitArm.weight }) : m;
+        const chartCheck = life && life.chartReach ? life.chartReach("shift", i) : null;
+        if (chartCheck) {
+          const cm = m ? Object.assign({}, m, { curl: .04, calm: .65 * chartCheck.amount }) : m;
+          const wx = Math.sin(Math.PI * chartCheck.amount) * Math.sin(chartCheck.t * 5) * 8;
+          ac1x += wx; ac2x -= wx * .5;
+          kbDrawArm(ctx, ax0, ay0, ac1x, ac1y, ac2x, ac2y, atx, aty, null, true, drawSec, 0, i, cm);
+          life.reachOutside("shift", i, out => kbDrawArm(out, x0, y0, c1x, c1y, c2x, c2y, tx, ty, null, true, drawSec, 0, i, cm));
+          drawnArms++;
+          continue;
+        }
+        kbDrawArm(ctx, ax0, ay0, ac1x, ac1y, ac2x, ac2y, atx, aty, null, isAct, drawSec, gripR, i, drawMotion);
         if (life && life.reachOutside) life.reachOutside("shift", i, out =>
           kbDrawArm(out, x0, y0, c1x, c1y, c2x, c2y, tx, ty, null, isAct, drawSec, gripR, i, m));
         drawnArms++;
@@ -1777,6 +1881,8 @@
   function renderKraken(d, pos, st, s0) {
     const el = $("#kbot"); if (!el) return;
     if (!kb.inited) kbBuild(el);
+    const dayPanel = $("#dayv");
+    if (dayPanel && dayPanel.parentNode !== el) el.appendChild(dayPanel);
     let items = kbWatchItems(d, pos);
     // GB-186 v131: with the trend universe active, the octopus only lifts markets trend watches now
     const tuCoins = d.hl_scan && d.hl_scan.universe && Array.isArray(d.hl_scan.coins) ? new Set(d.hl_scan.coins.map((c) => c.coin)) : null;

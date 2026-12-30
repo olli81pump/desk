@@ -1131,8 +1131,8 @@
       let sy = Math.max(0.1, lid * reactY);
       if (breath > 0.05) sy = Math.min(sy, 1 - breath * 0.72); // calm relaxed slits while exhaling
       if (window.OctoLife && window.OctoLife.ready && window.OctoLife.ready()) sy = reactY < .65 ? .65 : Math.max(.85, reactY);
-      eL.setAttribute("transform", "translate(" + (148 + gx).toFixed(1) + "," + (176 + gy).toFixed(1) + ") scale(1," + sy.toFixed(3) + ")");
-      eR.setAttribute("transform", "translate(" + (212 + gx).toFixed(1) + "," + (176 + gy).toFixed(1) + ") scale(1," + sy.toFixed(3) + ")");
+      eL.setAttribute("transform", "translate(" + (115 + gx * .38).toFixed(1) + "," + (218 + gy * .3).toFixed(1) + ") scale(1," + (sy * .70).toFixed(3) + ")");
+      eR.setAttribute("transform", "translate(" + (245 + gx * .38).toFixed(1) + "," + (218 + gy * .3).toFixed(1) + ") scale(1," + (sy * .70).toFixed(3) + ")");
     }
 
     // ---------- head physics: bob, squash & stretch, strain, breath ----------
@@ -1189,6 +1189,10 @@
         const still = !!m && odReducedMotion();
         const pts = armSamples(cvv, i, m ? m.wave : S, still ? 0 : (life ? 5 : 11) * (1 - breath * 0.25));
         curlTail(pts, side * (m ? .8 + 1.5 * m.curl : 0.9 + 0.5 * Math.sin(S * 2 + i)), 14, 6);
+        if (life && life.anatomyPoints) {
+          const routed = life.anatomyPoints("octo", i, pts, { cx: hx, cy: hy, w: headR / .47, h: headR / .47, rot: 0 });
+          pts.splice(0, pts.length, ...routed);
+        }
         drawTentacle(g, pts, 0.72, i);
         if (outside) life.reachOutside("octo", i, out => drawTentacle(out, pts, 0.72, i));
         drawn++;
@@ -1461,6 +1465,7 @@
         const sideSign = (i === 0 || i === 2 || i === 4 || i === 6) ? 1 : -1;
         curlTail(pts, sideSign * curls[i][0], curls[i][1], 7);
       }
+      if (life && life.anatomyPoints) pts = life.anatomyPoints("octo", i, pts, { cx: hx, cy: hy, w: headR / .47, h: headR / .47, rot: 0 });
       return { cv: cvv, pts };
     });
     let drawn = 0;
