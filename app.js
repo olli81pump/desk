@@ -860,7 +860,7 @@
     el.innerHTML =
       '<canvas class="kb-cv kb-cv-bg" id="kb-bg" aria-hidden="true"></canvas>' +
       '<div class="kb-head-box" id="kb-head">' +
-        '<div class="kb-glow"></div><div class="kb-aura"></div>' +
+        '<div class="kb-glow"></div>' +
         '<div class="kb-bust" id="kb-bust">' +
           '<img class="kb-himg kb-f-open" src="./assets/kbot-open.webp?v=126" alt="" decoding="async">' +
           '<img class="kb-himg kb-f-win" src="./assets/kbot-win.webp?v=126" alt="" decoding="async">' +

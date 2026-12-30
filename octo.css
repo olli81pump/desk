@@ -62,12 +62,6 @@
 /* Center Octopus Arena */
 .od-arena{position:relative;display:flex;align-items:center;justify-content:center;min-height:372px;pointer-events:none;z-index:6}
 .od-head-wrap{position:relative;width:118px;height:118px;z-index:6;will-change:transform}
-.od-head-aura{
-  position:absolute;inset:-46px;border-radius:50%;
-  border:1px solid rgba(45,212,191,.22);
-  background:radial-gradient(circle,rgba(45,212,191,.16),rgba(14,165,233,.04) 52%,transparent 72%);
-}
-.od-head-aura::before{content:"";position:absolute;inset:20px;border-radius:50%;border:1px solid rgba(45,212,191,.16)}
 .od-head-img{position:relative;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 14px 26px rgba(0,0,0,.72))}
 .od-eyes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 
@@ -224,7 +218,6 @@
   .od-row-top,.od-row-mid,.od-row-bot{grid-template-columns:1fr}
   .od-arena{order:-1;min-height:136px;margin-bottom:2px}
   .od-head-wrap{width:92px;height:92px}
-  .od-head-aura{inset:-24px}
   .od-race-hdr,.od-race-row{grid-template-columns:72px 1fr 56px}
 }
 @media(prefers-reduced-motion:reduce){
@@ -270,7 +263,6 @@
 .od-cockpit .od-row-mid, .od-scale-box.od-cockpit .od-row-mid{grid-template-columns:26% 1fr 26%}
 .od-cockpit .od-arena, .od-scale-box.od-cockpit .od-arena{order:0;min-height:372px;margin-bottom:0}
 .od-cockpit .od-head-wrap, .od-scale-box.od-cockpit .od-head-wrap{width:118px;height:118px}
-.od-cockpit .od-head-aura, .od-scale-box.od-cockpit .od-head-aura{inset:-46px}
 .od-cockpit .od-race-hdr, .od-cockpit .od-race-row, .od-scale-box.od-cockpit .od-race-hdr, .od-scale-box.od-cockpit .od-race-row{grid-template-columns:82px 1fr 64px}
   /* legibility boosts for ~0.5x scale */
 .od-cockpit .od-hd b, .od-scale-box.od-cockpit .od-hd b{font-size:14px}

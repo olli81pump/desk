@@ -218,7 +218,7 @@
             "</div>" +
             '<div class="od-arena" id="odArena">' +
               '<div class="od-arena-scan od-mono" id="odArenaScan" hidden></div>' +
-              '<div class="od-head-wrap" id="odHeadWrap"><div class="od-head-aura"></div>' +
+              '<div class="od-head-wrap" id="odHeadWrap">' +
                 '<img class="od-head-img" src="./assets/kbot-shell.webp?v=126" alt="" decoding="async">' +
                 '<svg class="od-eyes" viewBox="0 0 360 360" aria-hidden="true">' +
                   '<g id="odEyeL" transform="translate(148,176)"><rect x="-15" y="-37" width="30" height="74" rx="15" fill="#0b0e14"/></g>' +
