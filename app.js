@@ -853,15 +853,17 @@
       let tone = "", top, detail, result;
       let name = f.name;
       if (isLimit) {
-        name = f.name === "max_open" ? "max " + (Number(d.risk && d.risk.max_open) > 0 ? Number(d.risk.max_open) : 3) + " offen"
-          : (f.label || (f.name === "risk_cap" ? "max " + Number((d.risk && d.risk.max_total_risk_pct) || 30) + "% Risiko"
-             : "max " + Number((d.risk && d.risk.max_same_dir_per_cat) || 3) + " gleiche Richtung/Kategorie"));
+        name = f.name === "max_open" ? "Positionslimit (max " + (Number(d.risk && d.risk.max_open) > 0 ? Number(d.risk.max_open) : 3) + " offen)"
+          : (f.label || (f.name === "risk_cap" ? "Risiko-Limit " + Number((d.risk && d.risk.max_total_risk_pct) || 30) + " %"
+             : "Max. " + Number((d.risk && d.risk.max_same_dir_per_cat) || 3) + " gleiche Richtung"));
+        if (f.name === "risk_cap") name = String(name).replace(/^max (.+?)% Risiko$/, "Risiko-Limit $1 %");
+        if (f.name === "same_dir") name = String(name).replace(/^max (.+?) gleiche Richtung\/Kategorie$/, "Max. $1 gleiche Richtung");
         top = n + " verpasst";
         detail = esc(f.closed || 0) + " geschl. · " + esc(f.open || 0) + " offen";
-        if (!has) result = "Limit: noch keine Trades";
-        else if (nearZero(v)) result = "Limit: nahezu neutral (" + neutral() + ")";
-        else if (v > 0) { tone = "hurt"; result = "Limit hat gekostet: " + plus(v) + " (" + rr(f.r) + ")"; }
-        else { tone = "help"; result = "Limit hat geschützt: " + minus(v); }
+        if (!has) result = "Positionslimit: noch keine Trades";
+        else if (nearZero(v)) result = "Positionslimit: nahezu neutral (" + neutral() + ")";
+        else if (v > 0) { tone = "hurt"; result = "Positionslimit hat gekostet: " + plus(v) + " (" + rr(f.r) + ")"; }
+        else { tone = "help"; result = "Positionslimit hat gespart: " + minus(v); }
       } else if (f.name === "whale_exit") {
         name = "Wal-Ausstieg";
         top = esc(f.closed || 0) + " geschl. · " + esc(f.open || 0) + " offen";
@@ -874,6 +876,7 @@
         else if (wr > 0) { tone = "help"; result = "Wal-Ausstieg hätte +" + wr.toFixed(2) + " R mehr gebracht (" + (v >= 0 ? plus(v) : minus(v)) + ")"; }
         else { tone = "hurt"; result = "Wal-Ausstieg hätte " + Math.abs(wr).toFixed(2) + " R gekostet (" + (v >= 0 ? plus(v) : minus(v)) + ")"; }
       } else if (f.name === "maker_fill") {
+        name = "Limit-Order (Maker)";
         const measured = Number(f.measured || 0), saved = Number(f.saved_usd) || 0;
         top = n + " verpasst · " + measured + " gem.";
         // Net effect: savings on filled limit orders plus the effect of missed trades.
@@ -881,10 +884,10 @@
         detail = has
           ? "Ersparnis " + esc(susd(saved)) + " · verpasst " + esc(susd(v))
           : "Gebühren und Preisvorteil";
-        if (!has && !measured) result = "Limit-Order: noch keine Daten";
-        else if (nearZero(effect)) result = "Limit-Order: nahezu neutral (" + neutral() + ")";
-        else if (effect > 0) { tone = "help"; result = "Limit-Order hätte gespart: " + plus(effect); }
-        else { tone = "hurt"; result = "Limit-Order hätte gekostet: " + minus(effect); }
+        if (!has && !measured) result = "Limit-Order (Maker): noch keine Daten";
+        else if (nearZero(effect)) result = "Limit-Order (Maker): nahezu neutral (" + neutral() + ")";
+        else if (effect > 0) { tone = "help"; result = "Limit-Order (Maker): hätte " + plus(effect) + " gespart"; }
+        else { tone = "hurt"; result = "Limit-Order (Maker): hätte " + "$" + Math.abs(effect).toFixed(2) + " gekostet"; }
       } else {
         const subject = f.name === "whale" ? "Wal-Filter" : "Filter";
         top = "hätte " + n + " blockiert";
